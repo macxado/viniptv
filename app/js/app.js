@@ -1,0 +1,52 @@
+/* VINIPTV · arranque y navegación entre pantallas. */
+(function (F) {
+  'use strict';
+  var app = F.app = { screen: null }, made = {}, hist = [], cur = null, root, ld;
+  function get(n) { if (!made[n]) { made[n] = F.screens[n](); F.show(made[n].el, false); root.insertBefore(made[n].el, root.firstChild); } return made[n]; }
+  function show(n, a) {
+    var s = get(n), o = app.screen;
+    if (o) { if (o.leave) o.leave(n); if (o !== s) F.show(o.el, false); }
+    app.screen = s; cur = n; F.show(s.el, true);
+    F.ui.rail.leave(); F.ui.rail.show(!!s.rail); if (s.rail) F.ui.rail.mark(s.rail);
+    s.enter(a || {});
+  }
+  var TOP = { tv: 1, movie: 1, series: 1, search: 1, settings: 1, welcome: 1 };
+  app.go = function (n, a) {
+    if (TOP[n]) { hist = []; a = a || {}; a.rail = true; } else if (cur && cur !== n) hist.push(cur);
+    show(n, a);
+  };
+  app.back = function (to) { var n = to || hist.pop() || 'tv'; if (to) hist = []; show(n, {}); };
+  app.askExit = function () { F.ui.choose('¿Salir de VINIPTV?', [{ n: 'Salir', act: app.exit }, { n: 'Cancelar' }]); };
+  app.exit = function () {
+    try { F.player.stop(); } catch (e) { F.log('Salir', e); }          /* un fallo del vídeo no debe impedir el cierre */
+    try { tizen.application.getCurrentApplication().exit(); } catch (e) { F.ui.toast('Cierra la pestaña para salir'); }
+  };
+  app.loading = function (t) { F.show(ld, !!t); ld.firstChild.textContent = t || ''; };
+
+  app.start = function () {
+    var p = F.store.active();
+    F.player.stop();
+    if (!p) { app.loading(null); app.go('welcome'); return Promise.resolve(); }
+    app.loading('Abriendo ' + p.name + '…');
+    return F.src.open(p, app.loading).then(function () {
+      app.loading(null); F.zap.gid = '*';
+      var only = !F.src.live.length;
+      app.go(only ? (F.src.kinds.movie ? 'movie' : 'series') : 'tv', { fresh: true });
+    }, function (e) {
+      app.loading(null); F.log('Abrir lista', e);
+      F.ui.choose('No se pudo abrir «' + p.name + '»', [
+        { n: 'Reintentar', act: app.start }, { n: 'Editar la lista', act: function () { hist = ['settings']; cur = null; show('form', { type: p.type, pl: p }); } }, { n: 'Ir a Ajustes', act: function () { app.go('settings'); } }
+      ], e.message + '.', function () { app.go('settings'); });
+    });
+  };
+
+  function boot() {
+    root = document.getElementById('app'); ld = document.getElementById('load');
+    if (window.innerWidth && window.innerWidth !== 1920) document.documentElement.style.zoom = window.innerWidth / 1920;
+    F.player.init(); F.ui.fx(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false);
+    setInterval(function () { if (app.screen && app.screen.tick && !document.hidden) app.screen.tick(); }, 20000);
+    app.start();
+  }
+  window.onerror = function (m, f, l) { F.log(m + ' (' + String(f).split('/').pop() + ':' + l + ')'); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})(window.F);

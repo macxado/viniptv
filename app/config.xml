@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://macxado.app/faro" version="2.1.1" viewmodes="maximized">
+  <access origin="*" subdomains="true"/>
+  <tizen:application id="FaroIptv01.Faro" package="FaroIptv01" required_version="3.0"/>
+  <author>macxado</author>
+  <content src="index.html"/>
+  <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+  <feature name="http://tizen.org/feature/web.service"/>
+  <icon src="icono-v2.png"/>
+  <name>VINIPTV</name>
+  <description>Reproductor IPTV: Xtream Codes, M3U y User-Agent personalizado</description>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:privilege name="http://tizen.org/privilege/download"/>
+  <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
+  <tizen:privilege name="http://tizen.org/privilege/filesystem.write"/>
+  <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:service id="FaroIptv01.Servicio">
+    <tizen:content src="service/service.js"/>
+    <tizen:name>VINIPTV Servicio</tizen:name>
+    <tizen:description>Configurar VINIPTV desde el móvil</tizen:description>
+  </tizen:service>
+  <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable" pointing-device-support="disable"/>
+</widget>

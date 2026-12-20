@@ -1,0 +1,167 @@
+/* VINIPTV · red.
+   Un XMLHttpRequest no puede llevar su propio User-Agent, así que se usan dos vías:
+   1) tizen.websetting.setUserAgentString cambia el del WebView entero.
+   2) tizen.download acepta cabeceras por petición; se usa si la primera falla.
+   El reproductor lleva el suyo aparte (AVPlay, USER_AGENT). */
+(function (F) {
+  'use strict';
+  var net = F.net = {};
+  var ORIG = navigator.userAgent, cur = ORIG, viaDl = {};
+  net.webUa = function () { return cur; };
+  net.deviceUa = ORIG;
+  net.uaState = 'Sin cambios';
+
+  function origin(u) { var m = /^https?:\/\/[^\/]+/i.exec(u); return m ? m[0].toLowerCase() : ''; }
+
+  net.ensureUa = function (ua) {
+    var want = ua || ORIG;
+    if (want === cur) return Promise.resolve(true);
+    return new Promise(function (ok) {
+      var done = false, fin = function (r, why) {
+        if (done) return; done = true;
+        if (r) { cur = want; net.uaState = ua ? 'Aplicado' : 'Sin cambios'; } else { net.uaState = 'No admitido por la TV'; F.log('User-Agent del WebView', why); }
+        ok(r);
+      };
+      try {
+        if (!window.tizen || !tizen.websetting) return fin(false, 'API websetting no disponible');
+        tizen.websetting.setUserAgentString(want, function () { fin(true); }, function (e) { fin(false, e); });
+      } catch (e) { return fin(false, e); }
+      setTimeout(function () { fin(false, 'sin respuesta'); }, 1500);
+    });
+  };
+
+  function httpErr(status, url) {
+    var e = new Error(status === 0 ? 'No se pudo conectar con el servidor' : status === 401 || status === 403 ? 'El servidor rechazó el acceso (HTTP ' + status + ')' : status === 404 ? 'Dirección no encontrada (HTTP 404)' : 'El servidor respondió HTTP ' + status);
+    e.status = status; return e;
+  }
+
+  function xhr(url, type, timeout, onProg) {
+    return new Promise(function (ok, ko) {
+      var x = new XMLHttpRequest();
+      x.open('GET', url, true);
+      x.responseType = type;
+      x.timeout = timeout || 45000;
+      x.onload = function () { if (x.status >= 200 && x.status < 300 || (x.status === 0 && x.response && /^file:/.test(url))) ok(x.response); else ko(httpErr(x.status, url)); };
+      x.onerror = function () { ko(httpErr(0, url)); };
+      x.ontimeout = function () { var e = new Error('El servidor no respondió a tiempo'); e.status = -1; ko(e); };
+      if (onProg) x.onprogress = function (ev) { onProg(ev.loaded, ev.lengthComputable ? ev.total : 0); };
+      x.send();
+    });
+  }
+
+  /* Descarga con cabecera User-Agent mediante el gestor del sistema. */
+  function viaManager(url, ua, onBytes, onProg) {
+    return new Promise(function (ok, ko) {
+      if (!window.tizen || !tizen.download || !tizen.filesystem) return ko(new Error('La TV no ofrece el gestor de descargas'));
+      var name = 'faro' + Date.now() + '.tmp', req, dirs = ['wgt-private-tmp', 'downloads'];
+      var t = setTimeout(function () { ko(new Error('La descarga no terminó a tiempo')); }, 240000);
+      function bad(e) { clearTimeout(t); ko(e instanceof Error ? e : new Error((e && (e.message || e.name)) || 'Descarga fallida')); }
+      function start(dir) {
+        try {
+          req = new tizen.DownloadRequest(url, dir, name, 'ALL', ua ? { 'User-Agent': ua } : {});
+          tizen.download.start(req, {
+            onprogress: function (id, got, total) { if (onProg) onProg(+got, +total); },
+            onpaused: F.noop, oncanceled: function () { bad('Descarga cancelada'); },
+            onfailed: function (id, e) { bad(e); },
+            oncompleted: function (id, path) { clearTimeout(t); readFile(path).then(ok, ko); }
+          });
+        } catch (e) { if (dirs.length) start(dirs.shift()); else bad(e); }
+      }
+      function readFile(path) {
+        return new Promise(function (ok2, ko2) {
+          tizen.filesystem.resolve(path, function (f) {
+            function clean() { try { f.parent.deleteFile(f.fullPath, F.noop, F.noop); } catch (e) {} }
+            f.openStream('r', function (s) {
+              (function next() {
+                try {
+                  if (s.eof || s.position >= f.fileSize) { s.close(); clean(); return ok2(); }
+                  var b = s.readBytes(Math.min(131072, f.fileSize - s.position));
+                  if (!b || !b.length) { s.close(); clean(); return ok2(); }
+                  Promise.resolve(onBytes(new Uint8Array(b))).then(F.yield).then(next).catch(function (e) { try { s.close(); } catch (x) {} clean(); ko2(e); });
+                } catch (e) { clean(); ko2(e); }
+              })();
+            }, function (e) { clean(); ko2(new Error(e.message || 'No se pudo leer la descarga')); });
+          }, function (e) { ko2(new Error(e.message || 'No se encontró la descarga')); }, 'rw');
+        });
+      }
+      start(dirs.shift());
+    });
+  }
+
+  function pickWay(url, ua) {
+    var m = F.store.set().uaVia;
+    return net.ensureUa(ua).then(function (applied) {
+      var dl = !!(window.tizen && tizen.download);
+      if (m === 'manager' && dl) return 'manager';
+      if (m === 'auto' && dl && ua && (!applied || viaDl[origin(url)])) return 'manager';
+      return 'web';
+    });
+  }
+  function canRetry(ua) { return ua && F.store.set().uaVia === 'auto' && window.tizen && tizen.download; }
+
+  net.text = function (url, ua, timeout, onProg) {
+    function man() {
+      var dec = new TextDecoder('utf-8'), out = [];
+      return viaManager(url, ua, function (b) { out.push(dec.decode(b, { stream: true })); }, onProg).then(function () { viaDl[origin(url)] = true; return out.join(''); });
+    }
+    return pickWay(url, ua).then(function (w) {
+      if (w === 'manager') return man();
+      return xhr(url, 'text', timeout, onProg).catch(function (e) {
+        if (!canRetry(ua) || e.status === -1) throw e;
+        return man().catch(function () { throw e; });
+      });
+    });
+  };
+  net.json = function (url, ua, timeout) {
+    return net.text(url, ua, timeout).then(function (t) {
+      try { return JSON.parse(t); } catch (e) {}
+      var i = t.search(/[\[{]/);               /* paneles que anteponen avisos de PHP */
+      if (i > 0) try { return JSON.parse(t.slice(i)); } catch (e) {}
+      var er = new Error(t.trim() ? 'El servidor no devolvió datos válidos' : 'El servidor devolvió una respuesta vacía'); er.bad = true; throw er;
+    });
+  };
+
+  /* Entrega el cuerpo por trozos, sin tener el fichero entero en memoria. */
+  net.stream = function (url, ua, onBytes, onProg) {
+    function man() { return viaManager(url, ua, onBytes, onProg).then(function () { viaDl[origin(url)] = true; }); }
+    function whole() {
+      return xhr(url, 'arraybuffer', 180000, onProg).then(function (buf) {
+        var a = new Uint8Array(buf), p = 0;
+        return (function next() {
+          if (p >= a.length) return;
+          var part = a.subarray(p, p += 262144);
+          return Promise.resolve(onBytes(part)).then(F.yield).then(next);
+        })();
+      });
+    }
+    function web() {
+      if (!window.fetch) return whole();
+      var started = false;
+      return fetch(url).then(function (r) {
+        if (!r.ok) throw httpErr(r.status, url);
+        if (!r.body || !r.body.getReader) { started = false; throw new TypeError('sin flujo'); }
+        var rd = r.body.getReader(), got = 0, total = +r.headers.get('content-length') || 0;
+        return (function next() {
+          var to, stall = new Promise(function (x, ko) { to = setTimeout(function () { started = true; try { rd.cancel(); } catch (e) {} ko(new Error('La descarga se quedó parada')); }, 45000); });
+          return Promise.race([rd.read(), stall]).then(function (c) {
+            clearTimeout(to);
+            if (c.done) return;
+            started = true; got += c.value.length;
+            if (onProg) onProg(got, total);
+            return Promise.resolve(onBytes(c.value)).then(next);
+          });
+        })();
+      }).catch(function (e) {
+        if (e.status || started) throw e;
+        return whole();
+      });
+    }
+    return pickWay(url, ua).then(function (w) {
+      if (w === 'manager') return man();
+      return web().catch(function (e) {
+        if (!canRetry(ua) || e.status === undefined) throw e;
+        return man().catch(function () { throw e; });
+      });
+    });
+  };
+})(window.F);

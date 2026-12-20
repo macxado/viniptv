@@ -1,0 +1,67 @@
+// Vista previa en navegador:  node dev/vista.js   ->   http://localhost:5180/?ver=guia
+// Para abrirla desde otro equipo de la red:  HOST=0.0.0.0 node dev/vista.js
+var http = require('http'), fs = require('fs'), path = require('path'), D = require('./datos.js');
+var PORT = +process.env.PORT || 5180, HOST = process.env.HOST || '127.0.0.1', APP = path.join(__dirname, '..', 'app');
+var MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo'];
+
+// Se inyecta antes de la app: TV simulada, servicio del QR simulado y salto directo a una pantalla.
+var ANTES = "<script>(function(){try{localStorage.clear();indexedDB.deleteDatabase('faro')}catch(e){}window.__ua=window.__svc=function(){};window.__dl=function(u,h,cb){cb(null,'sin descargas')};" +
+  "var op=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=String(u).replace(/^http:\\/\\/127\\.0\\.0\\.1:874(\\d)/,'/_tv$1');return op.apply(this,arguments)}})()</script>\n<script src=\"/dev/tv-simulada.js\"></script>\n";
+function despues() {
+  var ver = (/[?&]ver=(\w+)/.exec(location.search) || [0, 'guia'])[1], K = F.ui.send;
+  function wait(c, f) { if (c()) f(); else setTimeout(function () { wait(c, f); }, 60); }
+  function later(ms, f) { setTimeout(f, ms); }
+  if (ver === 'bienvenida') return;
+  if (ver === 'alta') return later(300, function () { F.app.go('form', { type: 'xtream' }); });
+  if (ver === 'qr') return later(300, function () { F.app.go('pair'); });
+  var p = { id: 'demo', type: 'xtream', name: 'Salón', server: location.origin, user: 'demo', pass: 'demo' };
+  F.src.refresh(p).then(function () { F.store.set({ active: 'demo' }); return F.app.start(); }).then(function () {
+    function play(f) { F.player.live(F.src.pl, F.src.live[2]); if (f) later(400, f); }
+    var A = {
+      guia: function () { K('down'); K('down'); play(); }, grupos: function () { play(function () { K('left'); }); }, menu: function () { play(function () { K('left'); K('left'); }); },
+      reproductor: function () { play(function () { F.app.go('play'); K('ok'); }); },
+      lista: function () { play(function () { F.app.go('play'); later(700, function () { K('left'); }); }); }, dialogo: function () { play(function () { K('hold'); }); },
+      peliculas: function () { F.app.go('movie'); later(900, function () { K('right'); K('right'); }); }, ficha: function () { F.src.vodItems('movie', '30').then(function (l) { F.app.go('movie'); F.app.go('detail', { kind: 'movie', it: l[1] }); }); },
+      series: function () { F.app.go('series'); later(900, function () { K('right'); }); }, serie: function () { F.src.vodItems('series', '50').then(function (l) { F.app.go('series'); F.app.go('detail', { kind: 'series', it: l[0] }); }); },
+      buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
+    };
+    later(900, A[ver] || A.guia);
+  });
+}
+
+function svg(w, h, body) { return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>'; }
+http.createServer(function (q, r) {
+  var u = new URL(q.url, 'http://x'), p = decodeURIComponent(u.pathname), host = 'http://' + q.headers.host, m;
+  function send(b, type, code) { r.writeHead(code || 200, { 'Content-Type': (type || 'application/json') + (/svg|html|css|javascript|json/.test(type || 'json') ? '; charset=utf-8' : ''), 'Cache-Control': 'no-store' }); r.end(b); }
+  function json(o) { send(JSON.stringify(o).replace(/@@/g, host)); }
+  function file(f) { fs.readFile(f, function (e, b) { if (e) return send('No existe', 'text/plain', 404); send(b, MIME[path.extname(f)] || 'application/octet-stream'); }); }
+
+  if (p === '/pantallas') return send('<meta charset="utf-8"><title>Pantallas</title><body style="font:18px system-ui;background:#111;color:#eee;padding:2em"><h1>Pantallas</h1>' + VER.map(function (v) { return '<p><a style="color:#cdb5ff" href="/?ver=' + v + '">' + v + '</a>'; }).join('') + '<p><a style="color:#cdb5ff" href="/movil">página del móvil</a>', 'text/html');
+  if (p === '/' || p === '/index.html') return fs.readFile(path.join(APP, 'index.html'), 'utf8', function (e, h) { send(h.replace(/<script src="\$WEBAPIS[^>]*><\/script>/, function () { return ANTES; }).replace('</body>', function () { return '<script>window.addEventListener("load",' + despues + ')</script>\n</body>'; }), 'text/html'); });
+  if (p === '/movil') return file(path.join(APP, 'service', 'page.html'));
+  if (p === '/movil/info') return json({ lists: [{ id: 'demo', type: 'xtream', name: 'Salón', server: 'http://servidor:8080', user: 'demo', ua: '' }], uas: [['El de la TV', ''], ['VLC', 'VLC/3.0.21 LibVLC/3.0.21']], ua: '' });
+  if (p === '/movil/send') return json({ n: 1 });
+  if (p === '/movil/state') return json({ state: 'ok', msg: 'Lista añadida. 240 canales en la TV.' });
+  if ((m = /^\/_tv(\d)\/tv\/(\w+)/.exec(p))) return m[1] !== '1' ? send('', 'text/plain', 404) : json(m[2] === 'open' ? { code: 'demo2345', port: 8741, ips: ['192.168.1.40'] } : m[2] === 'poll' ? { seen: false, item: null } : { faro: 1 });
+  if (p === '/dev/tv-simulada.js') return file(path.join(__dirname, 'tv-simulada.js'));
+  if ((m = /^\/logo\/(\d+)/.exec(p))) return send(svg(300, 200, '<circle cx="150" cy="100" r="84" fill="hsl(' + m[1] * 30 + ',62%,52%)"/><path d="M118 60l76 40-76 40z" fill="#fff"/>'), 'image/svg+xml');
+  if ((m = /^\/poster\/(\d+)/.exec(p))) { var n = +m[1]; return send(svg(300, 440, '<rect width="300" height="440" fill="hsl(' + n * 47 % 360 + ',40%,24%)"/><path d="M0 ' + (260 + n * 13 % 80) + 'L150 ' + (150 + n * 29 % 90) + ' 300 ' + (280 + n * 7 % 60) + 'V440H0z" fill="hsl(' + (n * 47 + 40) % 360 + ',45%,42%)"/><circle cx="' + (60 + n * 37 % 180) + '" cy="90" r="34" fill="#fff" opacity=".7"/>'), 'image/svg+xml'); }
+
+  if (p === '/player_api.php') {
+    var a = u.searchParams.get('action'), c = u.searchParams.get('category_id'), now = Math.floor(Date.now() / 1000);
+    if (!a) return json({ user_info: { auth: 1, status: 'Active', exp_date: String(now + 2e7), active_cons: '1', max_connections: '2', allowed_output_formats: ['m3u8', 'ts'] }, server_info: {} });
+    if (a === 'get_live_categories') return json(D.cats(10, ['TDT', 'Deportes', 'Cine', 'Infantil', 'Documentales']));
+    if (a === 'get_live_streams') return json(D.live);
+    if (a === 'get_vod_categories') return json(D.cats(30, ['Estrenos', 'Cine español', 'Aventuras']));
+    if (a === 'get_series_categories') return json(D.cats(50, ['Drama', 'Misterio']));
+    if (a === 'get_vod_streams') return json(D.movies.filter(function (x) { return !c || x.category_id === c; }));
+    if (a === 'get_series') return json(D.series.filter(function (x) { return !c || x.category_id === c; }));
+    if (a === 'get_vod_info') return json({ info: { plot: 'Un farero jubilado vuelve a la costa donde creció para cerrar la torre que cuidó su familia durante cuatro generaciones. La última noche, un barco que no aparece en ningún registro pide permiso para atracar.', genre: 'Drama, Misterio', cast: 'Uxía Blanco, Martín Souto, Carme Rial', duration_secs: 6720, releasedate: '2024-05-01', rating: '7.8', backdrop_path: ['@@/poster/9.svg'] }, movie_data: { container_extension: 'mkv' } });
+    if (a === 'get_series_info') { var E = {}; [1, 2, 3].forEach(function (s) { E[s] = []; for (var e = 1; e <= 8; e++) E[s].push({ id: String(s * 100 + e), episode_num: e, title: 'Capítulo ' + e, container_extension: 'mp4', season: s, info: { duration_secs: 2700 } }); }); return json({ info: { plot: 'La inspectora Rial investiga la desaparición de tres pesqueros.', cast: 'Uxía Blanco', genre: 'Policíaca', releaseDate: '2023-02-01', rating: '8.1', backdrop_path: [] }, episodes: E }); }
+    if (/epg|data_table/.test(a)) { var id = +u.searchParams.get('stream_id') - 1000, s = a === 'get_short_epg'; return json({ epg_listings: id % 7 === 6 ? [] : D.epgFor(id, s ? 0 : -60, s ? 24 : 90).map(function (x) { return { title: D.b64(x[2]), description: D.b64('Reportajes, entrevistas y la previsión del mar para las próximas horas. Presenta Antón Lema.'), start_timestamp: String(x[0] / 1000), stop_timestamp: String(x[1] / 1000) }; }) }); }
+    return json([]);
+  }
+  var f = path.join(APP, path.normalize(p)); if (f.indexOf(APP + path.sep) !== 0) return send('No', 'text/plain', 403);
+  file(f);
+}).listen(PORT, HOST, function () { console.log('Vista previa en http://localhost:' + PORT + '/pantallas'); });

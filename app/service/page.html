@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0c0b">
+<title>VINIPTV en tu TV</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html{background:#0d0c0b}
+body{font:17px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,system-ui,sans-serif;color:#efe9df;min-height:100vh;padding:calc(env(safe-area-inset-top) + 28px) 18px calc(env(safe-area-inset-bottom) + 120px);max-width:560px;margin:0 auto;-webkit-tap-highlight-color:transparent}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:#0d0c0b}
+h1{font-size:34px;line-height:1.12;letter-spacing:-.02em;font-weight:600}
+.sub{color:#9c958a;margin:8px 0 24px}
+.glass{background:#161412;border:1px solid #2a2622}
+.seg{display:flex;border-radius:14px;padding:4px;margin-bottom:18px}
+.seg button{flex:1;height:44px;border:0;border-radius:10px;background:none;color:#cfc8bc;font-family:inherit;font-size:16px;font-weight:600}
+.seg button[aria-pressed=true]{background:#efe9df;color:#12100e}
+.card{border-radius:16px;padding:6px 18px;margin-bottom:18px}
+.f{display:block;padding:12px 0;border-bottom:1px solid #2a2622}
+.f:last-child,.f.end{border:0}
+.f span{display:block;font-size:14px;color:#9c958a}
+.f small{display:block;font-size:14px;line-height:1.35;color:#847e73;margin-top:4px}
+input,select{width:100%;min-height:34px;border:0;background:none;color:#efe9df;font-family:inherit;font-size:18px;line-height:1.3;outline:0;padding:2px 0;border-radius:0}
+select{margin-left:-4px;width:calc(100% + 4px)}
+input::placeholder{color:#8f897e}
+select option{color:#111;background:#fff}
+.f:focus-within{border-color:#c8a46a}.f:focus-within span{color:#c8a46a}
+.row{display:flex;align-items:center}.row input{flex:1}
+.row button{border:0;background:none;color:#c8a46a;font-family:inherit;font-size:15px;font-weight:600;padding:10px 0 10px 12px}
+.go{position:fixed;left:0;right:0;bottom:0;padding:14px 18px calc(env(safe-area-inset-bottom) + 18px);max-width:560px;margin:0 auto}
+.go button{width:100%;height:56px;border:0;border-radius:14px;font-family:inherit;font-size:18px;font-weight:600;color:#12100e;background:#efe9df}
+.go button:active{transform:scale(.98)}.go button:disabled{opacity:.55}
+button:focus-visible{outline:3px solid #c8a46a;outline-offset:3px}
+#msg{border-radius:14px;padding:14px 18px;margin-bottom:18px}
+#msg.bad{background:#2a1512;color:#e8a29a}
+#msg.ok{background:#17200f;color:#a9c79a}
+[hidden]{display:none!important}
+.priv{font-size:14px;color:#847e73;padding:0 6px}
+</style>
+</head>
+<body>
+<h1>Añade tu lista</h1>
+<p class="sub">Lo que envíes aparecerá en la TV al momento.</p>
+<div id="msg" class="glass" role="status" hidden></div>
+<form id="form" autocomplete="off">
+<div class="card glass" id="which" hidden><label class="f"><span>Qué quieres configurar</span><select id="id"></select></label></div>
+<div class="seg glass" id="seg"><button type="button" data-t="xtream" aria-pressed="true">Xtream Codes</button><button type="button" data-t="m3u" aria-pressed="false">Lista M3U</button></div>
+<div class="card glass">
+<label class="f x"><span>Servidor</span><input id="server" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="http://servidor:puerto"><small>Si pegas la dirección completa con get.php, se rellena todo solo.</small></label>
+<label class="f x"><span>Usuario</span><input id="user" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+<div class="f x end"><label for="pass"><span>Contraseña</span></label><div class="row"><input id="pass" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"><button type="button" id="eye">Mostrar</button></div></div>
+<label class="f m"><span>Dirección de la lista</span><input id="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="http://…/lista.m3u"></label>
+</div>
+<div class="card glass">
+<label class="f"><span>User-Agent</span><select id="uas"></select></label>
+<label class="f" id="uaf" hidden><span>User-Agent personalizado</span><input id="ua" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+<label class="f"><span>Nombre (opcional)</span><input id="name" placeholder="Mi lista"></label>
+<label class="f x"><span>Formato de los canales</span><select id="fmt"><option value="">Automático</option><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select></label>
+<label class="f"><span>Guía XMLTV (opcional)</span><input id="epgUrl" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="http://…/guia.xml.gz"></label>
+</div>
+<p class="priv">Los datos van directos del móvil a la TV por tu red local, sin cifrar. No los envíes desde una wifi pública.</p>
+<div class="go"><button id="go">Enviar a la TV</button></div>
+</form>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},B=location.pathname.replace(/\/$/,''),type='xtream',info={lists:[],uas:[]};
+function all(s){return Array.prototype.slice.call(document.querySelectorAll(s))}
+function say(t,c){var m=$('msg');m.hidden=!t;m.textContent=t||'';m.className='glass '+(c||'');if(t)window.scrollTo(0,0)}
+function setType(t){type=t;all('#seg button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.t===t)});all('.x').forEach(function(e){e.hidden=t!=='xtream'});all('.m').forEach(function(e){e.hidden=t!=='m3u'})}
+all('#seg button').forEach(function(b){b.onclick=function(){setType(b.dataset.t)}});
+$('eye').onclick=function(){var p=$('pass'),s=p.type==='password';p.type=s?'text':'password';this.textContent=s?'Ocultar':'Mostrar'};
+function opt(s,v,t){var o=document.createElement('option');o.value=v;o.textContent=t;s.appendChild(o)}
+function split(v){var m=/^(https?:\/\/.+?)\/(?:get|player_api|xmltv)\.php\?(.*)$/i.exec(v.trim()),q={};if(!m)return false;m[2].split('&').forEach(function(p){var i=p.indexOf('=');try{q[p.slice(0,i)]=decodeURIComponent(p.slice(i+1))}catch(e){}});if(!q.username||!q.password)return false;$('server').value=m[1];$('user').value=q.username;$('pass').value=q.password;return true}
+$('server').oninput=function(){split(this.value)};
+$('url').onchange=function(){if(!$('id').value&&split(this.value)){this.value='';setType('xtream');say('Esa dirección es de un panel Xtream Codes, que carga mejor la guía y las series. Ya está rellenado.')}};
+$('uas').onchange=function(){$('uaf').hidden=this.value!=='*';if(this.value==='*')$('ua').focus()};
+function setUa(v){var k=info.uas.some(function(u){return u[1]===v});$('uas').value=k?v:'*';$('ua').value=k?'':v;$('uaf').hidden=k}
+$('id').onchange=function(){var l=info.lists.filter(function(x){return x.id===$('id').value})[0]||{};
+ $('seg').hidden=!!l.id;setType(l.type||'xtream');$('server').value=l.server||'';$('user').value=l.user||'';$('pass').value='';$('url').value='';$('name').value=l.name||'';$('epgUrl').value='';$('fmt').value=l.fmt||'';setUa(l.ua||'');
+ $('pass').placeholder=l.id?'Déjala vacía para no cambiarla':'';$('url').placeholder=l.id?'Déjala vacía para no cambiarla':'http://…/lista.m3u';$('epgUrl').placeholder=l.epg?'Déjala vacía para no cambiarla':'http://…/guia.xml.gz';document.querySelector('h1').textContent=l.id?'Edita tu lista':'Añade tu lista'};
+function lists(){var s=$('id'),v=s.value;s.textContent='';opt(s,'','Una lista nueva');info.lists.forEach(function(l){opt(s,l.id,'Editar «'+l.name+'»')});s.value=v;if(s.selectedIndex<0)s.value='';$('which').hidden=!info.lists.length}
+function get(p){return fetch(B+p,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status===403?'Este código ya no vale. Escanea el QR que muestra la TV.':'La TV no responde');return r.json()})}
+get('/info').then(function(d){info=d;d.uas.forEach(function(u){opt($('uas'),u[1],u[0])});opt($('uas'),'*','Escribir otro');setUa('');lists();var f=d.lists.filter(function(l){return l.sel})[0];if(f)$('id').value=f.id,$('id').onchange()}).catch(function(e){say(e.message,'bad')});
+$('form').onsubmit=function(e){e.preventDefault();var id=$('id').value,d={type:type,id:id,name:$('name').value,epgUrl:$('epgUrl').value,fmt:$('fmt').value,ua:$('uas').value==='*'?$('ua').value:$('uas').value};
+ if(type==='xtream'){d.server=$('server').value;d.user=$('user').value;d.pass=$('pass').value;if(!d.server||!d.user||(!d.pass&&!id))return say('Rellena servidor, usuario y contraseña.','bad')}
+ else{d.url=$('url').value;if(!d.url&&!id)return say('Escribe la dirección de la lista.','bad')}
+ var b=$('go');b.disabled=true;b.textContent='Enviando…';say('');
+ function end(t,c){b.disabled=false;b.textContent='Enviar a la TV';say(t,c)}
+ fetch(B+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'La TV no responde');return j})}).then(function(){b.textContent='La TV la está comprobando…';var miss=0;
+  (function poll(){setTimeout(function(){get('/state').then(function(s){miss=0;if(s.state==='busy')return poll();if(s.state==='ok'){$('form').hidden=true;document.querySelector('h1').textContent='Listo';document.querySelector('.sub').textContent='Ya puedes cerrar esta página.';end(s.msg||'Lista añadida. Ya puedes verla en la TV.','ok')}else end(s.msg,'bad')}).catch(function(x){if(++miss>4)end(x.message,'bad');else poll()})},900)})()
+ }).catch(function(x){end(x instanceof TypeError?'No se puede conectar con la TV. Comprueba que el móvil está en la misma wifi.':x.message,'bad')})};
+setType('xtream')})();
+</script>
+</body>
+</html>

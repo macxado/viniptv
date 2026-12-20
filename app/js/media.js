@@ -1,0 +1,146 @@
+/* VINIPTV · datos técnicos de la emisión: red, velocidad, cuenta y fotogramas por segundo.
+   AVPlay no dice los fps, así que se miden con las marcas de tiempo de un trozo del vídeo. */
+(function (F) {
+  'use strict';
+  var md = F.media = {};
+
+  md.net = function () {
+    var r = { type: '' }, n;
+    try { n = webapis.network.getActiveConnectionType(); r.type = n === 1 ? 'Wi-Fi' : n === 3 ? 'Cable' : n === 2 ? 'Móvil' : ''; } catch (e) {}
+    return r;
+  };
+  md.codec = function (c) {
+    c = String(c || '').trim(); var u = c.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (/^(H264|AVC)/.test(u)) return 'H.264'; if (/^(HEVC|H265|HVC|HEV)/.test(u)) return 'HEVC'; if (/^(AAC|MP4A)/.test(u)) return 'AAC';
+    if (/^(EC3|EAC3)/.test(u)) return 'Dolby Digital+'; if (/^AC3/.test(u)) return 'Dolby Digital'; if (/^(MP3|MPGA|MP2)/.test(u)) return u === 'MP2' ? 'MP2' : 'MP3'; if (/^(MPEG2|MPG2|MP2V)/.test(u)) return 'MPEG-2';
+    return c;
+  };
+
+  /* Conexiones de la cuenta en este momento. También vale para una M3U que salga de un panel. */
+  md.account = function (pl) {
+    var x = pl.type === 'xtream' ? pl : F.src.xtreamFromUrl(pl.url || '');
+    if (!x) return Promise.resolve(null);
+    return F.src.api({ server: x.server, user: x.user, pass: x.pass, ua: pl.ua }, '').then(function (r) {
+      var u = r && r.user_info; if (!u) return null;
+      return { act: +u.active_cons || 0, max: +u.max_connections || 0 };
+    }).catch(function () { return null; });
+  };
+
+  /* ---- Lector mínimo de MPEG-TS ---- */
+  var RATES = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 100, 120];
+  md.Ts = function () { this.pid = -1; this.pts = []; this.es = []; this.es0 = false; this.inter = null; this.off = 0; };
+  md.Ts.prototype.feed = function (s) {        /* s: texto binario, completo desde el principio */
+    var p = this.off, b = function (i) { return s.charCodeAt(i) & 255; }, self = this;
+    while (p + 376 < s.length) {
+      if (b(p) !== 0x47 || b(p + 188) !== 0x47) { p++; continue; }
+      var start = b(p + 1) & 0x40, pid = (b(p + 1) & 31) << 8 | b(p + 2), af = b(p + 3) >> 4 & 3, q = p + 4, end = p + 188;
+      if (af & 2) q += 1 + b(q);
+      if ((af & 1) && q < end) {
+        if (start && q + 14 < end && !b(q) && !b(q + 1) && b(q + 2) === 1 && (b(q + 3) & 0xf0) === 0xe0 && (self.pid < 0 || self.pid === pid)) {
+          self.pid = pid;
+          if (self.es0 && self.inter === null) self.sps();
+          if (b(q + 7) & 0x80) self.pts.push((b(q + 9) >> 1 & 7) * 1073741824 + (b(q + 10) << 22) + ((b(q + 11) >> 1) << 15) + (b(q + 12) << 7) + (b(q + 13) >> 1));
+          q += 9 + b(q + 8); self.es0 = true; self.es = [];
+        }
+        if (pid === self.pid && self.es0 && self.inter === null && self.es.length < 4000) for (; q < end; q++) self.es.push(b(q));
+      }
+      p += 188;
+    }
+    this.off = p;
+  };
+  /* Cabecera SPS de H.264: dice si la imagen es entrelazada. */
+  md.Ts.prototype.sps = function () {
+    var d = this.es, i, n = [], z = 0, pos = 0;
+    for (i = 0; i + 4 < d.length; i++) if (!d[i] && !d[i + 1] && d[i + 2] === 1 && (d[i + 3] & 0x9f) === 7) break;
+    if (i + 4 >= d.length) return;
+    for (i += 4; i < d.length && n.length < 120; i++) { if (z >= 2 && d[i] === 3) { z = 0; continue; } n.push(d[i]); z = d[i] ? 0 : z + 1; }
+    function u(k) { var v = 0; while (k--) { v = v * 2 + ((n[pos >> 3] || 0) >> (7 - (pos & 7)) & 1); pos++; } return v; }
+    function ue() { var k = 0; while (!u(1) && k < 32) k++; return Math.pow(2, k) - 1 + u(k); }
+    function se() { var v = ue(); return v & 1 ? (v + 1) / 2 : -v / 2; }
+    var prof = u(8); u(16); ue();
+    if ([100, 110, 122, 244, 44, 83, 86, 118, 128].indexOf(prof) >= 0) {
+      var cf = ue(); if (cf === 3) u(1); ue(); ue(); u(1);
+      if (u(1)) for (i = 0; i < (cf === 3 ? 12 : 8); i++) if (u(1)) { var l = 8, nx = 8, j; for (j = 0; j < (i < 6 ? 16 : 64); j++) { if (nx) nx = (l + se() + 256) % 256; l = nx || l; } }
+    }
+    ue(); var t = ue();
+    if (t === 0) ue(); else if (t === 1) { u(1); se(); se(); for (i = ue(); i > 0; i--) se(); }
+    ue(); u(1); ue(); ue();
+    if (pos < n.length * 8) this.inter = !u(1);
+  };
+  md.Ts.prototype.fps = function () {
+    var l = this.pts.slice(1, -1).sort(function (a, b) { return a - b; }), d = [], i, best = null, e = 0.02;   /* los extremos pueden traer huecos */
+    if (l.length < 14) return 0;
+    l = l.slice(2, -3);
+    for (i = 1; i < l.length; i++) if (l[i] > l[i - 1]) d.push(l[i] - l[i - 1]);
+    d.sort(function (a, b) { return a - b; });
+    var med = d[d.length >> 1], sum = 0, c = 0;
+    d.forEach(function (x) { if (Math.abs(x - med) < med * 0.2) { sum += x; c++; } });
+    if (!c) return 0;
+    var f = 90000 * c / sum;
+    RATES.forEach(function (r) { var k = Math.abs(r - f) / r; if (k < e) { e = k; best = r; } });
+    return best || Math.round(f * 100) / 100;
+  };
+
+  function grab(url, onText, max, ms) {        /* se corta en cuanto hay bastante */
+    var x = new XMLHttpRequest(), dead = false;
+    var p = new Promise(function (ok, ko) {
+      var t = setTimeout(function () { done(); }, ms);
+      function done() { if (dead) return; dead = true; clearTimeout(t); try { x.abort(); } catch (e) {} ok(); }
+      x.open('GET', url, true); x.overrideMimeType('text/plain; charset=x-user-defined');
+      x.onprogress = function () { if (dead) return; if (x.status >= 400) return done(); try { if (onText(x.responseText, x.responseURL || url) || x.responseText.length > max) done(); } catch (e) { done(); } };
+      x.onload = function () { if (dead) return; if (x.status < 400) try { onText(x.responseText, x.responseURL || url); } catch (e) {} done(); };
+      x.onerror = function () { done(); };
+      p0 = done;
+      x.send();
+    }), p0;
+    return { p: p, stop: function () { if (p0) p0(); } };
+  }
+  function abs(u, base) {
+    if (/^https?:/i.test(u)) return u;
+    if (u.indexOf('//') === 0) return base.split(':')[0] + ':' + u;
+    if (u.charAt(0) === '/') return /^https?:\/\/[^\/]+/i.exec(base)[0] + u;
+    return base.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + u;
+  }
+
+  var job = null;
+  md.stop = function () { if (job) { job.dead = true; if (job.g) job.g.stop(); job = null; } };
+  /* Mide la emisión en curso. cb({fps, inter}) */
+  md.probe = function (pl, url, ua, cb) {
+    md.stop();
+    var me = job = { dead: false, g: null }, set = F.store.set().fps;
+    if (set === 'never') return;
+    function alive() { return !me.dead; }
+    function read(u) {
+      var ts = new md.Ts();
+      me.g = grab(u, function (s) { ts.feed(s); return ts.pts.length >= 64; }, 4e6, 9000);
+      return me.g.p.then(function () { var f = ts.fps(); return f ? { fps: f, inter: ts.inter === true } : null; });
+    }
+    function list(u, deep) {
+      var txt = '', base = u; me.g = grab(u, function (s, b) { txt = s; base = b; }, 5e5, 8000);
+      return me.g.p.then(function () {
+        if (!alive() || txt.indexOf('#EXTM3U') < 0) return null;
+        var l = txt.split(/\r?\n/), i, fr = 0, uri = '', h = (F.player.video() || {}).h;
+        if (/#EXT-X-STREAM-INF/.test(txt)) {
+          for (i = 0; i < l.length; i++) if (l[i].indexOf('#EXT-X-STREAM-INF') === 0) {
+            var m = /FRAME-RATE=([\d.]+)/.exec(l[i]), r = /RESOLUTION=\d+x(\d+)/.exec(l[i]), hit = r && +r[1] === h;
+            if (!uri || hit) { uri = l[i + 1]; fr = m ? +m[1] : 0; if (hit) break; }
+          }
+          if (fr) { var near = RATES.filter(function (x) { return Math.abs(x - fr) < 0.02; })[0]; return { fps: near || fr, inter: false }; }
+          return deep ? null : list(abs(uri, base), true);
+        }
+        if (/#EXT-X-KEY:(?!METHOD=NONE)/.test(txt) || /#EXT-X-MAP/.test(txt)) return null;
+        uri = l.filter(function (x) { return x && x.charAt(0) !== '#'; });
+        return uri.length ? read(abs(uri[uri.length > 1 ? uri.length - 2 : 0], base)) : null;
+      });
+    }
+    F.net.ensureUa(ua).then(function (ok) {
+      if (!ok || !alive()) return null;
+      var hls = /\.m3u8?(\?|$)/i.test(url);
+      var go = set === 'always' ? Promise.resolve(true) : md.account(pl).then(function (a) { return a ? !a.max || a.act < a.max : hls; });
+      return go.then(function (yes) { return yes && alive() ? (hls ? list(url) : read(url)) : null; });
+    }).then(function (r) {
+      F.net.ensureUa(F.src.ua(F.src.pl));
+      if (alive()) { job = null; if (r) cb(r); }
+    }, function (e) { F.log('Medir fps', e); });
+  };
+})(window.F);

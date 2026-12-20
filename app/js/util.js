@@ -1,0 +1,102 @@
+/* VINIPTV · utilidades. Todo el código es ES5: Tizen 3.0 lleva Chromium 47. */
+window.F = window.F || {};
+(function (F) {
+  'use strict';
+  F.VERSION = '2.1.1';
+
+  F.el = function (tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  };
+  F.add = function (parent) {
+    for (var i = 1; i < arguments.length; i++) if (arguments[i]) parent.appendChild(arguments[i]);
+    return parent;
+  };
+  F.clear = function (e) { while (e.firstChild) e.removeChild(e.firstChild); return e; };
+  F.toggle = function (e, cls, on) { if (on) e.classList.add(cls); else e.classList.remove(cls); };
+  F.show = function (e, on) { e.style.display = on ? '' : 'none'; };
+  F.clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+  F.p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+
+  F.time = function (ms) {
+    var d = new Date(ms), h = d.getHours(), m = F.p2(d.getMinutes());
+    if (F.store.set().h12) return (h % 12 || 12) + ':' + m + (h < 12 ? ' a. m.' : ' p. m.');
+    return F.p2(h) + ':' + m;
+  };
+  var DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  F.dayName = function (ms) {
+    var a = new Date(ms), b = new Date();
+    a = new Date(a.getFullYear(), a.getMonth(), a.getDate()); b = new Date(b.getFullYear(), b.getMonth(), b.getDate());
+    var d = Math.round((a - b) / 864e5);
+    if (d === 0) return 'Hoy';
+    if (d === 1) return 'Mañana';
+    if (d === -1) return 'Ayer';
+    var n = DAYS[a.getDay()];
+    return n.charAt(0).toUpperCase() + n.slice(1) + ' ' + a.getDate();
+  };
+  F.date = function (ms) { var d = new Date(ms); return F.p2(d.getDate()) + '/' + F.p2(d.getMonth() + 1) + '/' + d.getFullYear(); };
+  F.clock = function (ms) {
+    var s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return (h ? h + ':' + F.p2(m) : m) + ':' + F.p2(s % 60);
+  };
+  F.mins = function (ms) { var m = Math.round(ms / 6e4), h = Math.floor(m / 60); return h ? h + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '') : m + ' min'; };
+  F.rate = function (r) { return 'Valoración ' + (+r).toFixed(1).replace('.', ','); };
+  F.num = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+
+  F.norm = function (s) {
+    s = String(s || '').toLowerCase();
+    if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return s;
+  };
+  /* Clave para casar nombres de canal entre la lista y el XMLTV. */
+  F.chanKey = function (s) {
+    return F.norm(s).replace(/^\s*[a-z]{2,3}\s*[:|\-]\s*/, '').replace(/\b(fhd|uhd|hd|sd|4k|8k|hevc|h265|1080p?|720p?|50fps)\b/g, '').replace(/[^a-z0-9\u0400-\u04ff\u0600-\u06ff+]/g, '');
+  };
+  F.initials = function (n) {
+    var w = String(n || '').replace(/^[A-Za-z]{2,3}\s*[:|]\s*/, '').replace(/[^\w\u00c0-\u024f ]/g, ' ').trim().split(/\s+/);
+    return ((w[0] || '?').charAt(0) + (w[1] ? w[1].charAt(0) : '')).toUpperCase();
+  };
+  F.b64 = function (s) {
+    if (!s) return '';
+    try { return decodeURIComponent(escape(atob(String(s).replace(/\s/g, '')))); } catch (e) { return String(s); }
+  };
+  var ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  F.unent = function (s) {
+    if (s.indexOf('<![CDATA[') >= 0) s = s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+    if (s.indexOf('&') < 0) return s;
+    return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, function (m, e) {
+      if (e.charAt(0) === '#') {
+        var c = e.charAt(1).toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        return c > 0 && c < 0x10000 ? String.fromCharCode(c) : c < 0x110000 ? String.fromCharCode(0xd800 + ((c - 0x10000) >> 10), 0xdc00 + ((c - 0x10000) & 1023)) : '';
+      }
+      return ENT[e] !== undefined ? ENT[e] : m;
+    });
+  };
+  F.debounce = function (fn, ms) {
+    var t = 0;
+    var d = function () { var a = arguments; clearTimeout(t); t = setTimeout(function () { fn.apply(null, a); }, ms); };
+    d.cancel = function () { clearTimeout(t); };
+    return d;
+  };
+  /* Cede el hilo para que la TV pueda pintar y leer el mando. */
+  F.yield = function () { return new Promise(function (ok) { setTimeout(ok, 0); }); };
+  F.noop = function () {};
+
+  /* Bus de eventos mínimo. */
+  var subs = {};
+  F.on = function (ev, fn) { (subs[ev] = subs[ev] || []).push(fn); };
+  F.emit = function (ev, a) { (subs[ev] || []).forEach(function (fn) { try { fn(a); } catch (e) { F.log('evento ' + ev, e); } }); };
+
+  var lines = [];
+  F.log = function (what, e) {
+    var m = e ? (e.name && e.name !== 'Error' ? e.name + ': ' : '') + (e.message || e) : '';
+    /* Nunca se guardan credenciales en el registro. */
+    var s = (what + (m ? ' — ' + m : '')).replace(/(username|password)=[^&\s]*/gi, '$1=…').replace(/\/(live|movie|series|timeshift)\/[^\/\s]+\/[^\/\s]+\//g, '/$1/…/…/').replace(/(https?:\/\/[^\/\s]+)\/[^\/\s]+\/[^\/\s]+\/(\d+)/g, '$1/…/…/$2');
+    lines.push(F.time(Date.now()) + '  ' + s);
+    if (lines.length > 60) lines.shift();
+    if (window.console) console.log('[viniptv] ' + s);
+  };
+  F.logLines = function () { return lines.slice(); };
+})(window.F);
