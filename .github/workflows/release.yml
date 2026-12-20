@@ -1,0 +1,18 @@
+# Al subir una etiqueta vX.Y.Z, genera el .wgt y lo publica en Releases.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 empaquetar.py
+      - name: La etiqueta coincide con la versión
+        run: test -f "VINIPTV-${GITHUB_REF_NAME#v}.wgt"
+      - run: gh release create "$GITHUB_REF_NAME" "VINIPTV-${GITHUB_REF_NAME#v}.wgt" --title "VINIPTV ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
