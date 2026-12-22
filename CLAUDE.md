@@ -2,7 +2,7 @@
 
 Reproductor IPTV para TV Samsung (Tizen 3.0 o posterior). App web empaquetada en `.wgt`. Responde y escribe la interfaz en español de España.
 
-**Textos de la interfaz:** formales e impersonales, como un producto comercial; cortos y fáciles de entender. De usted si hace falta («Seleccione un canal»), nunca de tú. Una frase por ayuda, y solo si aporta algo. Términos fijos: TV, dispositivo, progreso, emisión alternativa, Predeterminado. Los mismos en todas las apps y en la web de la cuenta.
+**Textos de la interfaz:** formales e impersonales, como un producto comercial; cortos y fáciles de entender. De usted si hace falta («Seleccione un canal»), nunca de tú. Una frase por ayuda, y solo si aporta algo. Términos fijos: TV, dispositivo, progreso, emisión alternativa, Predeterminado. Los mismos en todas las apps. **La web (`servidor/`) trata de tú**, con frases directas («Tu lista, en todas tus pantallas»); lo que el servidor devuelve para que lo enseñe la app (`self.js`) sigue el tono de las apps.
 
 - `app/`: la app. Se empaqueta tal cual.
 - `app/service/src.js` y `page.html`: servidor web de la TV y página del móvil (QR). El empaquetado los une en `service.js`.
