@@ -1,6 +1,6 @@
 package es.macxado.viniptv.ui
 
-import android.os.Build
+import es.macxado.viniptv.sys.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,7 +43,7 @@ import es.macxado.viniptv.AppModel
     val s = m.store.settings; val tv = LocalTv.current; val cur = themeOf(s.theme); val side = if (tv) 14.dp else 20.dp; val dark = brand.dark
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(Modifier.padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) { Text("Tema", Modifier.weight(1f), style = type.titleMedium); Text(if (cur.glass) "Translúcido" else "Liso", color = color.secondary, style = type.bodyMedium) }
-        LazyRow(Modifier.padding(top = 10.dp).selectableGroup(), rememberLazyListState(maxOf(0, THEMES.indexOf(cur) - 1)), contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val row = rememberLazyListState(maxOf(0, THEMES.indexOf(cur) - 1)); LazyRow(Modifier.padding(top = 10.dp).selectableGroup().sideways(row), row, contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(THEMES, { it.id }) { t -> val on = t == cur; val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState(); val (c, b) = remember(t, dark) { paletteOf(t.id, dark, null) }; val sh = RoundedCornerShape(18.dp)
                 Column(Modifier.width(104.dp).semantics { contentDescription = t.name; selected = on }.clickable(src, null, role = Role.RadioButton) { m.store.update { it.copy(theme = t.id) } }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.fillMaxWidth().height(68.dp).border(3.dp, if (tv && f) brand.focus else if (on) color.onSurface else Color.Transparent, sh).padding(5.dp).clip(RoundedCornerShape(13.dp)).background(c.background).then(if (b.glows.isEmpty()) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(b.glows[0], b.glows[1]))))
@@ -60,13 +60,13 @@ import es.macxado.viniptv.AppModel
 
 /** Color de la app: el del tema, el del sistema, uno de la carta o un matiz a medida. Se aplica al tocarlo. */
 @Composable fun ColorPicker(m: AppModel) {
-    val s = m.store.settings; val tv = LocalTv.current; val named = s.tint.isEmpty() || s.tint == "system" || SEEDS.any { it.first == s.tint }; val sys = Build.VERSION.SDK_INT >= 31 || s.seed.isNotEmpty()
+    val s = m.store.settings; val tv = LocalTv.current; val named = s.tint.isEmpty() || s.tint == "system" || SEEDS.any { it.first == s.tint }; val sys = OWN_COLOR || s.seed.isNotEmpty()
     fun put(v: String) = m.store.update { it.copy(tint = v) }
     val hue = remember(s.tint) { Tones.parse(s.tint)?.let { Tones.of(it)[2].toInt() } ?: 200 }
     val label = when { s.tint.isEmpty() -> "El del tema"; s.tint == "system" -> "Del sistema"; else -> SEEDS.firstOrNull { it.first == s.tint }?.second ?: "A medida" }
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(Modifier.padding(horizontal = if (tv) 14.dp else 20.dp), verticalAlignment = Alignment.CenterVertically) { Text("Color", Modifier.weight(1f), style = type.titleMedium); Text(label, color = color.secondary, style = type.bodyMedium) }
-        LazyRow(Modifier.padding(top = 10.dp).selectableGroup(), contentPadding = PaddingValues(horizontal = if (tv) 14.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val row = androidx.compose.foundation.lazy.rememberLazyListState(); LazyRow(Modifier.padding(top = 10.dp).selectableGroup().sideways(row), row, contentPadding = PaddingValues(horizontal = if (tv) 14.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Swatch("El del tema", s.tint.isEmpty(), paletteOf(s.theme, brand.dark, null).brand.now) { put("") } }
             if (sys) item { Swatch("Del sistema", s.tint == "system", null, Icons.Rounded.Wallpaper) { put("system") } }
             items(SEEDS) { (h, n) -> Swatch(n, s.tint == h, Tones.parse(h)!!) { put(h) } }

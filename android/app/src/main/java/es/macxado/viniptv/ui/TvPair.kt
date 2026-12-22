@@ -27,11 +27,11 @@ import kotlinx.coroutines.withContext
 
 /** Alta desde el móvil: la tele muestra un QR y el móvil rellena los datos. La página solo existe mientras se ve esta pantalla. */
 @Composable fun TvPair(m: AppModel, pg: Page.Pair) {
-    var url by remember { mutableStateOf<String?>(null) }; var say by remember { mutableStateOf("Preparando el código…") }; var bad by remember { mutableStateOf(false) }; var turn by remember { mutableIntStateOf(0) }; val ctx = androidx.compose.ui.platform.LocalContext.current
+    var url by remember { mutableStateOf<String?>(null) }; var say by remember { mutableStateOf("Preparando el código…") }; var bad by remember { mutableStateOf(false) }; var turn by remember { mutableIntStateOf(0) }
     DisposableEffect(turn) {
         val sv = PairServer(m, pg.list?.id) { t, e -> say = t; bad = e }; url = null; bad = false; say = "Preparando el código…"
         val job = m.scope.launch {
-            val u = withContext(Dispatchers.IO) { runCatching { sv.start(ctx.assets.open("movil.html").reader().readText()) }.onFailure { Log.add("Alta con el móvil", it) }.getOrNull() }
+            val u = withContext(Dispatchers.IO) { runCatching { sv.start(m.host.page()) }.onFailure { Log.add("Alta con el móvil", it) }.getOrNull() }
             if (u == null) { say = "La TV no está conectada a la red."; bad = true } else { url = u; say = "Esperando al móvil…" }
             while (u != null) { delay(3000); if (sv.dead) { url = null; say = "El código ha caducado."; bad = true; break } }
         }

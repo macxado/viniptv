@@ -1,6 +1,6 @@
 package es.macxado.viniptv.ui
 
-import android.os.Build
+import es.macxado.viniptv.sys.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -76,6 +76,6 @@ val LocalPane = staticCompositionLocalOf { false }
     val d = brand.dark; val c = Color.White; val k = if (d) 1f else 2.4f
     return clip(shape).background(Brush.linearGradient(listOf(c.copy(alpha = .36f * k), c.copy(alpha = .18f * k), c.copy(alpha = .31f * k)))).border(1.dp, c.copy(alpha = if (d) .5f else 1f), shape)
 }
-@Composable fun canBlur() = brand.glass && brand.blur && !brand.calm && Build.VERSION.SDK_INT >= 31
+@Composable fun canBlur() = brand.glass && brand.blur && !brand.calm && BLURS
 /** Con una hoja abierta, lo que queda detrás se desenfoca: la hoja es otra ventana y así también parece cristal. */
 @Composable fun Modifier.softened(on: Boolean): Modifier { val r by animateDpAsState(if (on && canBlur()) 22.dp else 0.dp, motion.defaultEffectsSpec(), label = "desenfoque"); return if (r > .5.dp) blur(r, BlurredEdgeTreatment.Rectangle) else this }

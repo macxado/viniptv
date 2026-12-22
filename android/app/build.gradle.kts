@@ -22,11 +22,15 @@ android {
         applicationId = "es.macxado.viniptv"
         minSdk = 26
         targetSdk = 36
-        // La misma versión que la app de Samsung (app/config.xml): si no coinciden, empaquetar.py falla. 2.4.0 → 20300.
-        versionName = "2.4.0"
+        // La misma versión que la app de Samsung (app/config.xml): si no coinciden, empaquetar.py falla. 2.5.0 → 20500.
+        versionName = "2.5.0"
         versionCode = versionName!!.split(".").fold(0) { a, n -> a * 100 + n.toInt() }
         // Servidor de cuentas. Para pruebas: -Pcuenta=http://…
         buildConfigField("String", "CUENTA", "\"" + (findProperty("cuenta") ?: "https://viniptv.macxado.wtf") + "\"")
+        // Última versión publicada. Para pruebas: -Pnovedades=http://…
+        buildConfigField("String", "NOVEDADES", "\"" + (findProperty("novedades") ?: "https://api.github.com/repos/macxado/viniptv/releases/latest") + "\"")
+        // Chromecast de mentira para el emulador, que no ve la red: -Preceptor=10.0.2.2:8009
+        buildConfigField("String", "RECEPTOR", "\"" + (findProperty("receptor") ?: "") + "\"")
     }
     // El descodificador de audio trae código nativo: un APK por procesador y otro que vale para todos.
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = true } }

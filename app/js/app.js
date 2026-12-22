@@ -47,7 +47,7 @@
     if (window.innerWidth && window.innerWidth !== 1920) document.documentElement.style.zoom = window.innerWidth / 1920;
     ld.appendChild(F.ui.mark('full', 88)); F.player.init(); F.ui.fx(); F.ui.intro(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false); F.sync.init();
     setInterval(function () { if (F.store.set().mode === 'auto') F.look.apply(); if (app.screen && app.screen.tick && !document.hidden) app.screen.tick();
-      if (!document.hidden && app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && !F.ui.modal()) { F.src.auto(); F.epg.auto(); } }, 20000);
+      if (!document.hidden && app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && !F.ui.modal()) { F.src.auto(); F.epg.auto(); F.news.auto(); } }, 20000);
     if (F.store.active() && F.store.set().askWho && F.store.set().profs.length > 1) app.go('who', { boot: true }); else app.start();
   }
   window.onerror = function (m, f, l) { F.log(m + ' (' + String(f).split('/').pop() + ':' + l + ')'); };

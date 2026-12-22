@@ -39,8 +39,12 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.session.MediaSession
+import es.macxado.viniptv.sys.Host
 import es.macxado.viniptv.data.Copy
 import es.macxado.viniptv.data.Attempt
+import es.macxado.viniptv.data.Cast
+import es.macxado.viniptv.data.CastDevice
+import es.macxado.viniptv.data.CastEvents
 import es.macxado.viniptv.data.Channel
 import es.macxado.viniptv.data.Episode
 import es.macxado.viniptv.data.Log
@@ -57,34 +61,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-enum class Mode { LIVE, ARCHIVE, VOD }
-enum class PState { IDLE, OPENING, PLAYING, PAUSED, BUFFERING, RETRY, ERROR, ENDED }
-
-/** Lo que se reproduce bajo demanda, con la cola de episodios si es una serie. */
-data class VodPlay(val id: String, val title: String, val sub: String, val kind: String, val item: VodItem, val dur: Long = 0, val queue: List<Episode> = emptyList(), val qi: Int = 0) {
-    val next get() = queue.getOrNull(qi + 1)
-    val ep get() = queue.getOrNull(qi)
-}
-data class Play(
-    val mode: Mode, val list: Playlist, val name: String, val logo: String, val urls: List<Attempt>, val ua: String, val cookie: String = "",
-    val channel: Channel? = null, val prog: Programme? = null, val vod: VodPlay? = null, val start: Long = 0,
-    /** De dónde sale el vídeo cuando no es del canal elegido, sino de otra copia. */
-    val via: Copy? = null,
-)
 data class Track(val label: String, val info: String, val on: Boolean, val group: Tracks.Group, val index: Int)
-
-/** Fotogramas por segundo reales, sacados de las marcas de tiempo del vídeo antes de decodificarlo: los canales TS casi nunca los declaran,
- *  y contar los que se pintan engaña en un equipo lento, que se salta algunos. */
-class FpsMeter { private val t = ArrayDeque<Long>(); private var n = 0; private var last = 0L
-    /** [us] es la marca del fotograma, en orden de decodificación (los B llegan desordenados). Devuelve la medida cada 24, o nulo. */
-    fun add(us: Long): Float? { if (kotlin.math.abs(us - last) > 1_000_000) { t.clear(); n = 0 }; last = us
-        if (us in t) return null; t += us; if (t.size > 96) t.removeFirst(); if (++n < 48 || n % 24 != 0) return null
-        // Los extremos se descartan: ahí pueden faltar vecinos que aún no han llegado o que ya salieron.
-        val s = t.sorted().let { it.subList(8, it.size - 8) }.zipWithNext { a, b -> b - a }; val mid = s.sorted()[s.size / 2]; val ok = s.filter { kotlin.math.abs(it - mid) < mid * .2 }; val f = 1e6 / ok.average()
-        return (RATES.minBy { kotlin.math.abs(it - f) }.takeIf { kotlin.math.abs(it - f) / f < .02 } ?: (Math.round(f * 10) / 10.0)).toFloat() }
-    companion object { private val RATES = doubleArrayOf(23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 50.0, 59.94, 60.0, 100.0, 120.0) }
-}
-fun fpsText(f: Float) = java.text.DecimalFormat("0.###", java.text.DecimalFormatSymbols(java.util.Locale.GERMANY)).format(f.toDouble()) + " fps"
 
 /** El decodificador de siempre, que además avisa de cada fotograma que recibe, se llegue a pintar o no. */
 private class Renderers(ctx: Context, private val onFrame: (Long) -> Unit) : DefaultRenderersFactory(ctx) {
@@ -104,7 +81,8 @@ private class Hasty(private val on: () -> Boolean) : DefaultLoadErrorHandlingPol
 }
 
 /** Envuelve ExoPlayer con la lógica de VINIPTV: formatos alternativos, reintentos y avance guardado. */
-class Playback(private val ctx: Context, private val store: Store, private val http: OkHttpClient, private val scope: CoroutineScope) {
+class Playback(host: Host, private val store: Store, private val http: OkHttpClient, private val scope: CoroutineScope) {
+    private val ctx: Context = host.app
     var player by mutableStateOf<Player?>(null); private set
     var play by mutableStateOf<Play?>(null); private set
     var state by mutableStateOf(PState.IDLE); private set
@@ -138,6 +116,18 @@ class Playback(private val ctx: Context, private val store: Store, private val h
     var onEnded: (Play) -> Unit = {}
 
     private val liveHttp by lazy { http.newBuilder().readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build() }     // un directo que calla diez segundos está cortado
+    /** Chromecast: si hay dispositivo elegido, lo que se abre va allí y no a ExoPlayer. */
+    val cast = Cast(http, scope, host.cache) { store.settings.audioLang }.also { it.events = object : CastEvents {
+        override fun ready() { watch?.cancel(); if (!started) first() }
+        override fun state(s: PState) { if (!started || state == PState.ENDED) return; if (state == PState.PAUSED && s == PState.PLAYING && play?.mode == Mode.LIVE) return toLive(); if (s == PState.BUFFERING) { if (state != PState.PAUSED) { if (state != s) guard(30_000); state = s } } else { watch?.cancel(); if (s == PState.PAUSED && play?.mode == Mode.LIVE) lagging = true; state = s } }
+        override fun length(ms: Long) { duration = ms }
+        override fun ended() { watch?.cancel(); val p = play ?: return; if (p.mode == Mode.LIVE) fail("La emisión se ha interrumpido", null) else { position = duration; savePoint(true); state = PState.ENDED; onEnded(p) } }
+        override fun failed(why: String) = fail(why, null)
+        override fun gone(why: String?) { val p = play ?: return; if (p.vod != null && started) onSave(p, position, duration, false); quiet(); if (play?.mode != Mode.LIVE) resumeAt = position; started = false; shown = false; error = why.orEmpty(); state = if (why == null) PState.IDLE else PState.ERROR; if (why == null) stop() }
+    } }
+    fun castTo(d: CastDevice) { savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); exo?.stop(); cast.join(d); if (play != null) { tries = 0; open() } }
+    /** Deja de transmitir; con [here] sigue en este aparato, en el mismo punto. */
+    fun castEnd(here: Boolean) { savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); started = false; shown = false; cast.leave(false); if (here && play != null) { tries = 0; lagging = false; open() } else stop() }
     private var exo: ExoPlayer? = null; private var session: MediaSession? = null; private var bufferCfg = -1
     private var ui = 0; private var started = false; private var resumeAt = 0L; var parked by mutableStateOf(false); private set
     private var retry: Job? = null; private var watch: Job? = null; private var tick: Job? = null; private var okSince = 0L
@@ -166,6 +156,7 @@ class Playback(private val ctx: Context, private val store: Store, private val h
     private fun open() {
         val p = play ?: return; val a = p.urls[ui]; retry?.cancel(); parked = false
         started = false; state = PState.OPENING; meter = FpsMeter(); fps = 0f; okSince = 0; cues = CueGroup.EMPTY_TIME_ZERO
+        if (cast.on) { exo?.stop(); tracks = Tracks.EMPTY; size = VideoSize.UNKNOWN; guard(75_000); ticker(); return cast.load(p, a, resumeAt, duration) }
         val e = engine()
         val live = p.mode == Mode.LIVE
         val web = OkHttpDataSource.Factory(if (live) liveHttp else http).setUserAgent(p.ua).setDefaultRequestProperties(if (p.cookie.isEmpty()) emptyMap() else mapOf("Cookie" to p.cookie))
@@ -187,7 +178,8 @@ class Playback(private val ctx: Context, private val store: Store, private val h
         tick?.cancel(); tick = scope.launch {
             var saved = 0L
             while (isActive) {
-                exo?.let { e -> if (started) {
+                if (cast.on) { if (started) position = cast.position.let { if (duration > 0) it.coerceIn(0, duration) else it }; if (state == PState.PLAYING) { if (okSince == 0L) okSince = System.currentTimeMillis() else if (System.currentTimeMillis() - okSince > 15_000) tries = 0 } }
+                else exo?.let { e -> if (started) {
                     position = e.currentPosition; e.duration.takeIf { it > 0 && play?.mode != Mode.LIVE }?.let { duration = it }
                     if (e.isPlaying) { if (okSince == 0L) okSince = System.currentTimeMillis() else if (System.currentTimeMillis() - okSince > 15_000) tries = 0 }
                 } }
@@ -196,7 +188,7 @@ class Playback(private val ctx: Context, private val store: Store, private val h
             }
         }
     }
-    private fun savePoint(done: Boolean = false) { val p = play ?: return; if (p.vod != null && (started || done)) onSave(p, exo?.currentPosition ?: position, duration, done) }
+    private fun savePoint(done: Boolean = false) { val p = play ?: return; if (p.vod != null && (started || done)) onSave(p, if (cast.on) position else exo?.currentPosition ?: position, duration, done) }
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(s: Int) {
@@ -234,7 +226,7 @@ class Playback(private val ctx: Context, private val store: Store, private val h
     private fun fail(msg: String, cause: Throwable?) {
         val p = play ?: return; watch?.cancel()
         Log.add("Reproducción: " + p.urls[ui].url + " — " + msg, cause)
-        val e = exo; if (p.mode != Mode.LIVE && started && e != null) resumeAt = e.currentPosition.takeIf { it > 0 } ?: position
+        val e = exo; if (p.mode != Mode.LIVE && started && cast.on) resumeAt = position else if (p.mode != Mode.LIVE && started && e != null) resumeAt = e.currentPosition.takeIf { it > 0 } ?: position
         e?.stop(); error = msg; tries++
         val live = p.mode == Mode.LIVE; val now = System.currentTimeMillis(); val was = started; retry?.cancel()
         if (live && was) { cuts += now; while (now - cuts.first() > 120_000) cuts.removeFirst() }
@@ -262,11 +254,13 @@ class Playback(private val ctx: Context, private val store: Store, private val h
     fun again() { if (play != null) { revived = 0; if (play?.mode == Mode.LIVE) revive() else { tries = 0; ui = 0; lagging = false; open() } } }
     fun toLive() { if (play?.mode == Mode.LIVE) { tries = 0; ui = 0; lagging = false; open() } }
 
-    fun toggle() {
+    private fun castToggle() { when (state) { PState.ERROR -> again(); PState.ENDED -> { resumeAt = 0; again() }; PState.PAUSED -> if (play?.mode == Mode.LIVE) toLive() else cast.resume(); PState.PLAYING, PState.BUFFERING -> { cast.pause(); state = PState.PAUSED; if (play?.mode == Mode.LIVE) lagging = true; watch?.cancel(); savePoint() }; else -> {} } }
+    fun toggle() { if (cast.on) return castToggle()
         val e = exo ?: return
         when (state) { PState.ERROR -> again(); PState.ENDED -> { resumeAt = 0; again() }; else -> { e.playWhenReady = !e.playWhenReady; if (!e.playWhenReady) { watch?.cancel(); savePoint() } } }
     }
     fun seek(ms: Long) {
+        if (cast.on) { val to = ms.coerceIn(0, (duration - 2000).coerceAtLeast(0)); position = to; if (state == PState.ENDED || !cast.seek(to)) { resumeAt = to; if (state == PState.ENDED || started) again() }; return }
         val e = exo ?: return; val to = ms.coerceIn(0, (duration - 2000).coerceAtLeast(0)); position = to
         if (state == PState.ENDED) { resumeAt = to; again() } else e.seekTo(to)
     }
@@ -274,13 +268,13 @@ class Playback(private val ctx: Context, private val store: Store, private val h
 
     /** Al salir de la app se suelta la conexión con el servidor; al volver se retoma. */
     /** Hay un vídeo en marcha, aunque aún se esté abriendo. */
-    val watching get() = play != null && (state == PState.PLAYING || state == PState.BUFFERING || state == PState.OPENING)
-    fun park() { if (play == null || parked || state == PState.IDLE) return; savePoint(); parked = true; if (play?.mode != Mode.LIVE) resumeAt = position; quiet(); exo?.stop() }
+    val watching get() = !cast.on && play != null && (state == PState.PLAYING || state == PState.BUFFERING || state == PState.OPENING)
+    fun park() { if (cast.on || play == null || parked || state == PState.IDLE) return; savePoint(); parked = true; if (play?.mode != Mode.LIVE) resumeAt = position; quiet(); exo?.stop() }
     fun unpark() { if (parked) { tries = 0; open() } }
     private fun quiet() { retry?.cancel(); watch?.cancel(); tick?.cancel() }
-    fun stop() { savePoint(); quiet(); parked = false; play = null; exo?.run { stop(); clearMediaItems() }; state = PState.IDLE; error = ""; cues = CueGroup.EMPTY_TIME_ZERO; tracks = Tracks.EMPTY; size = VideoSize.UNKNOWN }
+    fun stop() { savePoint(); quiet(); parked = false; if (cast.on) cast.halt(); play = null; exo?.run { stop(); clearMediaItems() }; state = PState.IDLE; error = ""; cues = CueGroup.EMPTY_TIME_ZERO; tracks = Tracks.EMPTY; size = VideoSize.UNKNOWN }
     private fun free() { session?.release(); session = null; exo?.release(); exo = null; player = null }
-    fun release() { stop(); free() }
+    fun release() { stop(); cast.leave(true); free() }
 
     /* ---- Pistas ---- */
     fun list(type: Int): List<Track> = tracks.groups.filter { it.type == type }.flatMap { g ->
@@ -297,7 +291,7 @@ class Playback(private val ctx: Context, private val store: Store, private val h
     /** Resolución y fotogramas, para poner junto al nombre del canal. */
     fun quality() = if (size.height <= 0) "" else listOf(if (size.height >= 2000) "4K" else "${size.height}p", rate(exo?.videoFormat)).filter { it.isNotEmpty() }.joinToString("  ·  ")
     /** Resumen de una línea para los mandos de la tele. */
-    fun brief(): String {
+    fun brief(): String { if (cast.on) return ""
         val v = exo?.videoFormat ?: return quality(); val a = exo?.audioFormat; val h = v.height
         return listOf(play?.via?.let { "Alternativa: ${it.ch.n}" }.orEmpty(), if (h >= 2000) "4K" else if (h > 0) "${h}p" else "", rate(v), codec(v), a?.let { codec(it) }.orEmpty(), when (a?.channelCount ?: 0) { 6, 8 -> "5.1"; 2 -> "Estéreo"; 1 -> "Mono"; else -> "" }).filter { it.isNotEmpty() }.joinToString("  ·  ")
     }

@@ -1,5 +1,6 @@
 # Al subir una etiqueta vX.Y.Z, genera el .wgt y lo publica en Releases.
-# El APK va firmado y la clave no está en GitHub: se compila fuera y se sube antes en la rama «apk», que solo contiene ese archivo.
+# El APK va firmado y la clave no está en GitHub: se compila fuera y se sube antes en la rama «apk», junto con el instalador de Windows. Esa rama solo contiene esos archivos.
+# Las apps de Android y Windows se actualizan desde aquí: buscan los archivos acabados en .apk y -windows.exe.
 name: Release
 on:
   push:
@@ -14,8 +15,8 @@ jobs:
       - run: python3 empaquetar.py
       - name: La etiqueta coincide con la versión
         run: test -f "VINIPTV-${GITHUB_REF_NAME#v}.wgt"
-      - name: APK de Android, si se ha subido
-        run: if git fetch --depth 1 origin apk; then git checkout FETCH_HEAD -- .; else echo "Sin rama apk"; fi; ls -la *.wgt *.apk || true
-      - run: gh release create "$GITHUB_REF_NAME" "VINIPTV-${GITHUB_REF_NAME#v}.wgt" $(ls *.apk 2>/dev/null) --title "VINIPTV ${GITHUB_REF_NAME#v}" --generate-notes
+      - name: APK de Android e instalador de Windows, si se han subido
+        run: if git fetch --depth 1 origin apk; then git checkout FETCH_HEAD -- .; else echo "Sin rama apk"; fi; ls -la *.wgt *.apk *.exe || true
+      - run: gh release create "$GITHUB_REF_NAME" "VINIPTV-${GITHUB_REF_NAME#v}.wgt" $(ls *.apk *.exe 2>/dev/null) --title "VINIPTV ${GITHUB_REF_NAME#v}" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

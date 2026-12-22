@@ -1,0 +1,85 @@
+package es.macxado.viniptv
+
+import es.macxado.viniptv.data.Attempt
+import es.macxado.viniptv.data.Playlist
+import es.macxado.viniptv.data.Store
+import es.macxado.viniptv.data.VodItem
+import es.macxado.viniptv.sys.Host
+import es.macxado.viniptv.sys.Mpv
+import es.macxado.viniptv.sys.MpvEvents
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import org.junit.AfterClass
+import org.junit.Assert.*
+import org.junit.BeforeClass
+import org.junit.Test
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+
+/** El reproductor con el mpv de verdad y vídeos hechos con ffmpeg, servidos por un servidor local que también falla y se corta. */
+class PlaybackTest {
+    private val ui = Dispatchers.Default.limitedParallelism(1)
+    private fun <T> on(f: () -> T): T = runBlocking { withContext(ui) { f() } }
+    private fun player(use: (Playback) -> Unit) { val scope = CoroutineScope(ui); val dir = Files.createTempDirectory("repro").toFile(); val pb = on { Playback(Host(dir), Store(dir, scope), OkHttpClient(), scope) }; try { use(pb) } finally { on { pb.release() }; dir.deleteRecursively() } }
+    private fun until(what: String, ms: Long = 12_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!on(f)) { if (System.currentTimeMillis() - t > ms) fail("no llega: $what"); Thread.sleep(30) } }
+    private fun play(mode: Mode, vararg u: String, start: Long = 0) = Play(mode, Playlist("1", "m3u"), "Prueba", "", u.map { Attempt("$base/$it") }, "Prueba/1", start = start, vod = if (mode == Mode.VOD) VodPlay("v", "Prueba", "", "movie", VodItem("v", "Prueba")) else null)
+
+    /** Con la memoria removida a propósito: aquí se veía el fallo de los punteros que Java liberaba antes de tiempo. */
+    @Test fun arrancaSiempre() { val gc = thread(isDaemon = true) { while (!Thread.currentThread().isInterrupted) { System.gc(); ByteArray(4_000_000) } }
+        try { repeat(40) { Mpv(object : MpvEvents {}) {}.close() } } finally { gc.interrupt() } }
+
+    @Test fun pelicula() = player { pb ->
+        val done = CopyOnWriteArrayList<Long>(); on { pb.onSave = { _, t, _, end -> if (end) done += t }; pb.start(play(Mode.VOD, "peli.mkv")) }
+        until("imagen") { pb.state == PState.PLAYING && pb.frame != null && pb.fps > 0 }
+        on { assertEquals(320, pb.size.width); assertEquals(180, pb.size.height); assertEquals(25f, pb.fps); assertEquals(20_000.0, pb.duration.toDouble(), 200.0)
+            assertEquals(listOf("Español", "Inglés"), pb.list(AUDIO).map { it.label }); assertEquals(1, pb.list(TEXT).size); assertTrue(pb.brief(), "H.264" in pb.brief()) }
+        on { pb.seek(12_000) }; until("salto") { pb.position in 12_200..15_000 }
+        on { pb.toggle() }; until("pausa") { pb.state == PState.PAUSED }; val at = on { pb.position }; Thread.sleep(700); on { assertEquals(at.toDouble(), pb.position.toDouble(), 120.0); pb.toggle() }
+        on { pb.select(pb.list(AUDIO)[1]); pb.select(pb.list(TEXT)[0]) }; until("pistas elegidas") { pb.list(AUDIO)[1].on && pb.list(TEXT)[0].on && pb.subsOn }
+        on { pb.subsOff() }; until("sin subtítulos") { !pb.list(TEXT)[0].on }
+        on { pb.seek(19_000) }; until("final") { pb.state == PState.ENDED }; assertEquals(1, done.size)
+    }
+
+    @Test fun reanuda() = player { pb -> on { pb.start(play(Mode.VOD, "peli.mkv", start = 9_000)) }; until("posición guardada") { pb.state == PState.PLAYING && pb.position in 9_100..11_500 } }
+
+    @Test fun otroFormato() = player { pb -> val ok = CopyOnWriteArrayList<Attempt>(); on { pb.onWorked = { _, a -> ok += a }; pb.start(play(Mode.LIVE, "no-existe.m3u8", "vivo.ts")) }
+        until("la segunda dirección") { pb.state == PState.PLAYING && pb.frame != null }; assertEquals("$base/vivo.ts", ok.single().url) }
+
+    @Test fun noExiste() = player { pb -> on { pb.start(play(Mode.VOD, "no-existe.mkv")) }; until("aviso") { pb.state == PState.ERROR }; on { assertEquals("El servidor no encuentra esta emisión", pb.error); assertFalse(pb.shown) } }
+    @Test fun rechazada() = player { pb -> on { pb.start(play(Mode.VOD, "prohibido.mkv")) }; until("aviso") { pb.state == PState.ERROR }; on { assertTrue(pb.error, "403" in pb.error) } }
+
+    /** Un directo que el servidor corta: tiene que seguir solo. */
+    @Test fun corte() = player { pb -> cuts.set(0); on { pb.start(play(Mode.LIVE, "corta.ts")) }; until("imagen") { pb.state == PState.PLAYING }
+        until("vuelve a conectar", 20_000) { cuts.get() >= 3 }; until("sigue") { pb.state == PState.PLAYING }; val a = on { pb.frame }; until("la imagen avanza") { pb.frame !== a } }
+
+    @Test fun cambiosRapidos() = player { pb -> repeat(12) { i -> on { pb.start(play(if (i % 2 == 0) Mode.LIVE else Mode.VOD, if (i % 2 == 0) "vivo.ts" else "peli.mkv")) }; Thread.sleep(60L * (i % 4)) }
+        until("el último") { pb.state == PState.PLAYING && pb.duration > 15_000 }; on { pb.stop(); assertEquals(PState.IDLE, pb.state); assertNull(pb.play) } }
+
+    companion object {
+        private lateinit var dir: File; private lateinit var server: ServerSocket; private val base get() = "http://127.0.0.1:${server.localPort}"; private val cuts = AtomicInteger()
+        private fun ff(vararg a: String) { val p = ProcessBuilder("ffmpeg", "-v", "error", "-y", *a).directory(dir).redirectErrorStream(true).start(); val t = p.inputStream.bufferedReader().readText(); check(p.waitFor() == 0) { t } }
+
+        @BeforeClass @JvmStatic fun up() {
+            dir = Files.createTempDirectory("videos").toFile(); File(dir, "s.srt").writeText("1\n00:00:00,000 --> 00:00:19,000\nHola\n")
+            ff("-f", "lavfi", "-i", "testsrc=s=320x180:r=25:d=20", "-f", "lavfi", "-i", "sine=d=20", "-f", "lavfi", "-i", "sine=f=300:d=20", "-i", "s.srt", "-map", "0", "-map", "1", "-map", "2", "-map", "3", "-c:v", "libx264", "-preset", "ultrafast", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "srt",
+                "-metadata:s:a:0", "language=spa", "-metadata:s:a:1", "language=eng", "-metadata:s:s:0", "language=spa", "peli.mkv")
+            ff("-i", "peli.mkv", "-map", "0:v", "-map", "0:a:0", "-c", "copy", "-f", "mpegts", "vivo.ts"); ff("-i", "vivo.ts", "-t", "3", "-c", "copy", "-f", "mpegts", "corto.ts")
+            server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+            thread(isDaemon = true) { while (!server.isClosed) { val c = runCatching { server.accept() }.getOrNull() ?: break; thread(isDaemon = true) { runCatching { c.use { s -> val r = s.getInputStream().bufferedReader(); val path = r.readLine().split(' ')[1].drop(1); var from = 0L
+                while (true) { val l = r.readLine(); if (l.isNullOrEmpty()) break; if (l.startsWith("Range: bytes=", true)) from = l.substringAfter('=').substringBefore('-').toLong() }
+                val o = s.getOutputStream(); val cut = path == "corta.ts"; val f = File(dir, if (cut) "corto.ts" else path); if (cut) cuts.incrementAndGet()
+                if (path == "prohibido.mkv") o.write("HTTP/1.1 403 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()) else if (!f.exists()) o.write("HTTP/1.1 404 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                else { val b = f.readBytes(); val vod = path.endsWith(".mkv"); if (vod) o.write("HTTP/1.1 206 OK\r\nAccept-Ranges: bytes\r\nContent-Range: bytes $from-${b.size - 1}/${b.size}\r\nContent-Length: ${b.size - from}\r\nConnection: close\r\n\r\n".toByteArray()) else { from = 0; o.write("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\n".toByteArray()) }
+                    o.write(b, from.toInt(), b.size - from.toInt()) }; o.flush() } } } } }
+        }
+        @AfterClass @JvmStatic fun down() { server.close(); dir.deleteRecursively() }
+    }
+}

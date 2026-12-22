@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
             Root(m)
             val full = m.full && m.pb.play != null
             val noBar = m.store.settings.noBar && !m.tv
+            val tv = m.pb.cast.dev
+            LaunchedEffect(tv != null) { if (tv != null && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) runCatching { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1) } }
             LaunchedEffect(full, noBar) { immersive(full, noBar) }
             LaunchedEffect(sounding, m.videoAt, m.pb.size, m.store.settings.pip, m.tv) {
                 if (sounding) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -45,7 +47,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean { if (m.intro && e.keyCode in 19..23) { m.intro = false; return true }; return super.dispatchKeyEvent(e) }
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean { if (m.intro && e.keyCode in 19..23) { m.intro = false; return true }; return loud(e) || super.dispatchKeyEvent(e) }
+    /** El aviso con los controles se puso antes de tener el permiso: hay que volver a ponerlo. */
+    override fun onRequestPermissionsResult(code: Int, names: Array<String>, got: IntArray) { super.onRequestPermissionsResult(code, names, got); if (m.pb.cast.on && m.pb.play != null) es.macxado.viniptv.sys.CastService.sync(this, true) }
+    /** Las teclas de volumen son las de la TV mientras se transmite. */
+    private fun loud(e: android.view.KeyEvent): Boolean { val c = m.pb.cast; if (!c.on || c.fixed || m.pb.play == null || e.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_UP && e.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        if (e.action == android.view.KeyEvent.ACTION_DOWN) { c.loud(c.volume + if (e.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) .05f else -.05f); m.say("Volumen de ${c.dev?.name}: ${(c.volume * 100).toInt()} %") }; return true }
     private fun immersive(on: Boolean, noBar: Boolean) {
         if (!m.tv) requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         WindowCompat.getInsetsController(window, window.decorView).run { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; if (on) hide(WindowInsetsCompat.Type.systemBars()) else { show(WindowInsetsCompat.Type.systemBars()); if (noBar) hide(WindowInsetsCompat.Type.statusBars()) } }
@@ -53,13 +60,13 @@ class MainActivity : ComponentActivity() {
     }
     private fun pip(): PictureInPictureParams {
         val v = m.pb.size; val r = if (v.height > 0) (v.width * v.pixelWidthHeightRatio / v.height).coerceIn(.45f, 2.3f) else 16 / 9f
-        return PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).toInt(), 1000)).setSourceRectHint(m.videoAt?.takeIf { !it.isEmpty }).apply { if (Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(sounding && floats); setSeamlessResizeEnabled(true) } }.build()
+        return PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).toInt(), 1000)).setSourceRectHint(m.videoAt?.takeIf { !it.isEmpty }?.let { android.graphics.Rect(it.left, it.top, it.right, it.bottom) }).apply { if (Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(sounding && floats); setSeamlessResizeEnabled(true) } }.build()
     }
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31 && sounding && floats) runCatching { enterPictureInPictureMode(pip()) } }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); m.pipMode = on; if (on) m.sheet = null }
     private var clock: kotlinx.coroutines.Job? = null
     private val net = object : android.net.ConnectivityManager.NetworkCallback() { override fun onAvailable(n: android.net.Network) { runOnUiThread { m.pb.online() } } }
-    override fun onStart() { super.onStart(); runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(net) }; m.pb.unpark(); m.sync.wake(); clock = m.scope.launch { while (true) { delay(300_000); m.auto() } } }
+    override fun onStart() { super.onStart(); runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(net) }; m.pb.unpark(); m.sync.wake(); m.host.resumeInstall(); clock = m.scope.launch { delay(8000); m.news(); while (true) { delay(300_000); m.auto() } } }
     override fun onStop() { super.onStop(); runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(net) }; clock?.cancel(); m.pb.park(); m.sync.rest() }
-    override fun onDestroy() { super.onDestroy(); if (isFinishing) { m.full = false; m.pb.release() } }
+    override fun onDestroy() { super.onDestroy(); if (isFinishing && !m.pb.cast.on) { m.full = false; m.pb.release() } }
 }

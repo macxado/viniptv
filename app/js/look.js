@@ -66,7 +66,7 @@
   function day(l) { for (var i = 1; i < DAY.length; i++) if (l <= DAY[i][0]) { var a = DAY[i - 1], b = DAY[i]; return a[1] + (b[1] - a[1]) * (l - a[0]) / (b[0] - a[0]); } return 8; }
 
   /* Van sobre el vídeo, una carátula o la ficha de un logo: oscuros también en modo claro */
-  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\b|\.fv\b|\.po(\.sm)? \.(st|bar)|\.rs\b|\.pv\b|\.hush|#toast|\.face(?!\.plus)/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
+  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\b|\.fv\b|\.po(\.sm)? \.(st|bar)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
   function color(P, sel, prop, src) {
     var c = parse(src), a, L, t, dark, ink = prop === 'color'; if (!c || KEEP.test(sel) || (P.glass && /\.cnr/.test(sel))) return src;
     a = c.length > 3 ? c[3] : 1; if (a === 0) return P.dark || VIDEO.test(sel) ? src : 'rgba(' + WHITE + ',0)';
@@ -109,7 +109,7 @@
     var c = document.createElement('canvas'), g, W = c.width = 480, H = c.height = 270, d, i, k; g = c.getContext('2d'); g.fillStyle = hex(P.base); g.fillRect(0, 0, W, H);
     [[0.02, 0.02, 0.78], [1, 0.42, 0.66], [0.18, 1.02, 0.7]].forEach(function (s, j) { var r = g.createRadialGradient(s[0] * W, s[1] * H, 0, s[0] * W, s[1] * H, s[2] * W), q = P.glows[j]; r.addColorStop(0, out(q[0], q[1])); r.addColorStop(0.45, out(q[0], q[1] * 0.42)); r.addColorStop(1, out(q[0], 0.001)); g.fillStyle = r; g.fillRect(0, 0, W, H); });
     /* Un grano mínimo evita que el degradado se vea a franjas */
-    d = g.getImageData(0, 0, W, H); for (i = 0; i < d.data.length; i += 4) { k = (Math.random() - 0.5) * 1.6; d.data[i] += k; d.data[i + 1] += k; d.data[i + 2] += k; } g.putImageData(d, 0, 0);
+    d = g.getImageData(0, 0, W, H); for (i = 0; i < d.data.length; i += 4) { k = (Math.random() - 0.5) * 1.6; d.data[i] += k; d.data[i + 1] += k; d.data[i + 2] += k; } g.putImageData(d, 0, 0); look.paper = c;          /* también lo usa frost.js */
     return c.toDataURL('image/png');
   }
   function glass(P) {

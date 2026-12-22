@@ -126,12 +126,12 @@
     var me = ++seq, job = cur, S = F.store.set();
     clearTimers(); started = false;
     set('opening');
-    if (S.fps !== 'never' && picky(job) && !job.pre && !F.store.user(job.pl.id).fps[fkey(job)]) {      /* una sola conexión: primero se mide y luego se abre */
+    if (S.fps !== 'never' && picky(job) && !vain(job) && !job.pre && !F.store.user(job.pl.id).fps[fkey(job)]) {      /* una sola conexión: primero se mide y luego se abre */
       job.pre = 1; pl.fpsState = 'busy';
       /* El servidor tarda un momento en dar por cerrado el canal anterior: se espera y, si no deja, se prueba otra vez */
-      var ask = function (n) { F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r) {
+      var ask = function (n) { F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r, why) {
         if (me !== seq) return; if (!r && n) { retryT = setTimeout(function () { if (me === seq) ask(0); }, 1500); return; }
-        note(job, r, null); retryT = setTimeout(function () { if (me === seq) open(); }, 700); }, true); };
+        tally(job, r); note(job, r, null, why); retryT = setTimeout(function () { if (me === seq) open(); }, 700); }, true); };
       retryT = setTimeout(function () { if (me === seq) ask(1); }, 900);
       return;
     }
@@ -186,8 +186,8 @@
     if (!v || !v.h) { if ((job.wait = (job.wait || 0) + 1) < 6) setTimeout(function () { if (cur === job && pl.state === 'playing') measure(job); }, 2000); return; }      /* la TV aún no sabe el tamaño */
     if (v.fps || (o && (o[1] === v.h || !o[1])) || picky(job)) return;
     pl.fpsState = 'busy'; F.emit('tracks'); probed = Date.now();
-    F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r) {
-      probed = Date.now(); note(job, r, v); if (r) setTimeout(function () { if (cur === job && pl.state === 'playing' && probed) spare(job); }, 6500);
+    F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r, why) {
+      probed = Date.now(); note(job, r, v, why); if (!r && why === 'deny' && job.twice) learn(job); if (r) setTimeout(function () { if (cur === job && pl.state === 'playing' && probed) spare(job); }, 6500);
       if (!r && !job.twice) { job.twice = 1; pl.fpsState = 'busy'; setTimeout(function () { if (cur === job && pl.state === 'playing') measure(job); else if (cur === job) pl.fpsState = ''; }, 8000); }
     });
   }
@@ -195,11 +195,16 @@
      Nunca para siempre: el corte pudo ser del proveedor. Una medición sin corte pone la cuenta a cero. */
   var probed = 0;
   function picky(job) { var h = F.store.set().fpsHit[(job.sp || job.pl).id]; return !!h && h[0] > 1 && Date.now() - h[1] < 864e5; }
+  /* El servidor rechaza la segunda conexión: igual que si cortara la imagen, desde el próximo canal se mide antes de abrir */
+  function learn(job) { var c = F.store.set().fpsHit; c[(job.sp || job.pl).id] = [2, Date.now(), 0]; F.store.set({ fpsHit: c }); }
+  /* Si tampoco antes de abrir se consigue en dos canales seguidos, durante una hora no se retrasa más la apertura */
+  function vain(job) { var h = F.store.set().fpsHit[(job.sp || job.pl).id]; return !!h && h[2] > 1; }
+  function tally(job, r) { var c = F.store.set().fpsHit, h = c[(job.sp || job.pl).id]; if (!h) return; h[2] = r ? 0 : (h[2] || 0) + 1; if (h[2] > 1) h[1] = Date.now() - 828e5; F.store.set({ fpsHit: c }); }
   function spare(job) { var c = F.store.set().fpsHit, id = (job.sp || job.pl).id; if (c[id]) { delete c[id]; F.store.set({ fpsHit: c }); } }
   function blame(job) { if (!probed || Date.now() - probed > 6000) return; probed = 0; var c = F.store.set().fpsHit, id = (job.sp || job.pl).id; c[id] = [(c[id] ? c[id][0] : 0) + 1, Date.now()]; F.store.set({ fpsHit: c }); F.log('Medir fps', 'cortó la emisión'); }
   function fkey(job) { return job.mode === 'vod' ? 'v:' + job.item.id : job.via ? 'c:' + job.sp.id + job.via.k : job.item.k; }
-  function note(job, r, v) {
-    pl.fpsState = r ? '' : 'no';
+  function note(job, r, v, why) {
+    pl.fpsState = r ? '' : 'no'; pl.fpsWhy = r ? '' : why;
     if (r) { var u = F.store.user(job.pl.id), k = fkey(job);
       var ks = Object.keys(u.fps); if (ks.length > 600) delete u.fps[ks[0]];
       u.fps[k] = [r.fps, v ? v.h : 0, r.inter && (!v || F.media.codec(v.c) === 'H.264') ? 1 : 0]; F.store.saveUser(job.pl.id); }
@@ -212,7 +217,7 @@
       var free = !picky(job), pos = job.mode !== 'live' && started ? eng.time() || lastT : 0;
       if (!free) { clearTimers(); seq++; eng.stop(); set('opening'); }
       setTimeout(function () { if (cur !== job) return;
-        F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r) { if (cur !== job) return; note(job, r, v); if (!free) { if (pos) job.start = pos; job.t0 = 0; open(); } done(r); }, true);
+        F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r, why) { if (cur !== job) return; if (!r && free && why === 'deny') { learn(job); pl.measure(done); return; } note(job, r, v, why); if (!free) { if (pos) job.start = pos; job.t0 = 0; open(); } done(r); }, true);
       }, free ? 0 : 1200);
     })();
   };

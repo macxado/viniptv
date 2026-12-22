@@ -76,7 +76,7 @@ fun badge(i: Int): Bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_888
 const val DEMO = "demo"
 fun demoList() = Playlist(DEMO, "xtream", "Casa", "http://ejemplo.invalid:8080", "u", "p")
 fun demoModel(app: Application, net: Net = DemoNet(), list: Playlist? = demoList()): AppModel {
-    val dir = File(app.cacheDir, "t" + System.nanoTime()); val m = AppModel(app, dir, OkHttpClient(), net)
+    val dir = File(app.cacheDir, "t" + System.nanoTime()); val m = AppModel(es.macxado.viniptv.sys.Host(app), dir, OkHttpClient(), net)
     SingletonImageLoader.setUnsafe(ImageLoader.Builder(app).components { add(FakeImageLoaderEngine.Builder().intercept({ it is String && "/logo/" in it }, { val i = Regex("(\\d+)\\.").find(it.request.data as String)!!.groupValues[1].toInt(); coil3.request.SuccessResult(badge(i).asImage(), it.request, coil3.decode.DataSource.MEMORY) })
         .intercept({ it is String && "/poster/" in it }, { val i = Regex("(\\d+)\\.").find(it.request.data as String)!!.groupValues[1].toInt(); coil3.request.SuccessResult(scene(240, 360, i).asImage(), it.request, coil3.decode.DataSource.MEMORY) })
         .default { coil3.request.SuccessResult(scene(800, 450, 1).asImage(), it.request, coil3.decode.DataSource.MEMORY) }.build()) }.build())

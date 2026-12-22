@@ -1,5 +1,6 @@
 package es.macxado.viniptv.ui
 
+import es.macxado.viniptv.sys.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -91,7 +92,7 @@ class GuideState {
         }
         return true
     }
-    androidx.activity.compose.BackHandler(foc && (g.col || g.groups)) { if (g.groups) toMenu() else g.home() }
+    OnBack(foc && (g.col || g.groups)) { if (g.groups) toMenu() else g.home() }
     DisposableEffect(Unit) { onDispose { g.back = false; g.groups = false } }
 
     val say = c?.let { "${it.n}. ${pr?.let { p -> "${p.title}, de ${time(p.start)} a ${time(p.end)}" } ?: "Sin guía"}" }.orEmpty()

@@ -107,6 +107,8 @@ data class Settings(
     val vch: String = "", val vvod: String = "posters",
     /** Interfaz de tele: auto, on u off. */
     val tv: String = "auto",
+    /** Avisar de versiones nuevas. [upSeen] y [upAt]: la última que se dejó para más tarde y cuándo. De este dispositivo. */
+    val autoUp: Boolean = true, val upSeen: String = "", val upAt: Long = 0,
     /** Los ajustes del perfil abierto van arriba; los de los demás, en [perf]. */
     val pid: String = "p1", val profs: List<Profile> = listOf(Profile("p1", "Principal")), val perf: Map<String, Map<String, JsonPrimitive>> = emptyMap(), val askWho: Boolean = true,
 )

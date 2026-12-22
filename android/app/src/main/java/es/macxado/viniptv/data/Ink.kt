@@ -1,8 +1,5 @@
 package es.macxado.viniptv.data
 
-import android.graphics.Bitmap
-import coil3.size.Size
-import coil3.transform.Transformation
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -10,16 +7,7 @@ import kotlin.math.roundToInt
 
 /** Logos legibles. Muchos traen letras negras sobre transparencia y se pierden en la ficha oscura.
  *  Aclara solo las piezas oscuras sueltas; lo que rodea a otro color (recuadros, contornos, sombras) se queda como está.
- *  Mismas cuentas que app/js/ink.js. */
-object Ink : Transformation() {
-    override val cacheKey = "tinta-1"
-    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        val w = input.width; val h = input.height; if (w * h > 1_500_000) return input
-        val px = IntArray(w * h); input.getPixels(px, 0, w, 0, 0, w, h)
-        return if (ink(px, w, h)) Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888) else input
-    }
-}
-
+ *  Mismas cuentas que app/js/ink.js. La transformación de cada sistema está en sys/. */
 private val LIN = DoubleArray(256) { val c = it / 255.0; if (c <= .04045) c / 12.92 else ((c + .055) / 1.055).pow(2.4) }
 private fun lum(c: Int) = .2126 * LIN[c shr 16 and 255] + .7152 * LIN[c shr 8 and 255] + .0722 * LIN[c and 255]
 private fun top(c: Int) = max(c shr 16 and 255, max(c shr 8 and 255, c and 255))

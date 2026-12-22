@@ -419,7 +419,7 @@ svg { display: block; fill: currentColor; }
 .ui .side, .ui .dlg, .ui .big, .ui .state div, .ui #toast div, .ui #rail, .ui .tv .groups { background: #161412; border: 1px solid #2a2622; box-shadow: 0 18px 48px rgba(0,0,0,.55); }
 .ui #rail .it:before { background: #24211d; }
 .ui #rail.open .it.sel { background: #efe9df; color: #12100e; } .ui #rail.open .it.sel:after { background: #8a6a35; }
-.hush { visibility: hidden; opacity: 0; position: absolute; left: 136px; width: 640px; height: 360px; } .veil { z-index: 3; background: rgba(13,12,11,.5); }
+.veil { z-index: 3; background: rgba(13,12,11,.5); }
 .ui .row .chn, .ui .row .pr { background: #161412; } .ui .row .pr.now { background: #24211d; } .ui .row .pr.past, .ui .row .pr.gap { background: #100f0d; } .ui .row .soft { background: #2a2622; }
 .ui .row .chn.sel, .ui .row .pr.sel { background: #efe9df; color: #12100e; }
 .ui .vl > .c.cl, .ui .vl > .c.ct, .ui .vl > .c.pl, .ui .vl > .c.ep { background: #161412; } .ui .vl > .c.cl.sel, .ui .vl > .c.ct.sel, .ui .vl > .c.pl.sel, .ui .vl > .c.ep.sel { background: #24211d; }
@@ -589,12 +589,10 @@ body.th-glass { color: #fff; }
 .th-glass .dlg .o.sel:not(.bad) .v, .th-glass .tv .groups .vl.foc > .c.sel .dim, .th-glass .side .vl.foc > .c.sel .dim, .th-glass .tv .groups .vl.foc > .chr.sel .no, .th-glass .side .vl.foc > .chr.sel .no { color: #d1d1d6; }
 .th-glass .tv .groups .vl.foc > .c.sel .n, .th-glass .side .vl.foc > .c.sel .n, .th-glass .tv .groups .vl.foc > .c.sel svg, .th-glass .side .vl.foc > .c.sel svg, .th-glass .tv .groups .vl.foc > .chr.sel .nm, .th-glass .side .vl.foc > .chr.sel .nm { color: #fff; }
 .th-glass .tv .groups .vl.foc > .chr.sel .bar, .th-glass .side .vl.foc > .chr.sel .bar { background: rgba(255,255,255,.25); } .th-glass .tv .groups .vl.foc > .chr.sel .bar i, .th-glass .side .vl.foc > .chr.sel .bar i { background: #fff; }
-.hush .amb.on { opacity: .8; } .hush .shade { opacity: .35; } .blur.th-glass .blurry .hush { visibility: visible; opacity: 1; }
-/* El desenfoque crece y se va poco a poco, a la vez que el velo */
-.blur.th-glass .screen, .blur.th-glass .fill { transition: -webkit-filter .34s cubic-bezier(.4,0,.2,1), filter .34s cubic-bezier(.4,0,.2,1), -webkit-transform .34s cubic-bezier(.4,0,.2,1), transform .34s cubic-bezier(.4,0,.2,1); }
-.blur.th-glass .hush { transition: opacity .34s ease-in-out, visibility 0s linear .34s; } .blur.th-glass .blurry .hush { transition: opacity .45s ease-in-out; }
-.blur.th-glass .screen, .blur.th-glass .fill { box-shadow: 0 0 0 60px #16181b; } /* el borde se desenfoca con esto, no con el vacío */
-.blur.th-glass .blurry { transition: -webkit-filter .55s cubic-bezier(.4,0,.2,1), filter .55s cubic-bezier(.4,0,.2,1), -webkit-transform .55s cubic-bezier(.4,0,.2,1), transform .55s cubic-bezier(.4,0,.2,1); -webkit-filter: blur(18px); filter: blur(18px); -webkit-transform: scale(1.045); transform: scale(1.045); }          /* ampliado: los bordes desvanecidos quedan fuera */
+/* Copia desenfocada de la pantalla (frost.js): entra primero la poco desenfocada y sobre ella la definitiva. Solo opacidad: el filtro blur() para la TV */
+.iced { z-index: 0; }          /* la copia queda por encima de su pantalla y por debajo de los menús */
+.frost { position: absolute; z-index: 14; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; will-change: opacity; transition: opacity .3s cubic-bezier(.4,0,.2,1) .04s; }
+.frost.on { opacity: 1; transition: opacity .22s ease-out; } .frost.far { transition: opacity .24s ease-in; } .frost.far.on { transition: opacity .42s cubic-bezier(.4,0,.2,1) .1s; }
 .blur.th-glass #scrim, .blur.th-glass .veil { background: rgba(0,0,0,.38); } .blur.th-glass .modal { background: rgba(0,0,0,.5); }
 
 /* Cápsula del menú: desenfoque de lo que tiene debajo, donde la TV lo admite */

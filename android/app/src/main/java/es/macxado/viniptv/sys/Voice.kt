@@ -1,4 +1,4 @@
-package es.macxado.viniptv.ui
+package es.macxado.viniptv.sys
 
 import android.app.Activity
 import android.content.Intent

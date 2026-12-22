@@ -1,5 +1,6 @@
 package es.macxado.viniptv.ui
 
+import es.macxado.viniptv.sys.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -8,16 +9,12 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawWithContent
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import es.macxado.viniptv.*
 import es.macxado.viniptv.data.MOVIE
 import es.macxado.viniptv.data.SERIES
+import es.macxado.viniptv.data.Update
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -70,28 +68,21 @@ internal fun Tab.icon(): ImageVector = when (this) { Tab.LIVE -> Icons.Rounded.L
                 m.choosing -> WhoScreen(m)
                 else -> Shell(m, wide, twoPane, libs, search)
             }
-            if (!m.tv) { FloatOnBack(m); Back(m); SheetHost(m.sheet) { m.sheet = null } }
+            if (!m.tv) { FloatOnBack(m); Back(m) }
             val t = m.toast; LaunchedEffect(t) { if (t != null) { kotlinx.coroutines.delay(2600); m.toast = null } }
+            if (m.update.state == Update.S.LOADING && !m.full && !m.pipMode) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp, start = 20.dp, end = 20.dp).clip(MaterialTheme.shapes.large).background(color.inverseSurface).padding(start = 20.dp, end = if (m.tv) 20.dp else 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 44.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Text("Descargando la versión ${m.update.found?.v}", color = color.inverseOnSurface, style = type.bodyMediumEmphasized); Meter(m.update.part, Modifier.width(96.dp), color.inverseOnSurface, 4.dp); if (!m.tv) RoundIcon(Icons.Rounded.Close, "Cancelar la descarga", tint = color.inverseOnSurface) { m.update.cancel() } }
             if (t != null && !m.pipMode) Text(t, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (m.full) 110.dp else 96.dp, start = 20.dp, end = 20.dp).clip(MaterialTheme.shapes.large).background(color.inverseSurface).padding(horizontal = 20.dp, vertical = 14.dp), color.inverseOnSurface, style = type.bodyMediumEmphasized)
         }
+        // Fuera de lo que se desenfoca: en Windows la hoja va en la misma ventana.
+        val over = m.full && m.pb.play != null; if (!m.tv) { if (PC && over) OnVideo { SheetHost(m.sheet, true) { m.sheet = null } } else SheetHost(m.sheet) { m.sheet = null } }
         if (m.intro && !m.pipMode && !LocalClockStill) Intro { m.intro = false }
     } }
 } }
 
-/** Iconos de la barra de estado según el modo, y el color del sistema para las teles de la cuenta. */
-@Composable private fun SystemLook(m: AppModel) {
-    val act = LocalActivity.current; val s = m.store.settings; val light = !brand.dark && !(m.full && m.pb.play != null) && !m.pipMode; val live = light && !(m.tab == Tab.LIVE && m.pages.isEmpty() && m.pb.play != null)
-    SideEffect { act?.window?.let { w -> WindowCompat.getInsetsController(w, w.decorView).apply { isAppearanceLightStatusBars = live; isAppearanceLightNavigationBars = light } } }
-    val dark = brand.dark; LaunchedEffect(s.theme, s.tint, dark) { act?.let { splashLook(it, s.theme, dark, s.tint == "system") } }
-    val ctx = LocalContext.current; LaunchedEffect(s.tint) { if (s.tint == "system" && !m.tv) { val h = systemSeed(ctx); if (h.isNotEmpty() && h != s.sysSeen) m.store.update { it.copy(seed = h, sysSeen = h) } } }
-}
-
-/** Salir con «Atrás» con un vídeo en marcha lo deja en la ventana flotante, igual que al ir a Inicio. */
-@Composable private fun FloatOnBack(m: AppModel) { val act = LocalActivity.current as? MainActivity; androidx.activity.compose.BackHandler(act != null && m.store.settings.pip && m.pb.watching) { act?.float() } }
-
 /** Atrás con vista previa: la ficha se encoge con el dedo y deja ver lo de debajo. */
 private val backProgress = mutableFloatStateOf(0f)
-@Composable private fun Back(m: AppModel) = PredictiveBackHandler(m.full || m.choosing && m.src.playlist != null || m.pages.isNotEmpty() || (m.tab != Tab.LIVE && m.src.playlist != null)) { ev ->
+@Composable private fun Back(m: AppModel) = OnBackGesture(m.full || m.choosing && m.src.playlist != null || m.pages.isNotEmpty() || (m.tab != Tab.LIVE && m.src.playlist != null)) { ev ->
     try { ev.collect { backProgress.floatValue = it.progress }; m.back() } catch (e: CancellationException) { throw e } finally { backProgress.floatValue = 0f }
 }
 
@@ -114,7 +105,7 @@ private val backProgress = mutableFloatStateOf(0f)
     val now by rememberUpdatedState(tabs); val keys = LocalFocusManager.current
     LaunchedEffect(pager) { var hand = false; launch { pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) { hand = true; keys.clearFocus() } } }
         snapshotFlow { if (pager.isScrollInProgress) -1 else pager.currentPage }.collect { i -> if (i >= 0 && hand) { hand = false; now.getOrNull(i)?.let { if (it != m.tab) m.go(it) } } } }
-    val float = !wide; val haze = rememberHaze(); val mini = m.tab != Tab.LIVE && m.pb.play?.mode.let { it == Mode.LIVE }
+    val float = !wide; val haze = rememberHaze(); val mini = m.pb.play?.let { p -> if (m.pb.cast.on) m.tab != Tab.LIVE || p.mode == Mode.VOD else m.tab != Tab.LIVE && p.mode == Mode.LIVE } == true
     Box(Modifier.fillMaxSize()) { Row(Modifier.fillMaxSize().then(if (float) Modifier.behind(haze).then(if (brand.glass) Modifier.page() else Modifier) else Modifier)) {
         if (wide) NavigationRail(containerColor = if (brand.glass) Color.Transparent else color.surface, header = { Spacer(Modifier.height(4.dp)) }) { tabs.forEach { t -> NavigationRailItem(m.tab == t, { m.go(t) }, { Icon(t.icon(), null) }, label = { Text(t.label) }, colors = NavigationRailItemDefaults.colors(selectedIconColor = color.onPrimary, selectedTextColor = color.onSurface, indicatorColor = color.primary, unselectedIconColor = color.onSurfaceVariant, unselectedTextColor = color.onSurfaceVariant)) } }
         Column(Modifier.weight(1f)) {
@@ -169,10 +160,10 @@ private object Stay : NestedScrollConnection {
 
 /** El directo sigue sonando al cambiar de pestaña. */
 @Composable private fun MiniPlayer(m: AppModel, modifier: Modifier) {
-    val c = m.pb.play?.channel ?: return; val now = rememberNow(); m.epg.version; val p = m.epg.at(c, now)
-    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).float(MaterialTheme.shapes.large, rest = color.surfaceContainerHigh).clickable(onClickLabel = "Volver al directo") { m.go(Tab.LIVE) }.padding(8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    val pl = m.pb.play ?: return; val c = pl.channel; val now = rememberNow(); m.epg.version; val p = pl.prog ?: c?.let { m.epg.at(it, now) }; val tv = m.pb.cast.dev; val title = pl.vod?.title ?: p?.title ?: pl.name
+    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).float(MaterialTheme.shapes.large, rest = color.surfaceContainerHigh).clickable(onClickLabel = if (tv != null) "Abrir los controles" else "Volver al directo") { if (tv != null && (c == null || pl.mode != Mode.LIVE)) m.full = true else m.go(Tab.LIVE) }.padding(8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         LocalVideo.current(m, Modifier.size(92.dp, 52.dp).clip(MaterialTheme.shapes.medium), false)
-        Column(Modifier.weight(1f)) { Line(p?.title ?: c.n, type.titleSmallEmphasized); Line(if (p != null) c.n else "En directo", type.bodySmall, color.onSurfaceVariant) }
-        val ps = m.pb.state == PState.PAUSED; RoundIcon(if (ps) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (ps) "Reanudar" else "Pausar") { m.pb.toggle() }; RoundIcon(Icons.Rounded.Close, "Cerrar canal") { m.pb.stop() }
+        Column(Modifier.weight(1f)) { Line(title, type.titleSmallEmphasized); Line(if (tv != null) "En ${tv.name}" else if (p != null) pl.name else "En directo", type.bodySmall, color.onSurfaceVariant) }
+        val ps = m.pb.state == PState.PAUSED; RoundIcon(if (ps) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (ps) "Reanudar" else "Pausar") { m.pb.toggle() }; if (tv != null) CastButton(m) else RoundIcon(Icons.Rounded.Close, "Cerrar canal") { m.pb.stop() }
     }
 }

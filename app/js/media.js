@@ -105,15 +105,16 @@
     var x = new XMLHttpRequest(), dead = false;
     var p = new Promise(function (ok, ko) {
       var t = setTimeout(function () { done(); }, ms);
+      function seen() { x.status_ = x.status; x.got = x.status < 400 ? x.responseText.length : 0; }          /* abort() borra los dos */
       function done() { if (dead) return; dead = true; clearTimeout(t); try { x.abort(); } catch (e) {} ok(); }
       x.open('GET', url, true); if (from) x.setRequestHeader('Range', 'bytes=' + from + '-'); x.overrideMimeType('text/plain; charset=x-user-defined');
-      x.onprogress = function () { if (dead) return; if (x.status >= 400) return done(); try { if (onText(x.responseText, x.responseURL || url) || x.responseText.length > max) done(); } catch (e) { done(); } };
-      x.onload = function () { if (dead) return; if (x.status < 400) try { onText(x.responseText, x.responseURL || url); } catch (e) {} done(); };
+      x.onprogress = function () { if (dead) return; seen(); if (x.status >= 400) return done(); try { if (onText(x.responseText, x.responseURL || url) || x.responseText.length > max) done(); } catch (e) { done(); } };
+      x.onload = function () { if (dead) return; seen(); if (x.status < 400) try { onText(x.responseText, x.responseURL || url); } catch (e) {} done(); };
       x.onerror = function () { done(); };
       p0 = done;
       x.send();
     }), p0;
-    return { p: p, stop: function () { if (p0) p0(); } };
+    return { p: p, stop: function () { if (p0) p0(); }, deny: function () { return x.status_ >= 400 || !x.got; }, say: function () { return 'respuesta ' + (x.status_ || 'ninguna') + ', ' + Math.round((x.got || 0) / 1024) + ' KB'; } };
   }
   function abs(u, base) {
     if (/^https?:/i.test(u)) return u;
@@ -133,7 +134,7 @@
 
   var job = null;
   md.stop = function () { if (job) { job.dead = true; if (job.g) job.g.stop(); job = null; } };
-  /* Mide la emisión. cb({fps, inter}), o cb(null) si no se puede. No se mira cuántas conexiones dice tener la cuenta:
+  /* Mide la emisión. cb({fps, inter}), o cb(null, motivo) si no se puede; 'deny': el servidor no ha dado nada. No se mira cuántas conexiones dice tener la cuenta:
      casi todos los servidores admiten esta lectura corta aunque digan «1». Si uno corta la imagen, lo aprende player.js. */
   md.probe = function (pl, url, ua, cb, force) {
     md.stop();
@@ -184,7 +185,8 @@
       return hls ? list(url) : /\.(mkv|mp4|m4v|mov)(\?|$)/i.test(url) ? file(url) : read(url);
     }).then(function (r) {
       F.net.ensureUa(F.src.ua(F.src.pl));
-      if (alive()) { job = null; cb(r); }
+      var no = !r && me.g && me.g.deny(); if (!r && alive()) F.log('Medir fps', no ? 'el servidor no admite otra conexión (' + me.g.say() + ')' : 'datos insuficientes (' + (me.g ? me.g.say() : 'sin conexión') + ')');
+      if (alive()) { job = null; cb(r, no ? 'deny' : 'few'); }
     }, function (e) { F.log('Medir fps', e); if (alive()) { job = null; cb(null); } });
   };
 })(window.F);

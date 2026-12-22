@@ -134,7 +134,7 @@ def p_clave(correo, e=''):
 def p_enlazar(correo, cod='', en=None, e=''):
     if en: return pagina('Conectar', f'<h1>¿Conectar «{esc(en["nombre"])}»?</h1><p>Tendrá acceso a los datos de la cuenta {esc(correo)}. Compruebe que el código coincide con el de la pantalla.</p><div class="c">{esc(cod)}</div><form method="post" action="/enlazar"><input type="hidden" name="c" value="{esc(cod)}"><button name="ok" value="1">Conectar</button><button class="s" name="ok" value="0" style="margin-top:10px">No lo reconozco</button></form>')
     return pagina('Conectar', f'<h1>Conectar un dispositivo</h1><p>Introduzca el código que muestra la aplicación.</p>{aviso(e)}<form method="get" action="/enlazar"><label for="c">Código</label><input id="c" name="c" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" required value="{esc(cod)}"><button>Seguir</button></form>')
-TIPOS = {'androidtv': 'Android TV', 'android': 'Android', 'tizen': 'Samsung TV'}
+TIPOS = {'androidtv': 'Android TV', 'android': 'Android', 'tizen': 'Samsung TV', 'windows': 'Windows'}
 def hace(t): d = now() - t; return 'ahora' if d < 300 else f'hace {d // 60} min' if d < 3600 else f'hace {d // 3600} h' if d < DIA else f'hace {d // DIA} días'
 X = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
 def persona(u, x):

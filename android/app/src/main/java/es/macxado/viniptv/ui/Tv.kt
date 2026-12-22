@@ -1,7 +1,6 @@
 package es.macxado.viniptv.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
+import es.macxado.viniptv.sys.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntSizeAsState
 import androidx.compose.animation.core.snap
@@ -35,8 +34,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -54,8 +51,6 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -67,7 +62,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import es.macxado.viniptv.*
 import es.macxado.viniptv.data.*
 import kotlinx.coroutines.delay
@@ -78,9 +72,7 @@ enum class K { UP, DOWN, LEFT, RIGHT, OK, HOLD, CHUP, CHDN, TOGGLE, PLAY, PAUSE,
 data class Press(val k: K, val rep: Boolean = false, val digit: Int = 0)
 
 private fun K(e: KeyEvent): Press? {
-    val c = e.nativeKeyEvent.keyCode; val rep = e.nativeKeyEvent.repeatCount > 0
-    if (c in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9) return Press(K.DIGIT, rep, c - android.view.KeyEvent.KEYCODE_0)
-    if (c in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9) return Press(K.DIGIT, rep, c - android.view.KeyEvent.KEYCODE_NUMPAD_0)
+    val rep = e.repeats; e.digit?.let { return Press(K.DIGIT, rep, it) }
     return when (e.key) {
         Key.DirectionUp -> K.UP; Key.DirectionDown -> K.DOWN; Key.DirectionLeft -> K.LEFT; Key.DirectionRight -> K.RIGHT
         Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA, Key.Spacebar -> K.OK
@@ -126,7 +118,7 @@ class Dial(private val m: AppModel) {
 /* ---- Marco ---- */
 /** Lienzo de 960 dp de ancho en cualquier tele: muchas cajas declaran densidades disparatadas. */
 @Composable fun TvScale(content: @Composable () -> Unit) {
-    val px = LocalContext.current.resources.displayMetrics.widthPixels; LocalConfiguration.current
+    val px = screenWidth()
     CompositionLocalProvider(LocalDensity provides Density(px / 960f, 1f), content = content)
 }
 val RAIL = 64.dp
@@ -138,7 +130,7 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
 @Composable fun TvRoot(m: AppModel) = TvScale {
     // En modo táctil Android no deja enfocar botones: se pide el de teclas al abrir, también en cajas con puntero.
     val input = LocalInputModeManager.current; LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
-    val s = remember(m) { TvState(m) }; val act = LocalActivity.current; val full = m.full && m.pb.play != null; val preview = !full && !m.choosing && m.tab == Tab.LIVE && m.pages.isEmpty() && m.busy == null && m.src.live != null && m.store.settings.playlists.isNotEmpty()
+    val s = remember(m) { TvState(m) }; val quit = rememberQuit(); val full = m.full && m.pb.play != null; val preview = !full && !m.choosing && m.tab == Tab.LIVE && m.pages.isEmpty() && m.busy == null && m.src.live != null && m.store.settings.playlists.isNotEmpty()
     val veil = m.sheet != null && !full; val frost = rememberFrost(veil)
     Box(Modifier.fillMaxSize().page()) {
         // Una sola superficie de vídeo debajo de todo: pasar de la guía a pantalla completa no la recrea.
@@ -146,13 +138,13 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
         if (m.pb.play != null && (full || preview)) LocalVideo.current(m, if (full) Modifier.fillMaxSize() else Modifier.offset(PV_X, PV_Y).size(PV_W, PV_H), full)
         when {
             full -> OnVideo { TvPlayer(m, s) }
-            m.choosing -> { BackHandler { if (!m.back()) askExit(m) { act?.finishAndRemoveTask() } }; TvPane { WhoScreen(m) } }
+            m.choosing -> { OnBack { if (!m.back()) askExit(m) { quit() } }; TvPane { WhoScreen(m) } }
             m.store.settings.playlists.isEmpty() && m.pages.isEmpty() -> { TvPane { Welcome(m, true) } }
             m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
             else -> TvMain(m, s, preview)
         }
         DialView(s.dial, Modifier.align(Alignment.TopEnd))
-        if (m.choosing) Unit else if (m.pages.isNotEmpty() || full) BackHandler(!full) { m.back() } else if (m.store.settings.playlists.isEmpty()) BackHandler { askExit(m) { act?.finishAndRemoveTask() } }
+        if (m.choosing) Unit else if (m.pages.isNotEmpty() || full) OnBack(!full) { m.back() } else if (m.store.settings.playlists.isEmpty()) OnBack { askExit(m) { quit() } }
         FrostLayer(frost)
     }
     TvSheet(m.sheet, veil, paneOver(frost)) { m.sheet = null }
@@ -168,11 +160,11 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
 }
 
 @Composable private fun TvMain(m: AppModel, s: TvState, preview: Boolean) {
-    val act = LocalActivity.current; val rail = remember { FocusRequester() }; val body = remember { FocusRequester() }; var onRail by remember { mutableStateOf(false) }; var onBody by remember { mutableStateOf(false) }
+    val quit = rememberQuit(); val rail = remember { FocusRequester() }; val body = remember { FocusRequester() }; var onRail by remember { mutableStateOf(false) }; var onBody by remember { mutableStateOf(false) }
     val kinds = m.src.live; val tabs = Tab.entries.filter { (it != Tab.MOVIES || kinds?.movie != false) && (it != Tab.SERIES || kinds?.series != false) }; val ready = kinds != null && m.busy == null
     // Al cambiar de sección el foco pasa a ella en cuanto tenga algo que enfocar.
     LaunchedEffect(m.tab, ready, m.problem) { repeat(40) { withFrameNanos {}; if (onBody || runCatching { body.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; delay(120) } }
-    BackHandler { if (onRail) askExit(m) { act?.finishAndRemoveTask() } else rail.requestFocus() }
+    OnBack { if (onRail) askExit(m) { quit() } else rail.requestFocus() }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = if (m.tab == Tab.LIVE && ready) 0.dp else RAIL).focusRequester(body).onFocusChanged { onBody = it.hasFocus }.focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Left) rail.requestFocus() } }.focusGroup()) {
             when {
@@ -243,8 +235,8 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
 /** Equivale a la hoja inferior del móvil: un panel centrado que atrapa el foco hasta que se elige o se pulsa Atrás. [veil]: el fondo ya lo oscurece [FrostLayer]; sobre el reproductor, no. */
 @Composable fun TvSheet(s: Sheet?, veil: Boolean, a: () -> Float, close: () -> Unit) {
     if (s == null) return
-    Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        (LocalView.current.parent as? DialogWindowProvider)?.window?.apply { setDimAmount(0f); setWindowAnimations(es.macxado.viniptv.R.style.PanelAnim) }
+    Dialog(close, BARE) {
+        BareDialog()
         TvScale { Box(Modifier.fillMaxSize().background(if (veil) Color.Transparent else Color.Black.copy(alpha = .5f)), Alignment.Center) {
             Surface(Modifier.padding(vertical = 24.dp).width(if (s.body.length > 240) 580.dp else 440.dp).pane(RoundedCornerShape(26.dp), if (veil) a else { { .84f } }), color = Color.Transparent, contentColor = color.onSurface) { InPane { key(s) { TvSheetBody(s, close) } } }
         } }

@@ -246,6 +246,11 @@
       },
       about: function () {
         pane.appendChild(ui.mark('word', 26, 'abt')); note('Versión ' + F.VERSION + '. Esta aplicación no incluye canales ni contenidos.');
+        opt(F.news.found ? 'Versión ' + F.news.found + ' disponible' : 'Actualizaciones', F.news.found ? 'Cómo instalarla' : F.news.at ? 'Al día' : 'Comprobar', F.news.found ? '' : F.news.at ? 'Última comprobación a las ' + F.time(F.news.at) + '.' : 'Busca una versión nueva.', function () {
+          function how() { ui.choose('Versión ' + F.news.found, [{ n: 'Cerrar' }], 'Samsung no permite que una aplicación se actualice sola. Descargue el archivo .wgt de github.com/macxado/viniptv en un ordenador e instálelo en la TV como la primera vez. Las listas y los ajustes se conservan.'); }
+          if (F.news.found) how(); else F.news.check().then(function (v) { draw(true); if (v) how(); else ui.toast('VINIPTV está al día'); }, function (e) { F.log('Buscar actualizaciones', e); ui.toast('No se pudo comprobar. Revise la conexión'); });
+        });
+        pick('Avisar de versiones nuevas', 'autoUp', [[true, 'Activado'], [false, 'Desactivado']]);
         opt('Registro de errores', '', 'Información de diagnóstico, sin usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
         note('Motor de vídeo: ' + F.player.engine + '. Tizen: ' + (F.player.tizen() || 'no detectado') + '. Identificación de la TV: ' + F.net.deviceUa);
         note('Software libre con licencia GPL-3.0. Código: github.com/macxado/viniptv. Tipografía Geist (OFL 1.1) y pako (MIT).');

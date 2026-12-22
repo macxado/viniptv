@@ -251,14 +251,13 @@
   ui.push = function (o) { stack.push(o); document.getElementById('app').appendChild(o.el); ui.soft(); };
   ui.pop = function (o) { var i = stack.indexOf(o); if (i >= 0) { stack.splice(i, 1); ui.bye(o.el); if (o.el.parentNode) o.el.parentNode.removeChild(o.el); ui.soft(); } };
   ui.modal = function () { return stack.length > 0; };
-  /* Con un menú o un diálogo abiertos, la pantalla de detrás se desenfoca en los temas translúcidos (.blurry). El reproductor no: el vídeo está en otro plano.
+  /* Con un menú o un diálogo abiertos, la pantalla de detrás se desenfoca en los temas translúcidos (frost.js). El reproductor no: el vídeo está en otro plano.
      Con los grupos abiertos (s.over) lo desenfocado es siempre s.body, aunque se pase al menú principal o a un diálogo: cambiar de capa se vería como un salto */
   var blurred = null, faded = null;
   ui.soft = function () {
-    var s = F.app && F.app.screen, e = !s || s.video ? null : s.over ? s.body : ui.rail.open || stack.length ? s.el : null, f = e && s.over && stack.length ? s.over : null;
+    var s = F.app && F.app.screen, k = document.body.classList, e = !s || s.video || !k.contains('blur') || !k.contains('th-glass') ? null : s.over ? s.body : ui.rail.open || stack.length ? s.el : null, f = s && s.over && stack.length ? s.over : null;
     if (faded !== f) { if (faded) faded.classList.remove('faint'); if (f) f.classList.add('faint'); faded = f; }
-    if (e === blurred) return;
-    if (blurred) blurred.classList.remove('blurry'); if (e) { e.classList.add('blurry'); if (s.onsoft) s.onsoft(); } blurred = e;
+    if (e !== blurred) { blurred = e; F.frost.show(s, e); }
   };
 
   /* opts: [{n, v, cur, act, bad}] */
@@ -307,7 +306,7 @@
   };
 
   /* ---- Efectos ---- */
-  ui.fx = function () { var f = F.store.set().fx, t = F.player.tizen(), full = f === 'full' || (f === 'auto' && (!t || t >= 5)); F.toggle(document.body, 'full', full); F.toggle(document.body, 'blur', full && F.store.set().blur !== false); F.look.apply(); };
+  ui.fx = function () { var f = F.store.set().fx, t = F.player.tizen(), full = f === 'full' || (f === 'auto' && (!t || t >= 5)); F.toggle(document.body, 'full', full); F.toggle(document.body, 'blur', full && F.store.set().blur !== false); F.look.apply(); ui.soft(); if (blurred) F.frost.again(F.app.screen); };
   /* Ambiente: la carátula se reduce a 12x7 y se amplía por pasos. Da un desenfoque enorme sin coste. */
   ui.Ambient = function (parent) {
     var a = [0, 1].map(function () { var c = el('canvas', 'amb'); c.width = 192; c.height = 108; parent.appendChild(c); return c; }), at = 0, last = null;

@@ -1,5 +1,6 @@
 package es.macxado.viniptv.ui
 
+import es.macxado.viniptv.sys.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,11 +70,11 @@ private class Track(val from: Long, val to: Long, val pxMs: Float) {
     val away by remember(t) { derivedStateOf { ready && kotlin.math.abs(t.x - (t.at(now) - lead)) > t.width * .6f } }
     val spec = motion.defaultSpatialSpec<Float>()
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().scrollable(t.scroll, Orientation.Horizontal)) {
-            Hours(t, now)
+    BoxWithConstraints(Modifier.fillMaxSize()) { val left = if (PC && maxWidth >= 560.dp) 184.dp else LEFT      // en el ordenador hay sitio para el nombre: con copias de un canal, el logo no basta
+        Column(Modifier.fillMaxSize().scrollable(t.scroll, Orientation.Horizontal).sideways(t.scroll)) {
+            Hours(t, now, left)
             Box(Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = bottom + 16.dp)) { items(list, { it.k }) { c -> GuideRow(m, c, t, now, c.k == playing) } }
+                LazyColumn(Modifier.fillMaxSize().bar(rows), rows, contentPadding = PaddingValues(bottom = bottom + 16.dp)) { items(list, { it.k }) { c -> GuideRow(m, c, t, now, c.k == playing, left) } }
             }
         }
         AnimatedVisibility(away, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 16.dp), enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()), exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
@@ -82,11 +83,11 @@ private class Track(val from: Long, val to: Long, val pxMs: Float) {
     }
 }
 
-@Composable private fun Hours(t: Track, now: Long) {
+@Composable private fun Hours(t: Track, now: Long, left: Dp) {
     val b = brand; val st = type.labelMedium.copy(fontFeatureSettings = TNUM); val n = ((t.to - t.from) / HALF).toInt()
     Row(Modifier.fillMaxWidth().height(34.dp)) {
         val day by remember(t) { derivedStateOf { dayName(t.from + (t.x / t.pxMs).toLong()) } }
-        Box(Modifier.width(LEFT).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { Line(day, type.labelMedium, color.onSurfaceVariant, Modifier.padding(start = 20.dp)) }
+        Box(Modifier.width(left).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { Line(day, type.labelMedium, color.onSurfaceVariant, Modifier.padding(start = 20.dp)) }
         // Solo se componen las horas a la vista
         val first by remember(t) { derivedStateOf { (t.x / t.pxMs / HALF).toInt() } }; val cnt by remember(t) { derivedStateOf { (t.width / t.pxMs / HALF).toInt() + 2 } }
         Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
@@ -108,7 +109,7 @@ private class Track(val from: Long, val to: Long, val pxMs: Float) {
     }
 }
 
-@Composable private fun GuideRow(m: AppModel, c: Channel, t: Track, now: Long, on: Boolean) {
+@Composable private fun GuideRow(m: AppModel, c: Channel, t: Track, now: Long, on: Boolean, left: Dp) {
     LaunchedEffect(c.k) { m.epg.want(c) }
     val b = brand; val v = m.epg.version
     val all = remember(c, v, t) { m.epg.of(c).filter { it.end > t.from && it.start < t.to } }
@@ -116,8 +117,9 @@ private class Track(val from: Long, val to: Long, val pxMs: Float) {
     val win by remember(t) { derivedStateOf { if (t.width == 0) 0 else (t.x / t.width).toInt() } }
     val vis = remember(all, win, t.width) { val a = t.from + ((win - 1) * t.width / t.pxMs).toLong(); val z = t.from + ((win + 3) * t.width / t.pxMs).toLong(); all.filter { it.end > a && it.start < z } }
     Row(Modifier.fillMaxWidth().height(ROW)) {
-        Box(Modifier.width(LEFT).fillMaxHeight().combinedClickable(onClickLabel = "Ver ${c.n}", onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on) m.full = true else m.tune(c) }.semantics { contentDescription = c.n }, contentAlignment = Alignment.Center) {
+        Row(Modifier.width(left).fillMaxHeight().menu { m.showChannel(c) }.combinedClickable(onClickLabel = "Ver ${c.n}", onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on) m.full = true else m.tune(c) }.semantics { contentDescription = c.n }.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             ChannelLogo(c.l, c.n, Modifier.size(52.dp), if (on) CircleShape else MaterialTheme.shapes.medium, if (on) brand.plateOn else brand.plate)
+            if (left > LEFT) Line(c.n, if (on) type.titleSmallEmphasized else type.titleSmall, color.onSurface, Modifier.weight(1f), 2)
         }
         Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
             if (all.isEmpty()) Line("${c.n}, sin guía", type.bodyMedium, b.past, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
@@ -138,7 +140,7 @@ private class Track(val from: Long, val to: Long, val pxMs: Float) {
         val x = (now - p.start) * t.pxMs; val w = 1.5.dp.toPx(); val g = 13.dp.toPx()
         if (fits) drawLine(b.now, Offset(x, 0f), Offset(x, size.height), w) else { drawLine(b.now, Offset(x, 0f), Offset(x, g), w); drawLine(b.now, Offset(x, size.height - g), Offset(x, size.height), w) }
     }
-    Box(bg.then(tick).clickable { m.showProgramme(c, p) }.clipToBounds(), contentAlignment = Alignment.CenterStart) {
+    Box(bg.then(tick).menu { m.showChannel(c) }.clickable { m.showProgramme(c, p) }.clipToBounds(), contentAlignment = Alignment.CenterStart) {
         Column(Modifier.layout { ms, k ->
             // El título acompaña al borde mientras quede programa a la vista. Se mide a saltos para no recomponer el texto en cada píxel.
             val w = (p.end - p.start) * t.pxMs; val edge = t.x - t.at(p.start); val mark = if (fits) (now - p.start) * t.pxMs else 0f

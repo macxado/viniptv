@@ -3,9 +3,6 @@ package es.macxado.viniptv.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.border
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,7 +27,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -85,12 +81,12 @@ private fun cardBrush(c: Color): Brush { val t = Tones.of(c); return Brush.linea
 
 /** Conecta el aparato con un código que se aprueba en la web. En la tele se escanea; en el móvil se abre el navegador. */
 @Composable fun LinkScreen(m: AppModel) {
-    val tv = LocalTv.current; val ctx = LocalContext.current; var turn by remember { mutableIntStateOf(0) }; var code by remember { mutableStateOf<LinkCode?>(null) }; var say by remember { mutableStateOf("Preparando el código…") }; var bad by remember { mutableStateOf(false) }
-    fun web() { code?.let { c -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(c.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { m.say("No hay ningún navegador instalado") } } }
+    val tv = LocalTv.current; var turn by remember { mutableIntStateOf(0) }; var code by remember { mutableStateOf<LinkCode?>(null) }; var say by remember { mutableStateOf("Preparando el código…") }; var bad by remember { mutableStateOf(false) }
+    fun web() { code?.let { c -> if (!m.host.open(c.url)) m.say("No hay ningún navegador instalado") } }
     LaunchedEffect(turn) {
         code = null; bad = false; say = "Preparando el código…"; var miss = 0
         try {
-            val c = m.sync.code("${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", if (tv) "androidtv" else "android"); code = c; say = "Esperando confirmación…"
+            val c = m.sync.code(m.host.name, m.host.kind(tv)); code = c; say = "Esperando confirmación…"
             while (true) {
                 delay(2500); val r = try { m.sync.state(c.secreto).also { miss = 0 } } catch (e: NetError) { if (++miss > 5) throw e; continue }
                 if (r.estado == "espera") continue

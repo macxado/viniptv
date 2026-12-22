@@ -1,5 +1,6 @@
 package es.macxado.viniptv.ui
 
+import es.macxado.viniptv.sys.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -74,20 +75,20 @@ class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by muta
     }
     val u = m.store.user; val going = remember(u.prog, kind) { m.goingOn(kind) }; val favs = remember(u.vfav, kind) { u.vfav.filter { it.kind == kind }.map { it.it } }; val favIds = remember(favs) { favs.mapTo(HashSet()) { it.id } }
     val list = if (s.cat == CATS_FAV) favs else s.items
-    val cats = remember(s.cats, u.hidden, u.names, u.pins) { m.src.shown(kind, m.src.dress(kind, s.cats.orEmpty())) }; val many = cats.size > 1; val row = rememberLazyListState()
+    val cats = remember(s.cats, u.hidden, u.names, u.pins) { m.src.shown(kind, m.src.dress(kind, s.cats.orEmpty())) }; val many = cats.size > 1; val row = rememberLazyListState(); val past = rememberLazyListState()
     // Con la lista de ahora, no con la de este dibujado: puede haber llegado entre medias.
     LaunchedEffect(cats) { val l = s.cats ?: return@LaunchedEffect; val see = m.src.shown(kind, m.src.dress(kind, l)); if (s.cat.isNotEmpty() && s.cat != CATS_FAV && see.none { it.id == s.cat }) s.cat = see.firstOrNull()?.id ?: CATS_FAV }
     LaunchedEffect(s.cat, cats.size) { val i = cats.indexOfFirst { it.id == s.cat }; if (i >= 0) row.reveal(i + (if (many) 2 else 1)) }
     val tv = LocalTv.current; val view = m.store.settings.vvod; val rows = view == "list"; val small = view == "small"; val gap = if (rows) 0.dp else if (tv) 18.dp else if (small) 8.dp else 12.dp
-    LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().topPadding(), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
+    LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (PC) (if (small) 104.dp else 150.dp) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().topPadding().bar(s.grid), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
         val low = if (rows) 18.dp else 0.dp
         item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp, bottom = low), verticalAlignment = Alignment.CenterVertically) { Text(if (kind == MOVIE) "Películas" else "Series", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
             if (!tv) RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } } }
         if (going.isNotEmpty()) item("seguir", { GridItemSpan(maxLineSpan) }) { Column(Modifier.padding(bottom = low)) {
             Text("Continuar viendo", style = type.titleMediumEmphasized, modifier = Modifier.padding(bottom = 10.dp))
-            LazyRow(Modifier.bleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(going, { it.it.id }) { p -> GoingCard(m, kind, p) } }
+            LazyRow(Modifier.bleed(20.dp).sideways(past), past, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(going, { it.it.id }) { p -> GoingCard(m, kind, p) } }
         } }
-        item("grupos", { GridItemSpan(maxLineSpan) }) { LazyRow(Modifier.padding(bottom = low / 2).bleed(20.dp), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item("grupos", { GridItemSpan(maxLineSpan) }) { LazyRow(Modifier.padding(bottom = low / 2).bleed(20.dp).sideways(row), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Pill("Favoritos", s.cat == CATS_FAV, icon = Icons.Rounded.Star) { s.cat = CATS_FAV } }
             if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(kind, cats, s.cat) { s.cat = it } } }
             items(cats, { it.id }) { c -> Pill(c.n, s.cat == c.id) { s.cat = c.id } }
@@ -95,7 +96,7 @@ class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by muta
         when {
             s.err.isNotEmpty() && s.cat != CATS_FAV -> item(span = { GridItemSpan(maxLineSpan) }) { Blank("No se pudo cargar", s.err, Modifier.bleed(12.dp), "Reintentar") { s.retry++ } }
             list == null -> item(span = { GridItemSpan(maxLineSpan) }) { Loading(Modifier.fillMaxWidth().height(260.dp)) }
-            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Blank(if (s.cat == CATS_FAV) "Sin favoritos" else "Grupo vacío", if (s.cat == CATS_FAV) "Mantenga pulsada una carátula para añadirla." else "El servidor no ofrece títulos en este grupo.", Modifier.bleed(12.dp)) }
+            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Blank(if (s.cat == CATS_FAV) "Sin favoritos" else "Grupo vacío", if (s.cat == CATS_FAV) if (PC) "Haga clic con el botón derecho en una carátula para añadirla." else "Mantenga pulsada una carátula para añadirla." else "El servidor no ofrece títulos en este grupo.", Modifier.bleed(12.dp)) }
             else -> items(list, { it.id }, contentType = { view }) { x ->
                 val hold = { m.sheet = Sheet(x.n, listOfNotNull(Option(if (m.isFav(kind, x)) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(kind, x) }, if (tv) Option("Cambiar la vista", VOD_VIEWS.first { it.first == view }.second) { m.chooseVodView() } else null)) }; val open = { s.last = x.id; m.pages += Page.Info(kind, x) }
                 val res = m.res(x); if (rows) VodRow(x, x.id in favIds, x.id == s.last, hold, res, click = open) else PosterCard(x, x.id in favIds, x.id == s.last, hold, small = small, res = res, click = open)
@@ -114,7 +115,7 @@ private fun Modifier.bleed(d: Dp) = layout { ms, c ->
     val src = remember { MutableInteractionSource() }; val down by src.collectIsPressedAsState(); val tv = LocalTv.current; val foc by src.collectIsFocusedAsState(); val lit = tv && foc; val k by animateFloatAsState(if (down) .95f else if (lit) 1.06f else 1f, motion.fastSpatialSpec(), label = "pulsar")
     val fr = remember { FocusRequester() }; if (tv && back) LaunchedEffect(Unit) { withFrameNanos {}; runCatching { fr.requestFocus() } }
     val sh = MaterialTheme.shapes.medium; val ring = color.primary
-    Column(modifier.focusRequester(fr).combinedClickable(src, null, onLongClickLabel = "Favoritos", onLongClick = hold, onClick = click)) {
+    Column(modifier.focusRequester(fr).menu(hold).hover().combinedClickable(src, null, onLongClickLabel = "Favoritos", onLongClick = hold, onClick = click)) {
         Box(Modifier.graphicsLayer { scaleX = k; scaleY = k }) { Poster(x.l, titleOf(x.n), Modifier.fillMaxWidth().then(if (lit) Modifier.border(3.dp, ring, sh) else Modifier))
             if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = .6f), MaterialTheme.shapes.small).padding(4.dp).size(14.dp), tint = Color.White)
             if (res.isNotEmpty()) ResMark(res, Modifier.align(Alignment.TopStart).padding(7.dp)) }
@@ -134,8 +135,8 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
         if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(16.dp), tint = color.onSurfaceVariant)
     }
 }
-@Composable private fun GoingCard(m: AppModel, kind: String, p: Progress) { val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = LocalTv.current && foc
-  Lit(lit) { Row(Modifier.width(288.dp).clip(MaterialTheme.shapes.large).background(focusFill(lit, color.surfaceContainer)).combinedClickable(src, if (LocalTv.current) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = { m.sheet = Sheet(p.it.n, listOf(Option("Quitar de Continuar viendo") { m.forget(kind, p.it) })) }) { m.pages += Page.Info(kind, p.it) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+@Composable private fun GoingCard(m: AppModel, kind: String, p: Progress) { val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = LocalTv.current && foc; val quit = { m.sheet = Sheet(p.it.n, listOf(Option("Quitar de Continuar viendo") { m.forget(kind, p.it) })) }
+  Lit(lit) { Row(Modifier.width(288.dp).clip(MaterialTheme.shapes.large).background(focusFill(lit, color.surfaceContainer)).menu(quit).combinedClickable(src, if (LocalTv.current) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = quit) { m.pages += Page.Info(kind, p.it) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Poster(p.it.l, titleOf(p.it.n), Modifier.width(62.dp), MaterialTheme.shapes.small)
     Column(Modifier.weight(1f)) {
         Line(titleOf(p.it.n), type.titleMediumEmphasized, lines = 2)
@@ -178,11 +179,11 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
             Act(when { kind == MOVIE -> if (going) "Continuar en ${clock(g.t)}" else "Reproducir"; eps.isEmpty() -> "Reproducir"; else -> eps[at.coerceAtLeast(0)].let { (if (at < 0) "Reproducir" else "Continuar") + " T${it.s} E${it.e}" } }, Modifier.weight(1f).focusRequester(first), Icons.Rounded.PlayArrow, big = true, enabled = ready) { if (kind == MOVIE) m.playMovie(x, d, if (going) g.t else 0) else play(at.coerceAtLeast(0)) }
             if (tv && ready) LaunchedEffect(Unit) { withFrameNanos {}; runCatching { first.requestFocus() } }
             if (going) RoundIcon(Icons.Rounded.Replay, "Desde el principio", size = ico, solid = true) { m.playMovie(x, d, 0) }
-            if (tv && ready) RoundIcon(Icons.Rounded.SmartDisplay, "Ver el tráiler en YouTube", size = ico, solid = true) { m.trailer(x, d) }
+            if ((tv || PC) && ready) RoundIcon(Icons.Rounded.SmartDisplay, "Ver el tráiler en YouTube", size = ico, solid = true) { m.trailer(x, d) }
             val fav = m.isFav(kind, x); RoundIcon(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (fav) "Quitar de favoritos" else "Añadir a favoritos", size = ico, solid = true) { m.toggleFav(kind, x) }
         }
         if (going && g.d > 0) Meter(g.t.toFloat() / g.d, Modifier.padding(top = 14.dp).fillMaxWidth(), color.primary)
-        if (!tv && d != null) Act("Tráiler", Modifier.padding(top = 10.dp).fillMaxWidth(), Icons.Rounded.SmartDisplay, soft = true) { m.trailer(x, d) }
+        if (!tv && !PC && d != null) Act("Tráiler", Modifier.padding(top = 10.dp).fillMaxWidth(), Icons.Rounded.SmartDisplay, soft = true) { m.trailer(x, d) }
         d?.let { t ->
             if (t.plot.isNotEmpty()) { var more by remember { mutableStateOf(false) }; var cut by remember { mutableStateOf(false) }; val st = if (tv) type.bodyMedium else type.bodyLarge
                 Text(t.plot, Modifier.padding(top = if (tv) 16.dp else 20.dp).then(if (tv) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, enabled = cut || more, onClickLabel = if (more) "Ver menos" else "Ver más") { more = !more }), color.secondary, style = st, maxLines = if (more || wide && !tv) 99 else 5, overflow = TextOverflow.Ellipsis, onTextLayout = { cut = it.hasVisualOverflow })
@@ -195,7 +196,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
         if (d == null) { item { if (err.isEmpty()) Loading(Modifier.fillMaxWidth().height(200.dp)) else Blank("No se pudieron cargar los episodios", err, action = "Reintentar") { try_++ } }; return }
         if (ss.isEmpty()) { item { Blank("Sin episodios", "El servidor no ofrece episodios de esta serie.") }; return }
         val s = ss.getOrNull(sea) ?: ss[0]; val first = eps.indexOf(s.eps[0])
-        item { if (ss.size > 1) LazyRow(Modifier.padding(top = 20.dp, bottom = 6.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { itemsIndexed(ss) { i, q -> Pill(q.n, q === s) { sea = i } } } else Text(s.n, Modifier.padding(20.dp, 24.dp, 20.dp, 8.dp), style = type.titleLargeEmphasized) }
+        item { val sr = rememberLazyListState(); if (ss.size > 1) LazyRow(Modifier.padding(top = 20.dp, bottom = 6.dp).sideways(sr), sr, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { itemsIndexed(ss) { i, q -> Pill(q.n, q === s) { sea = i } } } else Text(s.n, Modifier.padding(20.dp, 24.dp, 20.dp, 8.dp), style = type.titleLargeEmphasized) }
         itemsIndexed(s.eps, { _, e -> e.id }) { i, e -> val g = u.prog[e.id]
             var near by remember { mutableStateOf(false) }; val more = { m.showEpisode(e) { play(first + i) } }; val facts = listOf((e.tech ?: m.src.tech[e.id])?.res.orEmpty(), if (e.dur > 0) mins(e.dur) else "").filter { it.isNotEmpty() }.joinToString(" · ")
             ItemRow(if (tv) Modifier.onFocusChanged { near = it.isFocused } else Modifier, hold = more, holdLabel = "Sinopsis completa", click = { play(first + i) }) {
@@ -210,7 +211,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
     Box(Modifier.fillMaxSize().page()) {
         if (pic.isNotEmpty()) Box(Modifier.fillMaxWidth().height(if (wide) 420.dp else 340.dp)) { AsyncImage(pic, null, Modifier.fillMaxSize().fadeDown(if (!brand.dark) .55f else if (wide) .3f else .42f), contentScale = ContentScale.Crop) }
         if (wide) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 56.dp else 120.dp, bottom = 32.dp)) { item { head(Modifier.padding(start = if (tv) 48.dp else 32.dp, end = 32.dp)) } }
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 56.dp else 120.dp, bottom = 32.dp)) { item { head(Modifier.padding(start = if (tv) 48.dp else 32.dp, end = 32.dp).then(if (PC) Modifier.widthIn(max = 720.dp) else Modifier)) } }
             if (kind == SERIES) LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 36.dp else 56.dp, bottom = 32.dp, end = if (tv) 40.dp else 0.dp)) { episodes() }
             else if (tv) Spacer(Modifier.weight(.5f))
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 190.dp, bottom = 48.dp)) { item { head(Modifier.padding(horizontal = 20.dp)) }; episodes() }
@@ -230,9 +231,10 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
     for (x in l) { val n = norm(name(x)); if (ws.all { it in n }) (if (n.startsWith(q)) a else b) += x; if (a.size >= max) break }
     return (a + b).take(max)
 }
-@Composable fun SearchBox(q: String, hint: String, voice: (() -> Unit)? = null, set: (String) -> Unit) { val tv = LocalTv.current; val fm = LocalFocusManager.current
+@Composable fun SearchBox(q: String, hint: String, voice: (() -> Unit)? = null, auto: Boolean = false, set: (String) -> Unit) { val tv = LocalTv.current; val fr = remember { FocusRequester() }; if (auto) LaunchedEffect(Unit) { withFrameNanos {}; runCatching { fr.requestFocus() } }      // con teclado de verdad, se escribe sin pulsar nada
+    val fm = LocalFocusManager.current
     val mic: @Composable () -> Unit = { if (voice != null) RoundIcon(Icons.Rounded.Mic, "Buscar por voz", solid = tv, click = voice) }
-    Row(verticalAlignment = Alignment.CenterVertically) { TextField(q, set, Modifier.padding(horizontal = 20.dp).then(if (tv) Modifier.width(560.dp) else Modifier.fillMaxWidth()).tvRing(MaterialTheme.shapes.large), placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+    Row(verticalAlignment = Alignment.CenterVertically) { TextField(q, set, Modifier.padding(horizontal = 20.dp).then(if (tv) Modifier.width(560.dp) else Modifier.fillMaxWidth()).focusRequester(fr).tvRing(MaterialTheme.shapes.large), placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
         trailingIcon = if (tv || q.isEmpty() && voice == null) null else ({ Row { if (q.isNotEmpty()) RoundIcon(Icons.Rounded.Close, "Borrar") { set("") }; mic() } }), shape = MaterialTheme.shapes.large, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = !tv), keyboardActions = KeyboardActions { if (tv) fm.moveFocus(FocusDirection.Down) else fm.clearFocus() },
         colors = TextFieldDefaults.colors(focusedContainerColor = color.surfaceContainerHigh, unfocusedContainerColor = color.surfaceContainerHigh, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)); if (tv) mic() }
 }
@@ -252,14 +254,14 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
     }
     Column(Modifier.fillMaxSize().topPadding().padding(top = if (tv) 14.dp else 0.dp)) {
         Head("Buscar")
-        SearchBox(s.q, when (s.on) { LIVE -> "Canales y programas"; MOVIE -> "Películas"; SERIES -> "Series"; else -> "Canales, programas, películas o series" }, rememberVoice(m::say) { s.q = it; focus() }) { s.q = it }
+        SearchBox(s.q, when (s.on) { LIVE -> "Canales y programas"; MOVIE -> "Películas"; SERIES -> "Series"; else -> "Canales, programas, películas o series" }, rememberVoice(m::say) { s.q = it; focus() }, PC && !tv) { s.q = it }
         LazyRow(Modifier.padding(top = 12.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Pill("Todo", s.on.isEmpty()) { s.on = "" } }; item { Pill("Canales", s.on == LIVE) { s.on = LIVE } }
             if (data?.movie != false) item { Pill("Películas", s.on == MOVIE) { s.on = MOVIE } }; if (data?.series != false) item { Pill("Series", s.on == SERIES) { s.on = SERIES } }
         }
         val h = s.hit as Hit?
         if (h == null) { Text("Introduzca al menos dos letras.", Modifier.padding(20.dp), color.onSurfaceVariant, style = type.bodyLarge); return@Column }
-        LazyColumn(Modifier.fillMaxSize().imePadding(), s.list, contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp)) {
+        LazyColumn(Modifier.fillMaxSize().imePadding().bar(s.list), s.list, contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp)) {
             fun back(k: String): Boolean = s.last == k
             val side = if (tv) Modifier.padding(start = 20.dp, end = 40.dp) else Modifier
             fun title(t: String) = item(t) { Text(t, Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp), style = type.titleMediumEmphasized) }
@@ -268,7 +270,7 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
             if (h.epg.isNotEmpty()) { title("En la guía"); items(h.epg, { (c, p) -> "g" + c.k + p.start }) { (c, p) ->
                 ItemRow(side, click = { focus(); m.showProgramme(c, p) }) { ChannelLogo(c.l, c.n, Modifier.size(48.dp)); Column(Modifier.weight(1f)) { Line(p.title, type.titleMedium); Line("${c.n} · ${dayName(p.start)}, ${time(p.start)}", type.bodySmall.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant) }; if (p.start <= now) Box(Modifier.size(8.dp).background(brand.now, androidx.compose.foundation.shape.CircleShape)) } } }
             fun row(t: String, kind: String, l: List<VodItem>) { if (l.isEmpty()) return; title(t); if (s.on == kind) return items(l, { kind + it.id }) { x -> VodRow(x, m.isFav(kind, x), back(kind + x.id), { m.toggleFav(kind, x) }, m.res(x), side) { focus(); s.last = kind + x.id; m.pages += Page.Info(kind, x) } }
-                item(t + "fila") { LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.id }) { x -> PosterCard(x, false, back(kind + x.id), hold = { m.toggleFav(kind, x) }, modifier = Modifier.width(112.dp)) { focus(); s.last = kind + x.id; m.pages += Page.Info(kind, x) } } } } }
+                item(t + "fila") { val sr = rememberLazyListState(); LazyRow(Modifier.sideways(sr), sr, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.id }) { x -> PosterCard(x, false, back(kind + x.id), hold = { m.toggleFav(kind, x) }, modifier = Modifier.width(112.dp)) { focus(); s.last = kind + x.id; m.pages += Page.Info(kind, x) } } } } }
             row("Películas", MOVIE, h.movies.orEmpty()); row("Series", SERIES, h.series.orEmpty())
             if (h.movies == null || h.series == null) item("mas") { Loading(Modifier.fillMaxWidth().height(110.dp)) }
             else if (h.live.isEmpty() && h.epg.isEmpty() && h.movies.isEmpty() && h.series.isEmpty()) item("nada") { Blank("Sin resultados", "Sin resultados para «${s.q.trim()}».") }

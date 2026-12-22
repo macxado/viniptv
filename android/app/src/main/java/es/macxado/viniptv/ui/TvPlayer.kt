@@ -1,6 +1,6 @@
 package es.macxado.viniptv.ui
 
-import androidx.activity.compose.BackHandler
+import es.macxado.viniptv.sys.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.C
 import es.macxado.viniptv.*
 import es.macxado.viniptv.data.*
 import kotlinx.coroutines.delay
@@ -78,7 +77,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     }) }
     val paused = pb.state == PState.PAUSED || pb.state == PState.ERROR || pb.state == PState.ENDED
     val btns = buildList {
-        add(Btn("audio", Icons.Rounded.GraphicEq, "Audio", 0) { tracks(m, C.TRACK_TYPE_AUDIO) }); add(Btn("subs", if (pb.subsOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", 0) { tracks(m, C.TRACK_TYPE_TEXT) })
+        add(Btn("audio", Icons.Rounded.GraphicEq, "Audio", 0) { tracks(m, AUDIO) }); add(Btn("subs", if (pb.subsOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", 0) { tracks(m, TEXT) })
         if (p.vod == null && ch != null) { val f = m.isFav(ch); add(Btn("fav", if (f) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (f) "Quitar de favoritos" else "Añadir a favoritos", 0) { m.toggleFav(ch) }) } else add(Btn("img", Icons.Rounded.AspectRatio, "Imagen", 0) { picture(m) })
         if (live) add(Btn("rew", Icons.Rounded.Replay, "Ver desde el principio", 1, off = first == null) { if (first != null) m.playArchive(ch!!, first) else m.say(if (ch != null && ch.a > 0) "Este programa aún no está disponible desde el principio" else "Este canal no admite retroceso") })
         else add(Btn("rew", Icons.Rounded.FastRewind, "Retroceder", 1) { nudge(-1, false); at = At.ACTS })
@@ -128,7 +127,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
         }
         return true
     }
-    BackHandler { if (panel != Panel.NONE) panel = Panel.NONE else if (hud && pb.state != PState.ERROR && at != At.NONE) hide() else m.back() }
+    OnBack { if (panel != Panel.NONE) panel = Panel.NONE else if (hud && pb.state != PState.ERROR && at != At.NONE) hide() else m.back() }
 
     Box(Modifier.fillMaxSize().focusRequester(fr).remote @DontMemoize { key(it) }.focusable().semantics { contentDescription = "Reproductor. ${p.vod?.title ?: pr?.title ?: p.name}" }) {
         AnimatedVisibility(hud && panel == Panel.NONE, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.defaultEffectsSpec())) { TvHud(m, p, ch, pr, live, now, target, at, sel, btns) }

@@ -1,10 +1,6 @@
 package es.macxado.viniptv.ui
 
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowCompat
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.compose.ui.platform.LocalView
+import es.macxado.viniptv.sys.*
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -53,11 +49,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.transformations
-import es.macxado.viniptv.data.Ink
 import coil3.compose.AsyncImagePainter
 import es.macxado.viniptv.Sheet
 import es.macxado.viniptv.data.initials
@@ -116,7 +110,7 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
     }
 }
 /** El logo, con las letras negras aclaradas si no se iban a ver. */
-@Composable private fun logo(url: String): ImageRequest { val c = LocalContext.current; return remember(url) { ImageRequest.Builder(c).data(url).transformations(Ink).build() } }
+@Composable private fun logo(url: String): ImageRequest { val c = coil3.compose.LocalPlatformContext.current; return remember(url) { ImageRequest.Builder(c).data(url).transformations(Ink).build() } }
 
 /** Insignias de calidad: la primera, la resolución, destaca. */
 @Composable fun Badges(l: List<String>, modifier: Modifier = Modifier) = FlowRow(modifier.semantics(true) { contentDescription = "Calidad: " + l.joinToString(", ") }, Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
@@ -175,7 +169,7 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
     val h = LocalHapticFeedback.current; val b = brand; val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc
     val base = if (tv) modifier.padding(vertical = 2.dp).glow(lit, RoundedCornerShape(12.dp), if (LocalPane.current) Color.Transparent else if (on) color.surfaceContainerHighest else b.cell)
         else modifier.padding(horizontal = 16.dp, vertical = 3.dp).clip(MaterialTheme.shapes.large).background(if (on) b.cellNow else b.cell).then(if (on && b.glass) Modifier.border(edge(), MaterialTheme.shapes.large) else Modifier)
-    Lit(lit) { Row(base.combinedClickable(src, ink(), onLongClickLabel = holdLabel, onLongClick = hold?.let { { h.performHapticFeedback(HapticFeedbackType.LongPress); it() } }, onClick = click).fillMaxWidth().heightIn(min = if (tv) 48.dp else 56.dp).padding(horizontal = if (tv) 14.dp else 12.dp, vertical = if (tv) 7.dp else 10.dp),
+    Lit(lit) { Row(base.menu(hold).combinedClickable(src, ink(), onLongClickLabel = holdLabel, onLongClick = hold?.let { { h.performHapticFeedback(HapticFeedbackType.LongPress); it() } }, onClick = click).fillMaxWidth().heightIn(min = if (tv) 48.dp else 56.dp).padding(horizontal = if (tv) 14.dp else 12.dp, vertical = if (tv) 7.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), content = content) }
 }
 
@@ -197,19 +191,7 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
 
 /** Con la barra de estado oculta, los diálogos son otra ventana y hay que ocultarla también en ellos. */
 val LocalNoBar = staticCompositionLocalOf { false }
-@Composable fun QuietBar() { if (!LocalNoBar.current) return; val v = LocalView.current
-    DisposableEffect(v) { (generateSequence(v.parent) { it.parent }.firstOrNull { it is DialogWindowProvider } as? DialogWindowProvider)?.window?.let { w -> WindowCompat.getInsetsController(w, w.decorView).run { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.statusBars()) } }; onDispose {} }
-}
-
-/** Hoja inferior única: elegir, confirmar, detalles del programa y datos técnicos. */
-@Composable fun SheetHost(s: Sheet?, close: () -> Unit) {
-    // La hoja se conserva mientras baja: al elegir una opción no desaparece de golpe.
-    var last by remember { mutableStateOf<Sheet?>(null) }; LaunchedEffect(s) { if (s != null) last = s }; val x = s ?: last ?: return
-    key(x) {
-        val st = rememberModalBottomSheetState(skipPartiallyExpanded = x.options.size < 12); LaunchedEffect(s == null) { if (s == null) { st.hide(); last = null } }
-        ModalBottomSheet(close, sheetState = st, containerColor = brand.sheet.copy(alpha = if (!brand.glass) 1f else if (canBlur()) .66f else .96f), contentColor = color.onSurface, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) { QuietBar(); SheetBody(x, close) }
-    }
-}
+/** Contenido de la hoja: elegir, confirmar, detalles del programa y datos técnicos. El marco (hoja inferior o panel) lo pone cada sistema en sys/. */
 @Composable fun SheetBody(s: Sheet, close: () -> Unit) = LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp)) {

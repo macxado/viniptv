@@ -1,5 +1,6 @@
 package es.macxado.viniptv.ui
 
+import es.macxado.viniptv.sys.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -40,14 +41,14 @@ import es.macxado.viniptv.*
 import es.macxado.viniptv.data.*
 
 /** Hueco del vídeo. Las capturas de prueba lo sustituyen por una imagen fija. */
-val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boolean) -> Unit> { { m, mod, full -> VideoBox(m, mod, full) } }
+val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boolean) -> Unit> { { m, mod, full -> if (m.pb.cast.on) CastFace(m, mod) else VideoBox(m, mod, full) } }
 
 @Composable fun LiveScreen(m: AppModel, wide: Boolean, bottom: androidx.compose.ui.unit.Dp) {
     val now = rememberNow(); val live = m.pb.play?.takeIf { it.mode != Mode.VOD }
     if (wide) Row(Modifier.fillMaxSize().topPadding()) {
         Column(Modifier.weight(.44f).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) {
             if (live != null) { Preview(m, Modifier.clip(MaterialTheme.shapes.extraLarge)); NowBlock(m, now, Modifier.padding(top = 4.dp), long = true) }
-            else Blank("Directo", "Seleccione un canal. Púlselo de nuevo para verlo a pantalla completa.")
+            else Blank("Directo", if (PC) "Seleccione un canal. Púlselo de nuevo para ampliarlo a toda la ventana." else "Seleccione un canal. Púlselo de nuevo para verlo a pantalla completa.")
         }
         Column(Modifier.weight(.56f).fillMaxHeight()) { Filters(m, true); Channels(m, now, bottom) }
     } else Column(Modifier.fillMaxSize()) {
@@ -67,8 +68,9 @@ val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boole
     Row(Modifier.align(Alignment.BottomEnd).padding(4.dp)) {
         val white = Color.White
         RoundIcon(if (m.pb.state == PState.PAUSED) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (m.pb.state == PState.PAUSED) "Reanudar" else "Pausar", tint = white) { m.pb.toggle() }
+        CastButton(m, white)
         RoundIcon(Icons.Rounded.Close, "Cerrar canal", tint = white) { m.pb.stop() }
-        RoundIcon(Icons.Rounded.Fullscreen, "Pantalla completa", tint = white) { m.full = true }
+        RoundIcon(Icons.Rounded.Fullscreen, "Pantalla completa", tint = white) { m.full = true; m.host.fill(true) }
     }
 } }
 
@@ -113,7 +115,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     val st = rememberLazyListState(); val u = m.store.user; val gs = m.src.groups.filter { it.id !in u.hidden }; val many = gs.size > 6
     LaunchedEffect(m.gid, gs.size) { val i = gs.indexOfFirst { it.id == m.gid }; if (i >= 0) st.reveal(i + (if (many) 4 else 3)) }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        LazyRow(Modifier.weight(1f).then(if (wide) Modifier.fadeEnd() else Modifier), st, contentPadding = PaddingValues(start = 20.dp, end = if (wide) 12.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(Modifier.weight(1f).then(if (wide) Modifier.fadeEnd() else Modifier).sideways(st, true), st, contentPadding = PaddingValues(start = 20.dp, end = if (wide) 12.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item(Source.ALL) { Pill("Todos", m.gid == Source.ALL) { m.gid = Source.ALL } }
             item(Source.FAV) { Pill("Favoritos", m.gid == Source.FAV, icon = Icons.Rounded.Star) { m.gid = Source.FAV } }
             item(Source.RECENT) { Pill("Recientes", m.gid == Source.RECENT, icon = Icons.Rounded.History) { m.gid = Source.RECENT } }
@@ -128,7 +130,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     val u = m.store.user; val data = m.src.live; val gid = m.gid
     val list = remember(data, gid, u.hidden, if (gid == Source.FAV) u.fav else null, if (gid == Source.RECENT) u.recent else null) { m.zap }
     if (list.isEmpty()) return when (gid) {
-        Source.FAV -> Blank("Sin favoritos", "Mantenga pulsado un canal para añadirlo.", action = "Ver todos los canales") { m.gid = Source.ALL }
+        Source.FAV -> Blank("Sin favoritos", if (PC) "Haga clic con el botón derecho en un canal para añadirlo." else "Mantenga pulsado un canal para añadirlo.", action = "Ver todos los canales") { m.gid = Source.ALL }
         Source.RECENT -> Blank("Nada reciente", "Aquí aparecerán los últimos canales vistos.", action = "Ver todos los canales") { m.gid = Source.ALL }
         else -> Blank("Sin canales", "Este grupo no tiene canales. Actualice la lista en Ajustes.")
     }
@@ -136,12 +138,12 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     val view = m.chView(false); if (view == "guide") return Timeline(m, list, playing, now, bottom)
     if (view == "grid") { val gs = rememberLazyGridState()
         LaunchedEffect(gid, data) { gs.scrollToItem(list.indexOfFirst { it.k == playing }.coerceAtLeast(0)) }
-        return LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), gs, PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottom + 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        return LazyVerticalGrid(GridCells.Adaptive(if (PC) 128.dp else 108.dp), Modifier.fillMaxSize().bar(gs), gs, PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottom + 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(list, { it.k }) { c -> ChannelTile(m, c, c.k == playing, now) }
         } }
     val st = rememberLazyListState()
     LaunchedEffect(gid, data) { val i = list.indexOfFirst { it.k == playing }; st.scrollToItem((i - 1).coerceAtLeast(0)) }
-    LazyColumn(Modifier.fillMaxSize(), st, contentPadding = PaddingValues(top = 2.dp, bottom = bottom + 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize().bar(st), st, contentPadding = PaddingValues(top = 2.dp, bottom = bottom + 16.dp)) {
         items(list, { it.k }) { c -> ChannelRow(m, c, c.k == playing, now) }
     }
 }
@@ -151,7 +153,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     LaunchedEffect(c.k) { m.epg.want(c) }
     m.epg.version; val p = m.epg.at(c, now); val b = brand
     Column(Modifier.fillMaxWidth().heightIn(min = 124.dp).clip(MaterialTheme.shapes.large).background(if (on) color.surfaceContainerHighest else b.cell)
-        .combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on && m.pb.state != PState.ERROR) m.full = true else m.tune(c) }.padding(10.dp)) {
+        .menu { m.showChannel(c) }.combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on && m.pb.state != PState.ERROR) m.full = true else m.tune(c) }.padding(10.dp)) {
         Box(Modifier.fillMaxWidth()) {
             ChannelLogo(c.l, c.n, Modifier.size(52.dp), if (on) CircleShape else MaterialTheme.shapes.medium, if (on) b.plateOn else b.plate)
             Row(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); Text("${c.num}", style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = b.past) }

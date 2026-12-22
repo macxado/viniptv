@@ -75,8 +75,13 @@
     /* Esquinas redondeadas del hueco */
     [[136, PY, '100% 100%'], [748, PY, '0 100%'], [136, PY + 332, '100% 0'], [748, PY + 332, '0 0']].forEach(function (c, i) { var m = el('div', 'cnr k' + i); m.style.cssText = 'left:' + c[0] + 'px;top:' + c[1] + 'px'; e.appendChild(m); });
     /* El vídeo va en otro plano y no se puede desenfocar: con un menú abierto lo cubre una mancha con los colores del logo del canal */
-    var hush = el('div', 'hush'), glow = new ui.Ambient(hush); hush.style.top = PY + 'px'; hush.style.background = '#1c1c1e'; e.appendChild(hush);
-    s.onsoft = function () { var c = pl.mode === 'live' && pl.item, g; glow.show(null); if (!c || !c.l) return; g = new Image(); g.onload = function () { glow.show(g); }; g.src = c.l; };
+    var glow = null;
+    s.under = function (g) {
+      var c = pl.mode === 'live' && pl.item, u = c && c.l; if (!c) return;
+      g.globalAlpha = 1; g.fillStyle = document.body.classList.contains('day') ? '#c3c6cd' : '#1c1c1e'; g.fillRect(136, PY, 640, 360); if (!u) return;          /* en claro, claro: el menú va encima con letra oscura */
+      if (!glow || glow.u !== u) { glow = new Image(); glow.u = u; glow.onload = function () { if (glow === this) F.frost.again(s); }; glow.src = u; return; }
+      if (glow.complete && glow.naturalWidth) { var t = el('canvas'); t.width = 12; t.height = 7; t.getContext('2d').drawImage(glow, 0, 0, 12, 7); g.globalAlpha = 0.6; g.drawImage(t, 136, PY, 640, 360); g.globalAlpha = 1; }
+    };
     /* Luz que toma los colores del logo del canal enfocado */
     /* Sin luz del logo en la guía: teñía toda la pantalla con el color del canal */
     function mood() {}
@@ -391,7 +396,7 @@
       if (!j) return;
       function row(k, x) { if (x) l.push({ n: k, v: String(x).slice(0, 46) }); }
       u = j.urls[j.ui];
-      row('Vídeo', v && dots(v.w + ' x ' + v.h, F.media.codec(v.c))); row('Fotogramas', v && (fps(v) ? fps(v) + (v.inter ? ', entrelazado' : '') : F.fpsText(v)));
+      row('Vídeo', v && dots(v.w + ' x ' + v.h, F.media.codec(v.c))); row('Fotogramas', v && (fps(v) ? fps(v) + (v.inter ? ', entrelazado' : '') : pl.fpsState === 'no' && pl.fpsWhy === 'deny' ? 'Sin medir: el servidor no admite otra conexión' : F.fpsText(v)));
       row('Audio', a && dots(a.c, a.ch, a.lang)); row('Formato', /\.m3u8/.test(u) ? 'HLS' : (/\.(\w{2,4})(\?|$)/.exec(u) || [0, 'ts'])[1].toUpperCase());
       row('Red', n.type); row('Velocidad de bajada', mbps(pl.rate()) || 'No disponible');
       row('Servidor', (/^https?:\/\/([^\/:]+)/i.exec(u) || [])[1]); row('User-Agent', j.ua || 'Predeterminado');

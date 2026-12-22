@@ -72,18 +72,10 @@ class LibraryShots : Shots() {
         repeat(12) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(8) }
         org.junit.Assert.assertTrue(m.sheet!!.body.length > 20); captureScreenRoboImage("build/capturas/31-serie-sinopsis.png") }
     @Test fun buscar() = shot("11-buscar", demoModel(app)) { tab = Tab.SEARCH }
-    /** Deslizar pasa a la pestaña de al lado; en la fila de grupos, no. */
     /** La barra a medio cambio: lo que tapa la marca y lo que no, siempre legible. */
     @Test fun barraAMedias() { val m = demoModel(app); shot("29-barra-tmp", m) { tab = Tab.MOVIES }; val root = rule.onAllNodes(isRoot())[0]
         for (th in listOf("night", "graphite", "glass")) for (mode in listOf("dark", "light")) { rule.runOnUiThread { m.store.update { it.copy(theme = th, mode = mode) }; m.go(Tab.MOVIES) }; rule.mainClock.advanceTimeBy(1500)
             root.performTouchInput { down(Offset(width * .8f, height * .6f)) }; repeat(8) { root.performTouchInput { moveBy(Offset(-width * .06f, 0f)) }; rule.mainClock.advanceTimeBy(32) }; rule.mainClock.advanceTimeBy(300); captureScreenRoboImage("build/capturas/29-barra-$th-$mode.png"); root.performTouchInput { up() }; rule.mainClock.advanceTimeBy(900) } }
-    @Test fun deslizar() { val m = demoModel(app); shot("32-deslizar", m) { tab = Tab.MOVIES }
-        fun wait() = repeat(16) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(8) }
-        fun swipe(y: Float, left: Boolean) { rule.onAllNodes(isRoot())[0].performTouchInput { val a = Offset(width * .8f, height * y); val b = Offset(width * .15f, height * y); if (left) swipe(a, b, 200) else swipe(b, a, 200) }; wait() }
-        swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SERIES, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SEARCH, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SETTINGS, m.tab)
-        swipe(.6f, false); org.junit.Assert.assertEquals(Tab.SEARCH, m.tab); m.go(Tab.MOVIES); wait(); org.junit.Assert.assertEquals(Tab.MOVIES, m.tab)
-        val y = rule.onNode(hasText("Estrenos") and hasClickAction()).fetchSemanticsNode().boundsInRoot.center.y / rule.onAllNodes(isRoot())[0].fetchSemanticsNode().size.height
-        repeat(3) { swipe(y, true) }; org.junit.Assert.assertEquals(Tab.MOVIES, m.tab); captureScreenRoboImage("build/capturas/32-deslizar.png") }
     /** Abrir un canal desde la búsqueda y volver: el texto, los resultados y la posición siguen ahí. */
     @Test fun buscarYVolver() { val m = demoModel(app); shot("29-buscar-canales", m) { tab = Tab.SEARCH }
         fun wait() = repeat(12) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(8) }
@@ -128,3 +120,13 @@ class SetupShots : Shots() {
 }
 
 internal fun AppModel.family() { store.addProfile("Uxía"); store.addProfile("Peques") }
+/** Deslizar pasa a la pestaña de al lado; en la fila de grupos, no. En su propia clase: detrás de las otras, el entorno de pruebas la hacía fallar. */
+class SwipeShots : Shots() {
+    @Test fun deslizar() { val m = demoModel(app); shot("32-deslizar", m) { tab = Tab.MOVIES }
+        fun wait() = repeat(16) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(8) }
+        fun swipe(y: Float, left: Boolean) { rule.onAllNodes(isRoot())[0].performTouchInput { val a = Offset(width * .8f, height * y); val b = Offset(width * .15f, height * y); if (left) swipe(a, b, 200) else swipe(b, a, 200) }; wait() }
+        swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SERIES, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SEARCH, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SETTINGS, m.tab)
+        swipe(.6f, false); org.junit.Assert.assertEquals(Tab.SEARCH, m.tab); m.go(Tab.MOVIES); wait(); org.junit.Assert.assertEquals(Tab.MOVIES, m.tab)
+        val y = rule.onNode(hasText("Estrenos") and hasClickAction()).fetchSemanticsNode().boundsInRoot.center.y / rule.onAllNodes(isRoot())[0].fetchSemanticsNode().size.height
+        repeat(3) { swipe(y, true) }; org.junit.Assert.assertEquals(Tab.MOVIES, m.tab); captureScreenRoboImage("build/capturas/32-deslizar.png") }
+}

@@ -1,0 +1,176 @@
+package es.macxado.viniptv.sys
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.loadXmlImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.sun.jna.platform.win32.Advapi32Util
+import com.sun.jna.platform.win32.WinReg
+import es.macxado.viniptv.AppModel
+import es.macxado.viniptv.data.Log
+import es.macxado.viniptv.ui.brand
+import es.macxado.viniptv.ui.color
+import es.macxado.viniptv.ui.motion
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.xml.sax.InputSource
+import java.awt.Desktop
+import java.io.File
+import java.net.URI
+
+/* Lo que la app pide al sistema, en Windows. Mismas funciones y nombres que android/…/sys/Sys.kt: el resto del código es común. */
+
+val WINDOWS = System.getProperty("os.name").startsWith("Windows")
+
+/** Lo que se recuerda de este ordenador y no va con el perfil ni se sincroniza. */
+@Serializable class Prefs(var volume: Float = 1f, var mute: Boolean = false, var w: Int = 1280, var h: Int = 800, var x: Int = -1, var y: Int = -1, var max: Boolean = false, var mini: Int = 420, var miniX: Int = -1, var miniY: Int = -1) {
+    @kotlinx.serialization.Transient internal var file: File? = null
+    fun keep(f: (Prefs) -> Unit) { f(this); runCatching { val t = File(file!!.path + ".tmp"); t.writeText(Json.encodeToString(serializer(), this)); java.nio.file.Files.move(t.toPath(), file!!.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) } }
+    companion object { fun of(f: File) = (runCatching { Json { ignoreUnknownKeys = true }.decodeFromString(serializer(), f.readText()) }.getOrNull() ?: Prefs()).also { it.file = f } }
+}
+class Host(val dir: File) {
+    val prefs = Prefs.of(File(dir, "ventana.json"))
+    val isTv get() = false
+    val name get() = (System.getenv("COMPUTERNAME") ?: runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrNull())?.ifEmpty { null } ?: "Ordenador"
+    fun page() = String(res("movil.html"))
+    fun kind(tv: Boolean) = "windows"
+    /** La ventana ocupa la pantalla entera, sin barra de título. */
+    var filled by mutableStateOf(false); private set
+    fun fill(on: Boolean) { filled = on }
+    val packageEnd = "-windows.exe"
+    val cache get() = dir
+    /** Cierra la app; lo pone Main. */
+    var quit: () -> Unit = {}
+    /** Lanza el instalador en silencio y cierra: él espera a que la app termine, cambia los archivos y la vuelve a abrir. */
+    fun install(f: File): String? = runCatching { ProcessBuilder(f.path, "/S", "/ABRIR").directory(f.parentFile).start() }.fold({ quit(); null }) { Log.add("Instalar la actualización", it); "No se pudo abrir el instalador" }
+    fun open(url: String): Boolean = runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure { Log.add("Abrir el navegador", it) }.isSuccess
+}
+/** App de escritorio, con ratón y teclado. */
+const val PC = true
+const val ENGINE = "Reproducción con mpv y FFmpeg (GPL)."
+const val BLURS = true
+val OWN_COLOR = WINDOWS
+
+private fun res(p: String) = Host::class.java.getResourceAsStream("/$p")!!.readBytes()
+/** Un archivo por grosor, sacados de geist.ttf con fontTools: no todo Windows sabe usar una letra variable y la engordaría a mano. */
+fun geist(w: Int) = androidx.compose.ui.text.platform.Font("font/geist-$w.ttf", FontWeight(w))
+/** Windows tiene las animaciones quitadas. */
+@Composable fun rememberStill() = remember { WINDOWS && Win.still() }
+@Composable fun systemKey(): Any = Unit
+/** El color de énfasis de Windows. */
+@Composable fun systemScheme(dark: Boolean) = remember(dark) { val c = accent(); if (dark) darkColorScheme(primary = c) else lightColorScheme(primary = c) }
+private fun accent() = runCatching { Advapi32Util.registryGetIntValue(WinReg.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\DWM", "AccentColor") }.getOrDefault(0xFFD47800.toInt())
+    .let { androidx.compose.ui.graphics.Color(it and 255, it shr 8 and 255, it shr 16 and 255) }
+
+private val logos = HashMap<String, androidx.compose.ui.graphics.vector.ImageVector>()
+@Composable fun logoPiece(word: Boolean): Painter = rememberVectorPainter(logos.getOrPut(if (word) "logo_wordmark" else "logo_icon") { loadXmlImageVector(InputSource(res("logo/logo_${if (word) "wordmark" else "icon"}.xml").inputStream()), Density(1f)) })
+
+/** La ventana de la app, para lo que solo sabe hacer Windows. */
+val LocalWin = staticCompositionLocalOf<java.awt.Window?> { null }
+/** La barra de título toma el color del tema. */
+@Composable fun SystemLook(m: AppModel) { val w = LocalWin.current; val dark = brand.dark || m.full; val bg = if (m.full) 0xFF000000.toInt() else color.background.toArgb()
+    LaunchedEffect(w, dark, bg) { if (WINDOWS && w != null) Win.title(w, dark, bg) } }
+@Composable fun FloatOnBack(m: AppModel) {}
+
+/* ---- Atrás: Esc y el botón lateral del ratón ---- */
+object Backs { internal class One(var act: () -> Unit); internal val all = ArrayList<One>(); fun go(): Boolean { val b = all.lastOrNull() ?: return false; b.act(); return true } }
+@Composable fun OnBack(on: Boolean = true, act: () -> Unit) { val last by rememberUpdatedState(act); if (on) DisposableEffect(Unit) { val b = Backs.One { last() }; Backs.all += b; onDispose { Backs.all -= b } } }
+class BackMove(val progress: Float)
+@Composable fun OnBackGesture(on: Boolean, act: suspend (Flow<BackMove>) -> Unit) { val sc = rememberCoroutineScope(); OnBack(on) { sc.launch { act(emptyFlow()) } } }
+
+val LocalQuit = staticCompositionLocalOf<() -> Unit> { {} }
+/** Cierra la app del todo. */
+@Composable fun rememberQuit() = LocalQuit.current
+@Composable fun screenWidth() = LocalWindowInfo.current.containerSize.width.coerceAtLeast(320)
+val BARE = DialogProperties(usePlatformDefaultWidth = false, scrimColor = androidx.compose.ui.graphics.Color.Transparent)
+@Composable fun BareDialog() {}
+@Composable fun QuietBar() {}
+@Composable fun rememberVoice(fail: (String) -> Unit, done: (String) -> Unit): (() -> Unit)? = null
+
+/** AWT no dice si una tecla se repite por seguir pulsada: se apunta aquí según llegan a la ventana. */
+object Keys { private val down = HashSet<Long>(); var again = false; private set
+    fun note(k: Long, press: Boolean) { again = press && !down.add(k); if (!press) down -= k }
+    fun clear() { down.clear(); again = false } }
+val KeyEvent.repeats get() = Keys.again
+val KeyEvent.digit get() = when (val c = key.nativeKeyCode) { in 48..57 -> c - 48; in 96..105 -> c - 96; else -> null }
+
+/* ---- Ratón ---- */
+/** Clic derecho: lo mismo que mantener pulsado en el móvil. */
+fun Modifier.menu(act: (() -> Unit)?) = if (act == null) this else composed { val last by rememberUpdatedState(act)
+    pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.type == PointerEventType.Press && e.button == PointerButton.Secondary) { e.changes.forEach { it.consume() }; last() } } } } }
+/** Bajo el puntero, la carátula se acerca un poco. */
+fun Modifier.hover() = composed { val src = remember { MutableInteractionSource() }; val on by src.collectIsHoveredAsState(); val k by animateFloatAsState(if (on) 1.035f else 1f, motion.fastSpatialSpec(), label = "puntero"); hoverable(src).graphicsLayer { scaleX = k; scaleY = k } }
+/** Una fila horizontal se arrastra con el ratón. [wheel]: la rueda también la mueve, solo donde no hay nada que desplazar en vertical. */
+fun Modifier.sideways(st: ScrollableState, wheel: Boolean = false) = composed { val sc = rememberCoroutineScope(); val run = remember { arrayOfNulls<Job>(1) }
+    pointerInput(st) { awaitEachGesture {
+        val d = awaitFirstDown(false, PointerEventPass.Initial); if (d.type != PointerType.Mouse || !currentEvent.buttons.isPrimary()) return@awaitEachGesture; run[0]?.cancel()
+        val v = VelocityTracker(); v.addPointerInputChange(d); var far = Offset.Zero; var on = false; val slop = viewConfiguration.touchSlop.coerceAtMost(8.dp.toPx())
+        while (true) { val c = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == d.id } ?: break; v.addPointerInputChange(c); if (!c.pressed) { if (on) c.consume(); break }
+            val dx = c.positionChange().x; far += c.positionChange(); if (!on && kotlin.math.abs(far.x) > slop) { if (kotlin.math.abs(far.x) < kotlin.math.abs(far.y)) break; on = true }; if (on) { c.consume(); st.dispatchRawDelta(-dx) } }
+        if (on) { val s = v.calculateVelocity().x; if (kotlin.math.abs(s) > 200) run[0] = sc.launch { st.scroll { var was = 0f; AnimationState(0f, -s).animateDecay(exponentialDecay(1.6f)) { scrollBy(value - was); was = value } } } }
+    } }.then(if (!wheel) Modifier else Modifier.pointerInput(st) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Scroll) { val c = e.changes.first(); val y = c.scrollDelta.y; if (!c.isConsumed && y != 0f && c.scrollDelta.x == 0f) { st.dispatchRawDelta(y * 64.dp.toPx()); c.consume() } } } } }) }
+private fun androidx.compose.ui.input.pointer.PointerButtons.isPrimary() = (this == androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = true))
+
+private class Bar(val at: Float, val size: Float)
+/** Dónde está la barra, de 0 a 1. Las filas miden parecido, así que se cuenta por filas. */
+private fun barOf(s: ScrollableState): Bar? = when (s) {
+    is LazyListState -> { val l = s.layoutInfo; val v = l.visibleItemsInfo; if (v.isEmpty()) null else { val f = v.first(); val z = v.last(); val a = f.index + (l.viewportStartOffset - f.offset).coerceAtLeast(0).toFloat() / f.size.coerceAtLeast(1); val b = z.index + ((l.viewportEndOffset - z.offset).toFloat() / z.size.coerceAtLeast(1)).coerceIn(0f, 1f); Bar(a / l.totalItemsCount, (b - a) / l.totalItemsCount) } }
+    is LazyGridState -> { val l = s.layoutInfo; val v = l.visibleItemsInfo; if (v.isEmpty()) null else { val a = v.first().index.toFloat(); val b = v.last().index + 1f; if (!s.canScrollForward && !s.canScrollBackward) null else Bar(if (!s.canScrollForward) 1 - (b - a) / l.totalItemsCount else a / l.totalItemsCount, (b - a) / l.totalItemsCount) } }
+    else -> null
+}?.takeIf { it.size < .985f }
+/** Barra de desplazamiento a la derecha: se ve al mover la lista o al acercar el ratón, y se puede arrastrar. */
+fun Modifier.bar(st: ScrollableState) = composed { val sc = rememberCoroutineScope(); var near by remember { mutableStateOf(false) }; var held by remember { mutableStateOf(false) }; val c = color.onSurface
+    val k by animateFloatAsState(if (held) .6f else if (near) .42f else if (st.isScrollInProgress) .3f else .1f, motion.defaultEffectsSpec(), label = "barra")
+    pointerInput(st) {
+        fun jump(y: Float) { val b = barOf(st) ?: return; val at = ((y / size.height) - b.size / 2).coerceIn(0f, 1f); sc.launch { when (st) { is LazyListState -> st.scrollToItem((at * st.layoutInfo.totalItemsCount).toInt()); is LazyGridState -> st.scrollToItem((at * st.layoutInfo.totalItemsCount).toInt()) } } }
+        awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val p = e.changes.first(); val over = p.position.x > size.width - 14.dp.toPx() && barOf(st) != null
+            when (e.type) {
+                PointerEventType.Move, PointerEventType.Enter -> { near = over; if (held) { p.consume(); jump(p.position.y) } }
+                PointerEventType.Exit -> near = false
+                PointerEventType.Press -> if (over && e.button == PointerButton.Primary) { held = true; p.consume(); jump(p.position.y) }
+                PointerEventType.Release -> if (held) { held = false; p.consume() }
+            } } }
+    }.drawWithContent { drawContent(); val b = barOf(st) ?: return@drawWithContent; val w = (if (near || held) 7 else 4).dp.toPx(); val m = 4.dp.toPx(); val h = (b.size * size.height).coerceAtLeast(36.dp.toPx()); val y = (b.at / (1 - b.size).coerceAtLeast(.001f)).coerceIn(0f, 1f) * (size.height - h - 2 * m) + m
+        drawRoundRect(c, Offset(size.width - w - m, y), Size(w, h), CornerRadius(w / 2), alpha = k) } }

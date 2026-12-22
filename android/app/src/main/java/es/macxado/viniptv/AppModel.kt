@@ -1,21 +1,13 @@
 package es.macxado.viniptv
 
-import android.app.Application
-import android.app.UiModeManager
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.content.pm.PackageManager
-import android.content.res.Configuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.crossfade
 import es.macxado.viniptv.data.*
+import es.macxado.viniptv.sys.Host
+import es.macxado.viniptv.sys.PC
+import androidx.compose.ui.unit.IntRect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +17,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 enum class Tab(val label: String) { LIVE("Directo"), MOVIES("Películas"), SERIES("Series"), SEARCH("Buscar"), SETTINGS("Ajustes") }
 
@@ -45,17 +36,18 @@ data class Option(val label: String, val value: String = "", val on: Boolean = f
 /** Hoja inferior con opciones. Una sola pieza para elegir, confirmar y ver detalles. */
 data class Sheet(val title: String, val options: List<Option> = emptyList(), val sub: String = "", val body: String = "", val facts: List<Pair<String, String>> = emptyList())
 
-class AppModel(private val app: Application, dir: File, http: OkHttpClient, net: Net = HttpNet(http), val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
+class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet(http), val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
     val store = Store(dir, scope); val src = Source(store, net); val epg = Epg(store, src, net, scope)
-    val pb = Playback(app, store, http, scope)
+    val pb = Playback(host, store, http, scope)
 
     val sync = Sync(store, src, http, scope) { did -> if (did.open) reopen() else if (did.epg && src.playlist != null) scope.launch { epg.restart() } }
+    val update = Update(host, http, scope)
     /** «¿Quién está viendo?» a la vista. */
     var choosing by mutableStateOf(false)
     var tab by mutableStateOf(Tab.LIVE); val pages = mutableStateListOf<Page>()
     var full by mutableStateOf(false); var pipMode by mutableStateOf(false)
     /** Dónde está el vídeo en la ventana: de ahí sale la ventana flotante. */
-    var videoAt by mutableStateOf<android.graphics.Rect?>(null)
+    var videoAt by mutableStateOf<IntRect?>(null)
     /** Animación de entrada: una vez por arranque. */
     var intro by mutableStateOf(true)
     var sheet by mutableStateOf<Sheet?>(null); var toast by mutableStateOf<String?>(null)
@@ -63,7 +55,7 @@ class AppModel(private val app: Application, dir: File, http: OkHttpClient, net:
     var busy by mutableStateOf<String?>(null); var problem by mutableStateOf(""); private set
     var updating by mutableStateOf(false); private set
     private var job: Job? = null
-    private val tvDevice = isTv(app)
+    private val tvDevice = host.isTv
     /** Interfaz de mando a distancia en lugar de la táctil. */
     val tv get() = when (store.settings.tv) { "on" -> true; "off" -> false; else -> tvDevice }
 
@@ -101,9 +93,15 @@ class AppModel(private val app: Application, dir: File, http: OkHttpClient, net:
         if (c != null && store.settings.resumeLast && pb.play == null) tune(c)
     }
     /** Se llama cada pocos minutos con la app abierta. A pantalla completa no se descarga nada. */
-    fun auto() { val d = src.live ?: return; if (full || updating || busy != null) return
+    fun auto() { news(); val d = src.live ?: return; if (full || updating || busy != null) return
         if (System.currentTimeMillis() - tried > 1_800_000 && src.old(store.settings.refreshHours, d.t)) scope.launch { quietRefresh() } else epg.auto() }
     private var tried = 0L
+    /** Busca una versión nueva dos veces al día y la ofrece, sin interrumpir lo que se esté viendo. */
+    fun news() { val s = store.settings; if (!s.autoUp || full || pipMode || System.currentTimeMillis() - update.checked < 43_200_000 || System.currentTimeMillis() - asked < 3_600_000) return; asked = System.currentTimeMillis()
+        update.check { r -> val t = store.settings; if (sheet == null && !full && pages.isEmpty() && !choosing && !(t.upSeen == r.v && System.currentTimeMillis() - t.upAt < 259_200_000)) offer(r) } }
+    private var asked = 0L
+    fun offer(r: Release) { sheet = Sheet("Versión ${r.v} disponible", listOf(Option("Descargar e instalar", main = true) { update.install() }, Option("Más tarde") { store.update { it.copy(upSeen = r.v, upAt = System.currentTimeMillis()) } }),
+        "Versión instalada: ${BuildConfig.VERSION_NAME}" + if (r.size > 0) " · ${(r.size + 524_288) / 1_048_576} MB" else "", r.notes) }
     private suspend fun quietRefresh() {
         val p = src.playlist ?: return; updating = true; tried = System.currentTimeMillis()
         try { src.refresh(p); epg.reset(); say("Lista actualizada") } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Actualización automática", e) } finally { updating = false }
@@ -136,6 +134,17 @@ class AppModel(private val app: Application, dir: File, http: OkHttpClient, net:
         scope.launch { val l = copies(p.copy(via = null)); if (pb.play?.channel?.k != c.k) return@launch
             if (l.isEmpty()) return@launch say("No hay emisiones alternativas para este canal")
             sheet = Sheet("Emisiones alternativas", listOf(Option(c.n, "Principal", p.via == null) { pb.useCopy(null) }) + l.map { x -> Option(x.via!!.ch.n, if (x.via.list.id != p.list.id) x.via.list.name else "", p.via == x.via) { pb.useCopy(x) } }, body = "Si la emisión falla, se cambia automáticamente.") } }
+    /** Dispositivos de la red, que van saliendo según responden; o, si ya se transmite, cómo dejarlo. */
+    fun castMenu() {
+        pb.cast.dev?.let { d -> sheet = Sheet("Transmitiendo en ${d.name}", listOf(Option(if (PC) "Continuar en este ordenador" else "Continuar en este dispositivo", main = true) { pb.castEnd(true) }, Option("Detener la transmisión", danger = true) { full = false; pb.castEnd(false) })); return }
+        seek?.cancel(); val found = nearby.toMutableList(); var mine: Sheet? = null
+        fun show(more: Boolean) { val s = Sheet("Transmitir a un dispositivo", found.map { d -> Option(d.name, d.model.takeIf { it != d.name }.orEmpty()) { pb.castTo(d) } } + listOf(Option("Buscar de nuevo") { scope.launch { delay(50); castMenu() } }),
+            if (more) "Buscando dispositivos…" else if (found.isEmpty()) "No se han encontrado dispositivos." else "Seleccione dónde reproducir.", if (more || found.isNotEmpty()) "" else "Compruebe que el Chromecast o la TV con Google Cast están encendidos y en la misma red."); if (mine == null || sheet === mine) { mine = s; sheet = s } }
+        show(true); seek = scope.launch { val got = HashSet<String>()
+            CastFinder.find(6000) { d -> scope.launch { got += d.id; val i = found.indexOfFirst { it.id == d.id }; if (i >= 0) found[i] = d else { found += d; show(true) } } }
+            found.retainAll { it.id in got }; nearby = found.toList(); show(false) }
+    }
+    private var seek: Job? = null; private var nearby = emptyList<CastDevice>()
     fun step(d: Int) {
         val c = pb.play?.channel ?: return; var l = zap; var i = l.indexOfFirst { it.k == c.k }
         // En «Recientes» el orden cambia con cada canal: se recorre la lista completa.
@@ -187,8 +196,8 @@ class AppModel(private val app: Application, dir: File, http: OkHttpClient, net:
 
     /** Abre el tráiler en YouTube; si el servidor no lo indica, lo busca. */
     fun trailer(x: VodItem, d: Detail?) {
-        val u = if (d?.yt.isNullOrEmpty()) "https://www.youtube.com/results?search_query=" + Uri.encode(titleOf(x.n) + " tráiler") else "https://www.youtube.com/watch?v=" + d.yt
-        try { app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: ActivityNotFoundException) { say("No hay ninguna aplicación para abrir YouTube") }
+        val u = if (d?.yt.isNullOrEmpty()) "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(titleOf(x.n) + " tráiler", "UTF-8") else "https://www.youtube.com/watch?v=" + d.yt
+        if (!host.open(u)) say("No hay ninguna aplicación para abrir YouTube")
     }
     fun hide(keys: Collection<String>, on: Boolean) = store.updateUser { it.copy(hidden = if (on) it.hidden + keys else it.hidden - keys.toSet()) }
     fun nameGroup(key: String, n: String) = store.updateUser { it.copy(names = if (n.isEmpty()) it.names - key else it.names + (key to n)) }
@@ -199,10 +208,12 @@ class AppModel(private val app: Application, dir: File, http: OkHttpClient, net:
         if (e != null) src.probe(e.id, e.u, e.ua.ifEmpty { src.ua(p) }, x.id) else src.probe(x.id, src.movieUrl(p, x, d?.x.orEmpty()), x.ua.ifEmpty { src.ua(p) }) }
     /** Recuento de cada lista, primero el de la abierta. Solo al entrar en Ajustes: en algunos servidores son muchos datos. */
     suspend fun tally() { for (p in store.settings.playlists.sortedByDescending { it.id == src.playlist?.id }) try { src.tally(p) } catch (e: java.io.IOException) { Log.add("Recuento", e) } }
-    fun playMovie(x: VodItem, d: Detail?, start: Long) { val p = src.playlist ?: return
+    /** «Continuar» con lo que ya suena en la TV: solo se abren sus controles. */
+    private fun onTv(id: String, start: Long) = pb.cast.on && start > 0 && pb.play?.vod?.id == id && (pb.state == PState.PLAYING || pb.state == PState.PAUSED || pb.state == PState.BUFFERING).also { if (it) full = true }
+    fun playMovie(x: VodItem, d: Detail?, start: Long) { val p = src.playlist ?: return; if (onTv(x.id, start)) return
         pb.start(Play(Mode.VOD, p, titleOf(x.n), x.l, listOf(Attempt(src.movieUrl(p, x, d?.x.orEmpty()))), x.ua.ifEmpty { src.ua(p) }, x.ck,
             vod = VodPlay(x.id, titleOf(x.n), listOf(d?.y.orEmpty(), d?.genre.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "), MOVIE, x, d?.dur ?: 0), start = start)); full = true }
-    fun playEpisode(x: VodItem, q: List<Episode>, i: Int, start: Long) { val p = src.playlist ?: return; val e = q[i]
+    fun playEpisode(x: VodItem, q: List<Episode>, i: Int, start: Long) { val p = src.playlist ?: return; val e = q[i]; if (onTv(e.id, start)) return
         pb.start(Play(Mode.VOD, p, e.n, e.l.ifEmpty { x.l }, listOf(Attempt(e.u, ".m3u8" in e.u)), e.ua.ifEmpty { src.ua(p) }, vod = VodPlay(e.id, e.n, "${titleOf(x.n)} · T${e.s} E${e.e}", SERIES, x, e.dur, q, i), start = start)); full = true }
     fun nextEpisode() { val v = pb.play?.vod ?: return; if (v.next != null) playEpisode(v.item, v.queue, v.qi + 1, 0) }
 
@@ -227,21 +238,8 @@ class AppModel(private val app: Application, dir: File, http: OkHttpClient, net:
         tab != Tab.LIVE && src.playlist != null -> { tab = Tab.LIVE; true }
         else -> false
     }
-    fun exitFull() { full = false; if (pb.play?.mode != Mode.LIVE || tv && tab != Tab.LIVE) pb.stop() }
+    fun exitFull() { full = false; if (!pb.cast.on && (pb.play?.mode != Mode.LIVE || tv && tab != Tab.LIVE)) pb.stop() }
     fun go(t: Tab) { pages.clear(); if (tv && t != tab) { if (t != Tab.LIVE) pb.stop() else if (pb.play == null) resume() }; tab = t }
     /** En la tele el directo se corta al ir a otra sección, porque allí no se ve; al volver se retoma. */
     private fun resume() { val c = store.settings.lastCh[ukey(src.playlist?.id.orEmpty(), store.settings.pid)]?.let { src.byKey[it] }; if (c != null && store.settings.resumeLast) tune(c) }
-}
-
-private fun isTv(app: Application) = (app.getSystemService(Application.UI_MODE_SERVICE) as? UiModeManager)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-    app.packageManager.run { hasSystemFeature(PackageManager.FEATURE_LEANBACK) || !hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !hasSystemFeature("android.hardware.faketouch") }
-
-class App : Application(), SingletonImageLoader.Factory {
-    /** Solo HTTP/1.1: con HTTP/2 algunos paneles dejan a medias las descargas largas, como la guía completa. */
-    val http by lazy { OkHttpClient.Builder().protocols(listOf(okhttp3.Protocol.HTTP_1_1)).connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build() }
-    val model by lazy { AppModel(this, File(filesDir, "datos"), http).also { it.boot() } }
-    // Los logos vienen del mismo proveedor: van con el mismo User-Agent.
-    override fun newImageLoader(context: coil3.PlatformContext) = ImageLoader.Builder(context).crossfade(true).components {
-        add(OkHttpNetworkFetcherFactory(callFactory = { http.newBuilder().addInterceptor { c -> c.proceed(c.request().newBuilder().header("User-Agent", model.src.ua(model.src.playlist)).build()) }.build() }))
-    }.build()
 }

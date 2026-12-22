@@ -1,14 +1,10 @@
 package es.macxado.viniptv.ui
 
-import android.os.Build
-import android.provider.Settings.Global
+import es.macxado.viniptv.sys.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.platform.LocalConfiguration
 import es.macxado.viniptv.data.Settings
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -23,16 +19,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import es.macxado.viniptv.R
 
 /** Lo que Material no nombra. [now] marca «ahora» y «en emisión»; [focus] es el relleno del foco en la tele. */
 @Immutable
@@ -124,8 +115,7 @@ fun paletteOf(theme: String, dark: Boolean, seed: Color?, system: ColorScheme? =
     )
 }
 
-@OptIn(ExperimentalTextApi::class)
-val Geist = FontFamily(listOf(400, 500, 600, 700).map { Font(R.font.geist, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
+val Geist = FontFamily(listOf(400, 500, 600, 700).map(::geist))
 const val TNUM = "tnum"
 
 private val Type = Typography().run {
@@ -147,11 +137,12 @@ private val Type = Typography().run {
 private val LocalChoice = staticCompositionLocalOf { Settings() }
 @Composable
 fun ViniTheme(st: Settings, forceDark: Boolean = false, content: @Composable () -> Unit) {
-    val ctx = LocalContext.current; val off = remember { Global.getFloat(ctx.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val off = rememberStill()
     val calm = st.motion == "lite" || (st.motion == "auto" && off); val sys = isSystemInDarkTheme(); val dark = forceDark || when (st.mode) { "light" -> false; "auto" -> sys; else -> true }
     // En la tele «Del sistema» usa el color que mandó el móvil: Android TV no tiene fondo del que sacarlo.
-    val dyn = st.tint == "system" && Build.VERSION.SDK_INT >= 31 && !(LocalTv.current && st.seed.isNotEmpty())
-    val pal = remember(st.theme, st.tint, st.seed, dark, dyn, LocalConfiguration.current) { paletteOf(st.theme, dark, Tones.parse(if (st.tint == "system") st.seed else st.tint), if (!dyn) null else if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) }
+    val dyn = st.tint == "system" && OWN_COLOR && !(LocalTv.current && st.seed.isNotEmpty())
+    val sysScheme = if (dyn) systemScheme(dark) else null
+    val pal = remember(st.theme, st.tint, st.seed, dark, dyn, systemKey()) { paletteOf(st.theme, dark, Tones.parse(if (st.tint == "system") st.seed else st.tint), if (dyn) sysScheme else null) }
     CompositionLocalProvider(LocalChoice provides st, LocalBrand provides pal.brand.copy(calm = calm, blur = st.blur)) {
         MaterialExpressiveTheme(
             colorScheme = pal.scheme, motionScheme = if (calm) MotionScheme.standard() else MotionScheme.expressive(),
@@ -162,8 +153,6 @@ fun ViniTheme(st: Settings, forceDark: Boolean = false, content: @Composable () 
 }
 /** Lo que va encima del vídeo usa siempre la versión oscura del tema. */
 @Composable fun OnVideo(content: @Composable () -> Unit) = if (brand.dark) content() else ViniTheme(LocalChoice.current, true) { CompositionLocalProvider(LocalContentColor provides color.onSurface, content = content) }
-/** El color de este dispositivo, para que lo usen también las teles de la cuenta. */
-fun systemSeed(ctx: android.content.Context) = if (Build.VERSION.SDK_INT >= 31) Tones.hex(dynamicLightColorScheme(ctx).primary) else ""
 val brand @Composable get() = LocalBrand.current
 val type @Composable get() = MaterialTheme.typography
 val color @Composable get() = MaterialTheme.colorScheme

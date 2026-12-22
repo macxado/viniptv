@@ -5,7 +5,11 @@ Kotlin + Jetpack Compose (Material 3 Expressive) + Media3. Una sola APK para mó
 - `data/`: listas, guía, red y almacenamiento. Mismas reglas que `../app/js` (source, m3u, epg, store): si cambia una, revisa la otra.
 - `data/Header.kt`, `data/Ink.kt` y `ui/Groups.kt`: calidad leída del archivo, logos aclarados y gestor de grupos. Mismas reglas que `../app/js/header.js`, `ink.js` y `F.grp`.
 - El estado de la búsqueda y de la videoteca se crea en `Root`, por encima del reproductor: si baja de ahí, se pierde al volver de un canal.
+- `data/Cast.kt` y `data/CastServer.kt`: transmitir a Chromecast, sin los servicios de Google (protocolo CASTV2 propio, receptor predeterminado `CC1AD845`). El receptor nunca habla con el proveedor: pide todo a un servidor local con una clave en la ruta que solo sirve direcciones registradas. Un MPEG-TS continuo se trocea en HLS (`Cutter`): solo salen paquetes de vídeo y audio completos, con las marcas de tiempo cosidas tras cada corte y el hueco de audio relleno (`Tone`); un fotograma a medias para la reproducción. En `Playback`, transmitir es otro motor con los mismos reintentos y copias. Al pausar un directo se suelta al proveedor, y lo que falle en el receptor no cuenta hasta que se reanuda.
+- `sys/CastService.kt`: mantiene la transmisión con la pantalla apagada y pone el aviso con los controles.
 - `SteadyTs.kt`: reabre por debajo un directo MPEG-TS cortado y descarta lo que el servidor repite.
+- **Este código es también el de Windows** (`../windows`). Lo que dependa de Android va en `sys/` (o en `App.kt`, `MainActivity.kt`, `Playback.kt`, `SteadyTs.kt`), nunca suelto en `ui/` o `data/`: allí no compilaría. Al terminar, compila las dos.
+- `data/Update.kt`: actualización desde GitHub Releases. Android exige la misma firma y pide confirmación; la primera vez, también permiso para instalar.
 - `Playback.kt`: ExoPlayer con direcciones alternativas, reintentos y otras copias del canal; mide los fps con las marcas de tiempo que entran al decodificador, no con lo que se pinta: un equipo lento se salta fotogramas y daría menos. Los textos siguen las reglas de `../CLAUDE.md`. `AppModel.kt`: estado y acciones. `ui/`: pantallas.
 - `ui/Tv*.kt`: interfaz de tele, en un lienzo fijo de 960 dp. `PairServer.kt` y `assets/movil.html`: alta desde el móvil por QR; `movil.html` es copia de `../app/service/page.html`, cámbialas a la vez.
 - `data/Sync.kt`: perfiles y sincronización con la cuenta (`../servidor`). Mismas claves que `../app/js/sync.js`: si cambia una, cambia la otra.
@@ -16,6 +20,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) + Media3. Una sola APK para mó
 
 - `./construir.sh :app:testDebugUnitTest`: pruebas de datos y capturas de cada pantalla en `app/build/capturas`.
 - `./construir.sh :app:assembleRelease`: APK firmado en `app/build/outputs/apk/release`.
+- `-Preceptor=máquina:8009` añade un receptor de pruebas a la lista de dispositivos. Nunca en una versión publicada.
 - `SyncTest` solo se ejecuta con `CUENTA_PRUEBA=http://servidor,correo,contraseña` apuntando a un servidor de pruebas vacío. `-Pcuenta=http://…` cambia el servidor que usa la app.
 
 ## Límites

@@ -1,67 +1,156 @@
-# VINIPTV
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-oscuro.svg">
+    <img src="docs/logo-claro.svg" alt="VINIPTV" height="64">
+  </picture>
+</p>
 
-Reproductor IPTV para televisores Samsung (Tizen 3.0 o posterior), pensado para usarse solo con el mando, y para móviles, tablets y Android TV (Android 8 o posterior), en `android/`.
+<p align="center">Reproductor IPTV para televisores Samsung, Android, Android TV y Windows.<br>Una sola app en todas las pantallas, con las mismas listas, perfiles y progreso.</p>
 
-No incluye canales ni contenidos: reproduce la lista de tu propio proveedor.
+<p align="center"><a href="https://github.com/macxado/viniptv/releases/latest"><b>Descargar la última versión</b></a></p>
 
-## Qué hace
+<img src="docs/tv.webp" alt="Guía de canales en la TV, tema Cristal">
 
-- Listas Xtream Codes y M3U, con User-Agent general y por lista.
-- Aguanta los fallos: servidores de reserva, reconexión sola, búfer contra cortes, formato HLS o MPEG-TS y cambio automático a otra copia del canal (otra calidad u otra lista).
-- Fotogramas por segundo y resolución a la vista en el reproductor y en la guía.
-- Vistas a elegir: guía por horas, lista o cuadrícula; carátulas grandes, pequeñas o lista.
-- Frecuencia de actualización de canales, películas, series y guía, desde cada hora hasta solo a mano.
-- Guía de TV con vista previa, grupos, favoritos, recientes y programas anteriores si el proveedor los ofrece.
-- Películas y series, con ficha, calidad (4K, 1080p, HDR, códec, audio y subtítulos), tráiler, sinopsis de cada episodio y «Continuar viendo».
-- Grupos del proveedor a su gusto: ocultar varios a la vez, cambiarles el nombre y ordenarlos (arrastrando en el móvil, con OK pulsado en la TV).
-- Búsqueda en todo o solo en canales, películas o series, también por voz.
+VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de cada usuario. Las imágenes de esta página usan datos inventados.
+
+| Plataforma | Requisitos | Archivo |
+|---|---|---|
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.5.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.5.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.5.0-windows.exe` |
+
+## Características
+
+### Listas y canales
+
+- Listas Xtream Codes y M3U, tantas como se quiera, con guía XMLTV opcional.
+- Alta desde el móvil con un código QR, sin escribir con el mando.
+- Actualización automática de canales, películas, series y guía, desde cada hora hasta solo a mano.
+- User-Agent general o distinto para cada lista.
+- Grupos a medida: ocultar varios a la vez, cambiarles el nombre y ordenarlos.
+- Favoritos y canales recientes.
+- Fecha de caducidad y conexiones en uso de cada lista Xtream.
+
+### Directo y guía
+
+- Tres vistas: guía por horas, lista y cuadrícula, con vista previa del canal.
+- Ficha de cada programa, y emisión desde el principio o programas anteriores si el proveedor los ofrece.
+- Resolución y fotogramas por segundo a la vista.
 - Logos con letras negras aclarados automáticamente para que se lean.
-- Alta de listas desde el móvil con un código QR.
-- Perfiles, cada uno con sus favoritos, recientes, lo que tiene a medias, grupos, vistas, aspecto y preferencias de reproducción. Las listas son comunes.
-- Cuenta opcional en tu propio servidor para tener lo mismo en la TV, el móvil y Android TV.
-- Aspecto: ocho temas (Medianoche, Negro, Grafito, Bosque, Cristal, Océano, Atardecer y Burdeos), modo oscuro o claro, y color a elegir (en Android, también el del sistema).
-- Reloj de 12 o 24 horas.
-- En el móvil se cambia de sección deslizando, el vídeo sigue en una ventana flotante al salir de la app, y se puede ocultar la barra de estado.
+- Ajuste horario de la guía y reloj de 12 o 24 horas.
 
-## Instalar en la TV
+### Películas y series
 
-Descarga el `.wgt` de la última versión en **Releases**. No va firmado, así que hay que instalarlo con una herramienta que lo firme con tu certificado, como Apps2Samsung, o con Tizen Studio.
+- Ficha con sinopsis, reparto, tráiler y calidad: resolución, HDR, códec, audio y subtítulos.
+- «Continuar viendo», episodios encadenados y sinopsis de cada episodio.
+- Carátulas grandes, pequeñas o en lista.
+- Búsqueda en todo el catálogo o solo en canales, películas o series; también por voz en Android y con el teclado de la TV.
 
-Actualizar encima de la versión instalada conserva las listas. Desinstalar las borra.
+### Reproducción
 
-## Instalar en Android
+- Reconexión automática y direcciones de reserva de cada lista.
+- Emisión alternativa: si un canal falla, se busca el mismo en otra calidad o en otra lista.
+- HLS o MPEG-TS, a elegir o automático, y búfer ajustable contra cortes.
+- Idioma de audio y subtítulos preferidos.
+- Ventana flotante en Android y Windows.
+- **Chromecast** desde el móvil, la tablet y el ordenador.
 
-La misma `VINIPTV-Android-2.4.0.apk`, en **Releases**, vale para móvil, tablet y Android TV. Ábrela y permite instalar apps de ese origen. En una tele aparece la interfaz de mando.
+### Perfiles y cuenta
 
-Sin cuenta, las listas de cada aparato son independientes.
+- Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto.
+- Cuenta opcional, en un servidor propio, para tener lo mismo en todos los dispositivos.
 
-Desde la 2.3.0, el identificador es `es.macxado.viniptv`. Android trata las versiones 1.0.x como otra app: conecta la anterior a tu cuenta para conservar las listas, instala la nueva, entra con la misma cuenta y desinstala la anterior.
+### Aspecto
+
+- Ocho temas: Medianoche, Negro, Grafito, Bosque, Cristal, Océano, Atardecer y Burdeos.
+- Modo oscuro o claro y color a elegir; en Android 12 o posterior, también el del sistema.
+- Desenfoque y animaciones que se pueden desactivar.
+
+<img src="docs/tv-mas.webp" alt="Películas, reproductor, ficha de serie y modo claro en la TV">
+<img src="docs/movil.webp" alt="Directo, ficha, películas y modo claro en el móvil">
+<img src="docs/tablet.webp" alt="Directo en una tablet; en Windows la distribución es la misma">
+
+## Qué ofrece cada plataforma
+
+| | Samsung | Android | Android TV | Windows |
+|---|:-:|:-:|:-:|:-:|
+| Directo, guía, películas y series | ✓ | ✓ | ✓ | ✓ |
+| Perfiles y sincronización | ✓ | ✓ | ✓ | ✓ |
+| Emisión alternativa y reconexión | ✓ | ✓ | ✓ | ✓ |
+| Manejo | Mando | Táctil | Mando | Ratón y teclado |
+| Alta con código QR | ✓ | – | ✓ | – |
+| Búsqueda por voz | Teclado de la TV | ✓ | ✓ | – |
+| Transmitir a Chromecast | – | ✓ | – | ✓ |
+| Ventana flotante | – | ✓ | – | ✓ |
+| Actualizaciones | Aviso | Desde la app | Desde la app | Desde la app |
+
+## Chromecast
+
+El botón de transmitir aparece en el reproductor y busca los Chromecast y las TV con Google Cast de la misma red. La reproducción sigue en la TV aunque se apague la pantalla del móvil, con pausa, avance, volumen y cambio de canal desde la app. También se puede volver al dispositivo en el mismo punto.
+
+- El móvil o el ordenador hace de puente entre el proveedor y la TV: tiene que seguir encendido y en la misma red.
+- El vídeo se envía sin convertir, así que depende de lo que admita cada receptor. Algunos no reproducen audio Dolby Digital, MP2 o DTS, ni canales en HEVC; la app lo indica.
+- En Windows, el cortafuegos puede pedir permiso la primera vez: hay que permitir el acceso en redes privadas.
+- AVI, FLV y WMV no se pueden transmitir.
+- Durante la transmisión no se eligen subtítulos ni pista de audio.
+
+La función es nueva y se ha probado con un receptor simulado, todavía no con un Chromecast real. Los fallos se pueden comunicar en [Issues](https://github.com/macxado/viniptv/issues).
+
+## Instalación
+
+### TV Samsung
+
+El `.wgt` no va firmado: se instala con una herramienta que lo firme con un certificado propio, como Apps2Samsung o Tizen Studio. Actualizar encima de la versión instalada conserva las listas; desinstalar las borra.
+
+### Android y Android TV
+
+Abrir el `.apk` y permitir instalar apps de ese origen. El mismo archivo vale para móvil, tablet y Android TV, donde aparece la interfaz de mando.
+
+Las versiones 1.0.x tenían otro identificador y Android las trata como otra app: para conservar las listas, conectar la anterior a una cuenta, instalar la nueva, iniciar sesión y desinstalar la antigua.
+
+### Windows
+
+Abrir el `.exe`. No pide permisos de administrador. No lleva firma de editor, así que la primera vez Windows avisa: **Más información** › **Ejecutar de todas formas**.
+
+| Tecla | Acción | Tecla | Acción |
+|---|---|---|---|
+| `F` | Pantalla completa | `P` | Ventana flotante |
+| `Espacio` | Pausar o reanudar | `C` | Transmitir |
+| `M` | Silenciar | `Ctrl+F` | Buscar |
+| `Esc` | Volver | Botón derecho | Opciones del canal o título |
 
 ## Cuenta y sincronización
 
-`servidor/` es un servicio pequeño en Python, con Docker, que guarda listas, perfiles, favoritos y progreso. Solo se entra por invitación, con correo y contraseña o con Google. Los aparatos se conectan con un código y nunca ven la contraseña.
+`servidor/` es un servicio pequeño en Python, con Docker, que guarda listas, perfiles, favoritos y progreso. Solo se entra por invitación, con correo y contraseña o con Google. Los dispositivos se conectan con un código y nunca ven la contraseña.
 
-1. Crea la clave de cifrado y arranca: ver `servidor/docker-compose.yml`. Necesita HTTPS por delante.
-2. Invita: `docker exec viniptv-cuenta python cuenta.py invitar correo@ejemplo.com --admin`.
-3. Las apps llevan escrita la dirección del servidor: cámbiala en `app/js/sync.js` (`F.CUENTA`) y en Android con `-Pcuenta=https://…`.
+1. Crear la clave de cifrado y arrancar: ver `servidor/docker-compose.yml`. Necesita HTTPS por delante.
+2. Invitar: `docker exec viniptv-cuenta python cuenta.py invitar correo@ejemplo.com --admin`.
+3. Las apps llevan escrita la dirección del servidor: se cambia en `app/js/sync.js` (`F.CUENTA`) y, en Android y Windows, con `-Pcuenta=https://…`.
 
-En disco, nombres y valores van cifrados (AES-256-GCM) con una clave que se guarda aparte. Quien administra el servidor puede descifrarlos: no es cifrado de extremo a extremo. Pruebas: `python servidor/prueba.py`.
+En disco, nombres y valores van cifrados (AES-256-GCM) con una clave que se guarda aparte. Quien administra el servidor puede descifrarlos: no es cifrado de extremo a extremo.
 
 ## Desarrollo
 
-- `npm run dev`: vista previa con datos inventados en <http://localhost:5180/pantallas>. Necesita Node.
+| Carpeta | Contenido |
+|---|---|
+| `app/` | App de Samsung, en JavaScript |
+| `android/` | App de Android y Android TV, en Kotlin y Jetpack Compose |
+| `windows/` | App de Windows: el mismo código de Android con Compose Multiplatform y mpv |
+| `servidor/` | Cuentas y sincronización |
+| `dev/` | Vista previa de la app de Samsung con datos inventados |
+
+- `npm run dev`: vista previa en <http://localhost:5180/pantallas>. Necesita Node.
 - `npm run build`: comprueba la compatibilidad con Chromium 47 y genera el `.wgt`. Necesita Python 3 y Node.
+- `android/construir.sh :app:assembleRelease`: genera el `.apk`, con Docker.
+- `windows/construir.sh instalador`: genera el `.exe` desde Linux, con Docker.
+- Pruebas: `android/construir.sh :app:testDebugUnitTest`, `windows/construir.sh test` y `python servidor/prueba.py`.
 
-`android/construir.sh :app:assembleRelease` compila la versión de Android con Docker; más detalles en `android/CLAUDE.md`.
-
-`app/` es la app, `dev/` la vista previa y `DESIGN.md` el sistema visual.
+El sistema visual está en `DESIGN.md` y las reglas de cada app, en su `CLAUDE.md`.
 
 ## Licencia
 
 VINIPTV es software libre con licencia [GNU GPL versión 3](LICENSE). Copyright © 2026 macxado. Se distribuye sin ninguna garantía.
 
-## Licencias de terceros
+Incluye la tipografía Geist (SIL OFL 1.1, `app/fonts/OFL.txt`) y pako (MIT, `app/js/lib/pako-LICENSE.txt`). La app de Android usa AndroidX, Media3, OkHttp, Coil, Haze y ZXing (Apache 2.0) y el descodificador FFmpeg de Jellyfin para Media3 (GPL-3.0). La de Windows usa además Compose Multiplatform, JNA y Gson (Apache 2.0), [mpv](https://mpv.io) y FFmpeg (GPL) y Java de Eclipse Temurin (GPL-2.0 con excepción Classpath).
 
-Tipografía Geist (SIL OFL 1.1, `app/fonts/OFL.txt`) y pako (MIT, `app/js/lib/pako-LICENSE.txt`).
-
-La app de Android usa AndroidX y Media3 (Apache 2.0), OkHttp, Coil, Haze y ZXing (Apache 2.0) y el descodificador FFmpeg de Jellyfin para Media3 (GPL-3.0).
+Chromecast, Google Cast, Android y Android TV son marcas de Google LLC; Samsung y Tizen, de Samsung Electronics; Windows, de Microsoft. VINIPTV no tiene relación con ellas.

@@ -1,5 +1,6 @@
 package es.macxado.viniptv.ui
 
+import es.macxado.viniptv.sys.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animate
@@ -84,7 +85,7 @@ import kotlinx.coroutines.CancellationException
         }
         if (tv && list.isNotEmpty()) Text(if (so.held != null) "Arriba y abajo: mover. OK: soltar. Atrás: cancelar." else if (free) "OK: mostrar u ocultar. OK pulsado: mover. Derecha: más opciones." else "OK: mostrar u ocultar. Derecha: más opciones.", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp), color.onSurfaceVariant, style = type.bodySmall)
         if (list.isEmpty()) return@Column Blank("Sin resultados", if (q.isEmpty()) "La lista no tiene grupos de este tipo." else "Ningún grupo contiene «${q.trim()}».")
-        LazyColumn(Modifier.fillMaxSize().imePadding(), ls, contentPadding = PaddingValues(if (tv) 20.dp else 0.dp, 4.dp, if (tv) 20.dp else 0.dp, 32.dp)) {
+        LazyColumn(Modifier.fillMaxSize().imePadding().bar(ls), ls, contentPadding = PaddingValues(if (tv) 20.dp else 0.dp, 4.dp, if (tv) 20.dp else 0.dp, 32.dp)) {
             items(so.draft ?: list, { it.id }) { g -> val k = key(g); val see = k !in u.hidden; val up = so.held == g.id
                 val lift by animateFloatAsState(if (up) 1f else 0f, motion.fastSpatialSpec(), label = "coger"); val rest by animateFloatAsState(if (tv && so.held != null && !up) .5f else 1f, motion.defaultEffectsSpec(), label = "resto")
                 val move = if (tv) Modifier.onPreviewKeyEvent { so.key(it, g.id, { menu(g) }, ::drop) } else if (free) Modifier.grip(so, g.id, { all.orEmpty() }, ::drop) else Modifier
@@ -137,13 +138,13 @@ private class Sorter(val ls: LazyListState) {
     fun key(e: KeyEvent, id: String, menu: () -> Unit, drop: () -> Unit): Boolean {
         val down = e.type == KeyEventType.KeyDown; val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
         if (eat && ok) { if (!down) eat = false; return true }
-        if (held != id) return if (e.key == Key.DirectionRight) { if (down && e.nativeKeyEvent.repeatCount == 0) menu(); true } else false
+        if (held != id) return if (e.key == Key.DirectionRight) { if (down && !e.repeats) menu(); true } else false
         val i = draft?.indexOfFirst { it.id == id } ?: return false
         return when {
             e.key == Key.DirectionUp -> { if (down) go(i - 1); true }
             e.key == Key.DirectionDown -> { if (down) go(i + 1); true }
             e.key == Key.DirectionLeft || e.key == Key.DirectionRight -> true
-            ok && down -> { if (e.nativeKeyEvent.repeatCount == 0) { eat = true; drop() }; true }
+            ok && down -> { if (!e.repeats) { eat = true; drop() }; true }
             else -> false
         }
     }

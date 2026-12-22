@@ -1,5 +1,6 @@
 package es.macxado.viniptv.data
 
+import es.macxado.viniptv.sys.PC
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
@@ -21,7 +22,8 @@ interface Net {
 }
 suspend fun Net.text(url: String, ua: String) = stream(url, ua) { it.readBytes().toString(Charsets.UTF_8) }
 
-const val DEFAULT_UA = "VINIPTV/1.0 (Android)"
+/** El «Predeterminado» de los ajustes. Sin la palabra «Windows»: los cortafuegos de algunos proveedores la rechazan con un 403, como si fuera un navegador. */
+val DEFAULT_UA = if (PC) "VINIPTV/1.0" else "VINIPTV/1.0 (Android)"
 
 class HttpNet(client: OkHttpClient) : Net {
     private val http = client.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()

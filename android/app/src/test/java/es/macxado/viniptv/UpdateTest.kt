@@ -1,0 +1,56 @@
+package es.macxado.viniptv
+
+import androidx.test.core.app.ApplicationProvider
+import es.macxado.viniptv.data.*
+import es.macxado.viniptv.sys.Host
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import okhttp3.OkHttpClient
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.MessageDigest
+import kotlin.concurrent.thread
+
+@RunWith(RobolectricTestRunner::class) @Config(sdk = [35], application = android.app.Application::class)
+class UpdateTest {
+    private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val file = ByteArray(300_000) { (it * 7).toByte() }
+    private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+    private fun answer(tag: String, digest: String?, url: String = "http://x/a.apk", more: String = "") = """{"tag_name":"$tag","body":"**Novedades**\n* Mejora\n**Full Changelog**: https://x","otro":1$more,"assets":[{"name":"VINIPTV-2.wgt","size":1,"digest":"sha256:00","browser_download_url":"http://x/a.wgt"},{"name":"VINIPTV-Android-2.apk","size":${file.size},"digest":${digest?.let { "\"$it\"" }},"browser_download_url":"$url"}]}"""
+
+    private fun up(api: String = "http://127.0.0.1:1/") = Update(Host(app), OkHttpClient(), CoroutineScope(Dispatchers.Default), "2.4.1", api)
+
+    /** Servidor mínimo: / da la versión y /a.apk, el archivo. */
+    private fun serve(digest: String, status: Int = 200, use: (String) -> Unit) = ServerSocket(0, 9, InetAddress.getByName("127.0.0.1")).use { s ->
+        val base = "http://127.0.0.1:${s.localPort}"
+        thread(isDaemon = true) { runCatching { while (true) s.accept().use { c -> val r = c.getInputStream().bufferedReader(); val path = r.readLine().split(' ')[1]; while (r.readLine().isNotEmpty()) Unit
+            val b = if (path == "/a.apk") file else answer("v2.5.0", "sha256:$digest", "$base/a.apk").toByteArray()
+            c.getOutputStream().apply { write("HTTP/1.1 $status X\r\nContent-Length: ${b.size}\r\nConnection: close\r\n\r\n".toByteArray()); write(b); flush() } } } }
+        use("$base/") }
+    private fun wait(u: Update, vararg s: Update.S) { val t = System.currentTimeMillis(); while (u.state !in s) { if (System.currentTimeMillis() - t > 10_000) fail("se queda en ${u.state}"); Thread.sleep(20) } }
+
+    @Test fun orden() {
+        assertTrue(newer("2.10.0", "2.9.9")); assertTrue(newer("2.4.1.1", "2.4.1")); assertTrue(newer("3", "2.9"))
+        assertFalse(newer("2.4.1", "2.4.1")); assertFalse(newer("2.4", "2.4.0")); assertFalse(newer("2.4.0", "2.4.1")); assertFalse(newer("raro", "2.4.1"))
+    }
+
+    @Test fun lectura() { val u = up(); val h = "ab".repeat(32)
+        u.read(answer("v2.5.0", "sha256:$h"))!!.run { assertEquals("2.5.0", v); assertEquals("http://x/a.apk", url); assertEquals(h, sha); assertEquals(file.size.toLong(), size); assertEquals("Novedades\n• Mejora", notes) }
+        assertNull("la misma", u.read(answer("v2.4.1", "sha256:$h"))); assertNull("anterior", u.read(answer("v2.4.0", "sha256:$h"))); assertNull("sin suma no se ofrece", u.read(answer("v2.5.0", null)))
+        assertNull("borrador", u.read(answer("v2.5.0", "sha256:$h", more = ",\"draft\":true"))); assertNull("preliminar", u.read(answer("v2.5.0", "sha256:$h", more = ",\"prerelease\":true")))
+    }
+
+    @Test fun descarga() = serve(sha(file)) { api -> val u = up(api); var got: Release? = null; u.check { got = it }; wait(u, Update.S.NEW, Update.S.ERROR); assertEquals("2.5.0", got?.v)
+        u.install(); wait(u, Update.S.READY, Update.S.ERROR); assertEquals("", u.error); assertEquals(Update.S.READY, u.state); assertArrayEquals(file, File(app.cacheDir, "actualizacion/VINIPTV-2.5.0.apk").readBytes()) }
+
+    @Test fun manipulada() = serve("cd".repeat(32)) { api -> val u = up(api); u.check(); wait(u, Update.S.NEW, Update.S.ERROR); u.install(); wait(u, Update.S.READY, Update.S.ERROR)
+        assertEquals(Update.S.ERROR, u.state); assertTrue(u.error, "no es correcto" in u.error); assertFalse(File(app.cacheDir, "actualizacion/VINIPTV-2.5.0.apk").exists()) }
+
+    @Test fun sinServidor() = serve("00", 500) { api -> val u = up(api); u.check { fail() }; wait(u, Update.S.ERROR); assertNull(u.found) }
+}

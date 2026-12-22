@@ -1,4 +1,8 @@
 *.apk
 *.wgt
+*.exe
+windows/build/
+windows/.gradle/
+windows/.kotlin/
 node_modules/
 .impeccable/
