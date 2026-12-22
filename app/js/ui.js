@@ -153,13 +153,10 @@
     });
   }
 
-  /* Número del canal; si es el que se está viendo, un icono de reproducción en su lugar */
-  ui.setNo = function (n, num, on) {
-    if (on ? n.on_ : !n.on_ && n.textContent === String(num)) return;
-    n.on_ = on; F.toggle(n, 'on', on); F.clear(n); if (on) n.appendChild(ui.icon('play')); else n.textContent = num;
-  };
+  /* Icono de reproducción en el canal que se está viendo */
+  ui.setOn = function (n, on) { if (!n.firstChild) n.appendChild(ui.icon('play')); F.show(n, on); };
   /* Para qué sirve mantener pulsado OK en esta pantalla */
-  ui.tip = function (t) { var d = el('div', 'tip'); add(d, el('b', null, 'OK'), document.createTextNode('Mantenga pulsado para ' + t)); return d; };
+  ui.tip = function (t) { var d = el('div', 'tip'); add(d, el('b', null, 'OK'), document.createTextNode('Mantén pulsado para ' + t)); return d; };
   ui.star = function () { var d = el('div', 'fv'); d.appendChild(ui.icon('star')); F.show(d, false); return d; };
 
   /* ---- Lista/rejilla virtual ---- */
@@ -333,9 +330,10 @@
   /* Tarjeta de perfil: su tono, más vivo arriba y casi apagado abajo */
   ui.pcard = function (p) {
     var L = F.look, c = L.lch(L.parse((ui.TINTS[p.c] || ui.TINTS[0])[1])), d = el('div', 'face pcard', F.initials(p.n).charAt(0));
-    d.style.backgroundImage = 'linear-gradient(145deg,' + L.hex(L.tone(c[0] + 9, c[1] * 1.7, c[2])) + ',' + L.hex(L.tone(c[0] - 21, c[1] * 1.1, c[2])) + ')'; return d;
+    d.style.backgroundImage = 'linear-gradient(145deg,' + L.hex(L.tone(c[0] + 9, c[1] * 1.7, c[2])) + ',' + L.hex(L.tone(c[0] - 21, c[1] * 1.1, c[2])) + ')'; return photo(d, p);
   };
-  ui.face = function (p) { var d = el('div', 'face', F.initials(p.n).charAt(0)); d.style.backgroundColor = (ui.TINTS[p.c] || ui.TINTS[0])[1]; return d; };
+  function photo(d, p) { var v = F.store.photo(p.id), i; if (v) { i = el('img'); i.src = 'data:image/jpeg;base64,' + v; d.appendChild(i); } return d; }
+  ui.face = function (p) { var d = el('div', 'face', F.initials(p.n).charAt(0)); d.style.backgroundColor = (ui.TINTS[p.c] || ui.TINTS[0])[1]; return photo(d, p); };
 
   /* ---- Riel ---- */
   var rail = ui.rail = { open: false }, its = [], ri = 0, sc, brand;

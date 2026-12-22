@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.Channel as Queue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
@@ -16,6 +17,7 @@ import java.io.File
 
 val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
 
+private val PHOTOS = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
 /** Ajustes y datos del usuario en memoria (observables) y en ficheros privados de la app. */
 class Store(private val dir: File, scope: CoroutineScope) {
     private val writes = Queue<Pair<String, () -> String>>(Queue.UNLIMITED)
@@ -74,9 +76,12 @@ class Store(private val dir: File, scope: CoroutineScope) {
         u.forEach { (k, v) -> put(k, v) }; gone.forEach { users.remove(it); writes.trySend("$it-usuario" to { "" }) }; stale.forEach { file("$it-directo").delete(); writes.trySend("$it-" to { "" }) }
         update { s }; if (listId.isNotEmpty()) user = userOf(listId, settings.pid)
     }
+    /** Foto de cada perfil: JPEG en base64. Se pone en la web de la cuenta y va aparte de los ajustes, que se escriben a menudo. */
+    var photos by mutableStateOf(read("fotos", PHOTOS).orEmpty()); private set
+    fun savePhoto(pid: String, v: String) { if (photos[pid].orEmpty() == v) return; photos = if (v.isEmpty()) photos - pid else photos + (pid to v); save("fotos", PHOTOS, photos); dirty() }
     fun useProfile(pid: String) { update { it.swap(pid) }; if (listId.isNotEmpty()) user = userOf(listId, pid) }
     fun addProfile(n: String): Profile { val used = settings.profs.map { it.c }; val p = Profile("u" + java.lang.Long.toString(System.currentTimeMillis(), 36) + (0..1295).random().toString(36), n.take(24), (0..5).firstOrNull { it !in used } ?: 5); update { it.copy(profs = it.profs + p) }; return p }
-    fun dropProfile(pid: String) { var s = settings; if (s.profs.size < 2) return; if (s.pid == pid) s = s.swap(s.profs.first { it.id != pid }.id)
+    fun dropProfile(pid: String) { var s = settings; if (s.profs.size < 2) return; if (s.pid == pid) s = s.swap(s.profs.first { it.id != pid }.id); savePhoto(pid, "")
         val gone = s.playlists.map { ukey(it.id, pid) }; commit(s.copy(profs = s.profs.filter { it.id != pid }, perf = s.perf - pid, lastCh = s.lastCh - gone.toSet()), emptyMap(), gone) }
     var renamed: (String, String) -> Unit = { _, _ -> }
     /** La misma lista ya estaba en la cuenta con otro identificador: se adopta aquel sin perder lo de aquí. */

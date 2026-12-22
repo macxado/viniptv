@@ -1,6 +1,8 @@
 /* VINIPTV · bienvenida, alta de listas y ajustes. */
 (function (F) {
   'use strict';
+  /* Resumen de servidor/cuenta.py (p_privacidad). El mismo texto que PRIVACY en SettingsUi.kt. */
+  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos y tu progreso. Todo viaja cifrado, y tus listas, perfiles y progreso se guardan cifrados.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
   var el = F.el, add = F.add, ui = F.ui;
   var UAS = [
     ['Predeterminado', ''],
@@ -31,7 +33,7 @@
       var on = F.sync.on(); F.clear(b); F.clear(c); fa.cur = null;
       add(b, on ? null : way('qr', 'Iniciar sesión', 'link'), F.canPair() ? way('phone', 'Móvil con código QR', 'pair') : null, way('tv', 'Xtream Codes', 'form', { type: 'xtream' }), way('list', 'Lista M3U', 'form', { type: 'm3u' }));
       if (on) { var o = ui.btn('Usar otra cuenta', function () { ui.choose('¿Desconectar esta TV de la cuenta?', [{ n: 'Cancelar' }, { n: 'Desconectar', bad: true, act: function () { F.sync.leave(); build(); fa.on(); } }]); }); o.insertBefore(ui.icon('out'), o.firstChild); b.appendChild(o); }
-      add(c, el('h1', null, on ? 'Cuenta conectada' : 'Empezar'), el('p', null, on ? 'Conectada como ' + F.sync.mail() + '. Aún no tiene listas: añada la de su proveedor aquí o en la web de la cuenta.' : 'Inicie sesión para recuperar sus listas o añada la de su proveedor.'), b);
+      add(c, el('h1', null, on ? 'Cuenta conectada' : 'Empezar'), el('p', null, on ? 'Conectada como ' + F.sync.mail() + '. Aún no tienes listas: añade la de tu proveedor aquí o en la web de la cuenta.' : 'Inicia sesión para recuperar tus listas o añade la de tu proveedor.'), b);
     }
     add(e, m, c);
     s.enter = function () { build(); fa.on(); }; s.key = function (k) { if (k === 'back') return F.app.askExit(); fa.key(k); };
@@ -42,7 +44,7 @@
     var s = { norail: true }, e = s.el = el('div', 'screen frm bg'), h = el('h1'), box = el('div', 'box'), help = el('div', 'help'), fa = new ui.Focus(box, box), p, type, inputs, busy = false, er, isNew;
     add(e, h, box, help);
     var HELP = {
-      name: 'Nombre que se mostrará en el menú.', server: 'Dirección facilitada por el proveedor, por ejemplo http://servidor.com:8080. Admite la URL completa con get.php.',
+      name: 'Nombre que se mostrará en el menú.', server: 'La dirección que te da tu proveedor, por ejemplo http://servidor.com:8080. Admite la URL completa con get.php.',
       user: 'Distingue mayúsculas y minúsculas.', pass: 'Distingue mayúsculas y minúsculas.', url: 'Dirección completa de la lista. Admite http y https.',
       epgUrl: 'Solo si el proveedor facilita una guía aparte. Admite .xml y .xml.gz.', ua: 'Identificación enviada al servidor al descargar la lista y al reproducir.', fmt: 'Automático prueba HLS y después MPEG-TS.', alt: 'Direcciones alternativas, separadas por comas. Se usan si la principal no responde.', pair: 'Muestra un código QR para rellenar los datos en el móvil.', go: 'Se comprobará el acceso y se descargarán los canales.'
     };
@@ -79,7 +81,7 @@
     }
     function send() {
       busy = true; F.app.loading('Conectando…');
-      F.src.refresh(p, function (t) { F.app.loading(t); }).then(function () { busy = false; F.store.set({ active: p.id }); return F.app.start(); }, function (x) { busy = false; F.app.loading(null); er.textContent = x.message + '.' + (x.status === 403 || x.status === 401 ? ' Pruebe con otro User-Agent.' : ''); box.scrollTop = 1e5; F.log('Alta de lista', x); });
+      F.src.refresh(p, function (t) { F.app.loading(t); }).then(function () { busy = false; F.store.set({ active: p.id }); return F.app.start(); }, function (x) { busy = false; F.app.loading(null); er.textContent = x.message + '.' + (x.status === 403 || x.status === 401 ? ' Prueba con otro User-Agent.' : ''); box.scrollTop = 1e5; F.log('Alta de lista', x); });
     }
     s.enter = function (a) { if (!a.type) return; type = a.type; isNew = !a.pl; p = a.pl ? JSON.parse(JSON.stringify(a.pl)) : { id: 'p' + Date.now().toString(36), type: type }; build(); };
     s.key = function (k) { if (busy) return; if (k === 'back') return F.app.back(); fa.key(k); hint(); };
@@ -186,11 +188,12 @@
       },
       prof: function () {
         var s = S();
-        note('Cada perfil guarda sus favoritos, progreso, grupos, vistas y aspecto. Las listas y los ajustes técnicos son comunes.');
+        note('Cada perfil guarda sus favoritos, progreso, grupos, vistas y aspecto. Las listas y los ajustes técnicos son comunes.' + (F.sync.on() ? ' La foto se pone en viniptv.macxado.wtf.' : ''));
         s.profs.forEach(function (p) {
           opt(p.n, p.id === s.pid ? 'En uso' : '', '', function () {
             var o = [{ n: 'Cambiar el nombre', act: function () { ui.prompt('Nombre del perfil', p.n, '', function (v) { if (v) { p.n = v.slice(0, 24); S({}); ui.rail.refresh(); draw(true); } }); } },
               { n: 'Cambiar el color', act: function () { ui.choose('Color', ui.TINTS.map(function (t, i) { return { n: t[0], cur: i === p.c, act: function () { p.c = i; S({}); ui.rail.refresh(); draw(true); } }; })); } }];
+            if (F.store.photo(p.id)) o.push({ n: 'Quitar la foto', act: function () { F.store.savePhoto(p.id, ''); ui.rail.refresh(); draw(true); } });
             if (p.id !== s.pid) o.unshift({ n: 'Usar este perfil', act: function () { F.app.profile(p.id); } });
             if (s.profs.length > 1) o.push({ n: 'Eliminar', bad: true, act: function () { ui.choose('¿Eliminar el perfil «' + p.n + '»?', [{ n: 'Cancelar' }, { n: 'Eliminar', bad: true, act: function () { var on = p.id === s.pid; F.store.dropProfile(p.id); ui.rail.refresh(); if (on) { ui.fx(); F.app.start(); } else draw(true); } }], 'Se eliminarán sus favoritos y su progreso' + (F.sync.on() ? ', en todos los dispositivos de la cuenta.' : '.')); } });
             ui.choose(p.n, o);
@@ -213,7 +216,7 @@
         function live() { draw(true); if (F.src.pl) F.net.ensureUa(F.src.ua(F.src.pl)).then(function () { draw(true); }); }
         opt('General', uaName(S().ua) || 'Predeterminado', S().ua || F.net.deviceUa, function () { pickUa(S().ua, function (v) { S({ ua: v }); live(); }); });
         S().playlists.forEach(function (p) { opt('Lista «' + p.name + '»', p.ua ? uaName(p.ua) : 'El general', p.ua || '', function () { pickUa(p.ua || '', function (v) { p.ua = v; F.store.savePlaylist(p); live(); }, 'El general'); }); });
-        pick('Cómo descargar listas y guía', 'uaVia', [['auto', 'Automático'], ['web', 'Conexión directa'], ['manager', 'Gestor de descargas']], 'Utilice el gestor de descargas si el servidor rechaza la lista.');
+        pick('Cómo descargar listas y guía', 'uaVia', [['auto', 'Automático'], ['web', 'Conexión directa'], ['manager', 'Gestor de descargas']], 'Usa el gestor de descargas si el servidor rechaza la lista.');
         note('Estado en esta TV: ' + F.net.uaState + '. VINIPTV usa ahora «' + F.net.webUa() + '» para listas y guía. En la reproducción lo aplica ' + F.player.engine + '.');
       },
       play: function () {
@@ -241,7 +244,7 @@
         function put(v) { S({ tint: v }); draw(true); fx(); }
         opt('Tema', L.theme(S().theme).n, '', function () { var d = !L.light(); ui.choose('Tema', L.THEMES.map(function (t) { return { n: t.n, v: t.gl ? 'Translúcido' : 'Liso', dot: L.dot(t, d), cur: t === L.theme(S().theme), act: function () { S({ theme: t.id }); draw(true); fx(); } }; })); });
         pick('Modo', 'mode', [['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Según la hora']], 'Según la hora: claro de 8 a 20 h. Los controles del vídeo son siempre oscuros.', fx);
-        opt('Color', !tint ? 'El del tema' : tint === 'system' ? 'El del móvil' : known ? known[1] : 'A medida', tint === 'system' && !S().seed ? 'No disponible. Seleccione «Del sistema» en la aplicación del móvil con este perfil.' : '', function () {
+        opt('Color', !tint ? 'El del tema' : tint === 'system' ? 'El del móvil' : known ? known[1] : 'A medida', tint === 'system' && !S().seed ? 'No disponible. Elige «Del sistema» en la app del móvil con este perfil.' : '', function () {
           ui.choose('Color', [{ n: 'El del tema', cur: !tint, act: function () { put(''); } }, { n: 'El del móvil', v: S().seed ? '' : 'Con una cuenta', dot: S().seed, cur: tint === 'system', act: function () { put('system'); } }]
             .concat(L.SEEDS.map(function (x) { return { n: x[1], dot: x[0], cur: x[0] === tint, act: function () { put(x[0]); } }; })).concat([{ n: 'A medida…', cur: !!tint && tint !== 'system' && !known, act: function () { ui.hue(hue, function (h) { put(L.hueSeed(h)); }, function () { put(tint); }); } }]));
         });
@@ -253,10 +256,10 @@
       },
       about: function () {
         pane.appendChild(ui.mark('word', 26, 'abt')); note('Versión ' + F.VERSION + '. Esta aplicación no incluye canales ni contenidos.');
-        opt(F.news.found ? 'Versión ' + F.news.found + ' disponible' : 'Actualizaciones', F.news.found ? 'Cómo instalarla' : F.news.at ? 'Al día' : 'Comprobar', F.news.found ? '' : F.news.at ? 'Última comprobación a las ' + F.time(F.news.at) + '.' : 'Busca una versión nueva.', function () {
-          function how() { ui.choose('Versión ' + F.news.found, [{ n: 'Cerrar' }], 'Samsung no permite que una aplicación se actualice sola. Descargue el archivo .wgt de github.com/macxado/viniptv en un ordenador e instálelo en la TV como la primera vez. Las listas y los ajustes se conservan.'); }
-          if (F.news.found) how(); else F.news.check().then(function (v) { draw(true); if (v) how(); else ui.toast('VINIPTV está al día'); }, function (e) { F.log('Buscar actualizaciones', e); ui.toast('No se pudo comprobar. Revise la conexión'); });
+        opt(F.news.found ? 'Versión ' + F.news.found + ' disponible' : 'Actualizaciones', F.news.found ? 'Ver novedades' : F.news.at ? 'Al día' : 'Comprobar', F.news.found ? '' : F.news.at ? 'Última comprobación a las ' + F.time(F.news.at) + '.' : 'Busca una versión nueva.', function () {
+          if (F.news.found) F.news.show(); else F.news.check().then(function (v) { draw(true); if (v) F.news.show(); else ui.toast('VINIPTV está al día'); }, function (e) { F.log('Buscar actualizaciones', e); ui.toast('No se pudo comprobar. Revisa la conexión'); });
         });
+        opt('Privacidad', '', 'Qué datos se usan y cómo se protegen.', function () { var q = ui.choose('Privacidad', [{ n: 'Cerrar' }], F.PRIV).el.firstChild; q.classList.add('read', 'news'); q.style.top = (1080 - q.offsetHeight) / 2 + 'px'; });
         pick('Avisar de versiones nuevas', 'autoUp', [[true, 'Activado'], [false, 'Desactivado']]);
         opt('Registro de errores', '', 'Información de diagnóstico, sin usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
         note('Motor de vídeo: ' + F.player.engine + '. Tizen: ' + (F.player.tizen() || 'no detectado') + '. Identificación de la TV: ' + F.net.deviceUa);

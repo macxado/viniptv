@@ -49,7 +49,7 @@ Function ${UNP}Libre
   avisa:
     IfSilent 0 +2
     Abort
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "VINIPTV está abierto. Ciérrelo para continuar." IDRETRY otra
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "VINIPTV está abierto. Ciérralo para continuar." IDRETRY otra
     Abort
   otra:
     StrCpy $0 0

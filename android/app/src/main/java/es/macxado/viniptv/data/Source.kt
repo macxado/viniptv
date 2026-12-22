@@ -371,9 +371,9 @@ class Source(private val store: Store, private val net: Net) {
             if (p.xtream) {
                 xtreamFromUrl(p.server)?.let { (s, u, w) -> p = p.copy(server = s, user = u, pass = w) }
                 p = p.copy(server = parseServer(p.server))
-                require(p.server.isNotEmpty() && p.user.isNotEmpty() && p.pass.isNotEmpty()) { "Introduzca servidor, usuario y contraseña" }
+                require(p.server.isNotEmpty() && p.user.isNotEmpty() && p.pass.isNotEmpty()) { "Escribe el servidor, el usuario y la contraseña" }
             } else {
-                require(p.url.isNotEmpty()) { "Introduzca la dirección de la lista" }
+                require(p.url.isNotEmpty()) { "Escribe la dirección de la lista" }
                 if (!p.url.startsWith("http", true)) p = p.copy(url = "http://" + p.url)
             }
             val main = if (p.xtream) p.server else p.url

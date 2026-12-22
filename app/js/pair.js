@@ -40,7 +40,7 @@
 
   F.screens.pair = function () {
     var s = { norail: true }, e = s.el = el('div', 'screen pair bg'), card = el('div', 'qr'), hole = el('div', 'code'), tx = el('div', 'tx'), ol = el('ol'), addr = el('div', 'addr'), st = el('div', 'st'), acts = el('div'), fa = new ui.Focus(acts), run = 0, port = 0, busy = false, type;
-    ['Conecte el móvil a la misma red que la TV.', 'Escanee el código con el móvil.', 'Introduzca los datos y envíelos.'].forEach(function (t) { ol.appendChild(el('li', null, t)); });
+    ['Conecta el móvil a la misma red que la TV.', 'Escanea el código con el móvil.', 'Escribe los datos y envíalos.'].forEach(function (t) { ol.appendChild(el('li', null, t)); });
     card.appendChild(hole); add(tx, el('h1', null, 'Configurar desde el móvil'), ol, st, acts); add(e, card, addr, tx);
     function say(t, cls) { st.className = 'st ' + (cls || ''); st.textContent = t; }
     function buttons(retry) {
@@ -59,7 +59,7 @@
         hole.appendChild(F.qrCanvas(u, 560)); addr.textContent = u.replace('http://', ''); say('Esperando al móvil…'); poll(me, 0);
       }).catch(function (x) {
         if (!alive()) return; F.log('Configurar con el móvil', x);
-        say('No se puede configurar desde el móvil (' + (x.message || x.name || 'error') + '). Utilice el mando.', 'err'); buttons(true);
+        say('No se puede configurar desde el móvil (' + (x.message || x.name || 'error') + '). Usa el mando.', 'err'); buttons(true);
       });
     }
     function poll(me, miss) {
@@ -67,7 +67,7 @@
         if (me !== run) return;
         call(port, '/tv/poll').then(function (r) {
           if (me !== run) return;
-          if (r.item && !busy) take(r.item, me); else if (!busy && !s.bad) say(r.seen ? 'Móvil conectado. Introduzca los datos.' : 'Esperando al móvil…', r.seen ? 'on' : '');
+          if (r.item && !busy) take(r.item, me); else if (!busy && !s.bad) say(r.seen ? 'Móvil conectado. Escribe los datos.' : 'Esperando al móvil…', r.seen ? 'on' : '');
           poll(me, 0);
         }, function () { if (me !== run) return; if (miss > 5) { say('El código ha caducado.', 'err'); F.clear(hole); addr.textContent = ''; buttons(true); } else poll(me, miss + 1); });
       }, 800);
@@ -85,7 +85,7 @@
         return reply(true, (old ? 'Cambios guardados. ' : 'Lista añadida. ') + (r.chans.length ? F.num(r.chans.length) + ' canales en la TV.' : 'Disponible en la TV.')).then(function () {
           if (me !== run) return; F.store.set({ active: p.id }); ui.toast(old ? 'Cambios guardados' : 'Lista añadida desde el móvil'); return F.app.start();
         });
-      }, function (x) { busy = false; s.bad = true; var m = x.message + '.' + (x.status === 401 || x.status === 403 ? ' Pruebe con otro User-Agent.' : ''); F.log('Alta desde el móvil', x); if (me === run) say(m, 'err'); return reply(false, m); });
+      }, function (x) { busy = false; s.bad = true; var m = x.message + '.' + (x.status === 401 || x.status === 403 ? ' Prueba con otro User-Agent.' : ''); F.log('Alta desde el móvil', x); if (me === run) say(m, 'err'); return reply(false, m); });
     }
     s.enter = function (a) { s.sel = a.pl ? a.pl.id : null; type = a.type; s.bad = false; open(); };
     s.leave = function () { run++; if (port) call(port, '/tv/close').catch(F.noop); port = 0; };

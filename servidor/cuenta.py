@@ -14,6 +14,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 DIR = os.environ.get('DATOS', '/data'); LLAVE = os.environ.get('CLAVE', os.path.join(DIR, 'clave')); BASE = os.environ.get('URL', 'http://localhost:8080').rstrip('/'); PORT = int(os.environ.get('PUERTO', 8080))
 GID, GSEC = os.environ.get('GOOGLE_ID', ''), os.environ.get('GOOGLE_SECRETO', '')
+# Para el aviso de privacidad: quién responde de los datos, dónde escribirle y qué pasa con las copias de seguridad de este servidor.
+RESP, CONT, COPIAS = (os.environ.get(x, '').strip() for x in ('RESPONSABLE', 'CONTACTO', 'COPIAS'))
 ADMIN = os.environ.get('ADMIN', '')       # archivo con la clave de administración; sin él, /api/admin no existe
 AUTH, TOKEN = os.environ.get('GOOGLE_AUTH', 'https://accounts.google.com/o/oauth2/v2/auth'), os.environ.get('GOOGLE_TOKEN', 'https://oauth2.googleapis.com/token')
 SECURE = BASE.startswith('https://'); COOKIE = '__Host-sesion' if SECURE else 'sesion'
@@ -153,6 +155,36 @@ def quitar_lista(c, u, i):
     """La borra con sus favoritos, grupos y progreso de todos los perfiles, como hacen las apps. Los dispositivos la eliminan al sincronizar."""
     k = [x['k'] for x in leer(c, u, 0)[1] if x['v'] is not None and (x['k'] == 'lista/' + i or x['k'].startswith('d/') and x['k'].split('/')[2:3] == [i])]
     aplicar(c, u, [{'k': x, 'v': None, 't': int(time.time() * 1000)} for x in k], None)
+# ---- Perfiles y su foto. La foto llega recortada por el navegador; se comprueba y se guarda cifrada como un dato más: «foto/<perfil>», JPEG en base64.
+TONOS = (('Arcilla', '#8f5a48'), ('Salvia', '#5f7360'), ('Pizarra', '#4d6475'), ('Arena', '#8a744e'), ('Vino', '#7a434c'), ('Ceniza', '#625d56')); MAX_PERF = 8; MAX_FOTO = 45000      # los mismos tonos que ui.TINTS
+def perfiles(c, u):
+    d = {x['k']: x['v'] for x in leer(c, u, 0)[1] if x['k'].startswith(('perfil/', 'foto/'))}
+    return sorted(({'id': k[7:], 'n': str(v.get('n') or 'Perfil'), 'c': v['c'] if v.get('c') in range(len(TONOS)) else 0, 'foto': d.get('foto/' + k[7:])} for k, v in d.items() if k.startswith('perfil/') and isinstance(v, dict)), key=lambda p: (p['id'] != 'p1', len(p['id']), p['id']))
+def quitar_perfil(c, u, i):
+    k = [x['k'] for x in leer(c, u, 0)[1] if x['v'] is not None and (x['k'] in ('perfil/' + i, 'foto/' + i) or x['k'].startswith((f'd/{i}/', f'aj/{i}/')))]
+    aplicar(c, u, [{'k': x, 'v': None, 't': int(time.time() * 1000)} for x in k], None)
+def limpia_foto(s):
+    """Comprueba que es un JPEG pequeño y le quita lo que no es imagen (ubicación, cámara, comentarios)."""
+    mal = ValueError('La foto no es válida. Prueba con otra.')
+    try: b = base64.b64decode(s, validate=True)
+    except ValueError: raise mal from None
+    if not 100 < len(b) <= MAX_FOTO or b[:2] != b'\xff\xd8': raise mal
+    o = b'\xff\xd8'; i = 2; mide = False
+    while i + 4 <= len(b) and b[i] == 0xff:
+        m, n = b[i + 1], int.from_bytes(b[i + 2:i + 4], 'big')
+        if n < 2 or i + 2 + n > len(b): break
+        if m in (0xc0, 0xc1, 0xc2):
+            al, an = int.from_bytes(b[i + 5:i + 7], 'big'), int.from_bytes(b[i + 7:i + 9], 'big'); mide = 0 < al <= 1024 and 0 < an <= 1024
+        if m == 0xda:
+            if mide: return base64.b64encode(o + b[i:]).decode()
+            break
+        if not (0xe1 <= m <= 0xef or m == 0xfe): o += b[i:i + 2 + n]
+        i += 2 + n
+    raise mal
+def nuevo_id(l):
+    n = int(time.time() * 1000); i = ''
+    while n: n, r = divmod(n, 36); i = '0123456789abcdefghijklmnopqrstuvwxyz'[r] + i
+    return l + i
 # Los mismos que ofrecen las apps (UAS en settings.js y en ui/Setup.kt)
 UAS = (('VLC', 'VLC/3.0.21 LibVLC/3.0.21'), ('IPTV Smarters', 'IPTVSmartersPlayer'), ('TiviMate', 'TiviMate/5.1.6 (Android TV)'), ('Kodi', 'Kodi/21.1 (X11; Linux x86_64) App_Bitness/64 Version/21.1'), ('okhttp (Android)', 'okhttp/4.12.0'), ('FFmpeg', 'Lavf/60.16.100'),
     ('Chrome en Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'))
@@ -179,28 +211,37 @@ def nueva_lista(f):
 # ---- Páginas
 CSS = '''*{box-sizing:border-box;margin:0}:root{color-scheme:dark}html{background:#0d0c0b}body{font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#efe9df;max-width:480px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 22px 60px;min-height:100vh}
 .m{margin-bottom:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.m svg{display:block;height:25px}.n{display:flex;gap:4px;padding:4px;border-radius:26px;background:#161412}.n a{min-height:44px;padding:0 14px;display:flex;align-items:center;border-radius:22px;color:#a8a196;font-size:15px;text-decoration:none}.n a[aria-current]{background:#2a2622;color:#efe9df;font-weight:600}
+.pie{margin-top:48px}p a{color:#efe9df;text-underline-offset:3px}
 h1{font-size:34px;line-height:1.12;letter-spacing:-.03em;font-weight:600;text-wrap:balance}h2{font-size:20px;font-weight:600;letter-spacing:-.015em;margin:40px 0 6px}p{color:#a8a196;margin-top:10px}form{margin-top:26px}
 label{display:block;font-size:14px;color:#a8a196;margin:16px 0 6px}input,select{width:100%;height:52px;padding:0 16px;border:1px solid #3a3530;border-radius:14px;background:#161412;color:#efe9df;font:inherit}input:focus,select:focus{outline:2px solid #efe9df;outline-offset:0;border-color:transparent}select{appearance:none;-webkit-appearance:none;padding-right:44px;text-overflow:ellipsis;background:#161412 linear-gradient(45deg,transparent 50%,#a8a196 50%) calc(100% - 24px) 23px/6px 6px no-repeat;background-image:linear-gradient(45deg,transparent 50%,#a8a196 50%),linear-gradient(135deg,#a8a196 50%,transparent 50%);background-position:calc(100% - 24px) 23px,calc(100% - 18px) 23px}.y{font-size:14px;margin-top:8px}@supports selector(:has(a)){form:not(:has(option[value="*"]:checked)) .ua{display:none}}
 button,.b{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;margin-top:22px;border:0;border-radius:26px;background:#efe9df;color:#12100e;font:600 17px/1 system-ui,sans-serif;text-decoration:none;cursor:pointer}button:active,.b:active{border-radius:16px}button:focus-visible,.b:focus-visible,a:focus-visible{outline:3px solid #c8a46a;outline-offset:3px}
 .s{background:#1d1b18;color:#efe9df}.o{display:flex;align-items:center;gap:14px;color:#6b645a;font-size:14px;margin:26px 0 4px}.o:before,.o:after{content:"";flex:1;height:1px;background:#2a2622}
 .c{font:600 38px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;margin-top:28px}.e{background:#3b1d19;color:#f6cfc9;border-radius:14px;padding:14px 16px;margin-top:22px}.k{background:#1b2114;color:#c3d8b4;border-radius:14px;padding:14px 16px;margin-top:22px;overflow-wrap:anywhere}
 .t{display:flex;gap:4px;margin-top:26px;padding:4px;border-radius:26px;background:#161412}.t a{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border-radius:24px;color:#a8a196;text-decoration:none}.t a[aria-current]{background:#2a2622;color:#efe9df;font-weight:600}
-ul{list-style:none;padding:0}li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #26231f}li small{display:block;color:#928b7f}li form,li button{margin:0}li button{width:auto;min-height:44px;padding:0 18px;font-size:15px}li>:first-child{min-width:0;overflow-wrap:anywhere}li .x{flex:none;width:44px;min-height:44px;margin:0;border-radius:22px}'''
+ul{list-style:none;padding:0}li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #26231f}li small{display:block;color:#928b7f}li form,li button{margin:0}li button{width:auto;min-height:44px;padding:0 18px;font-size:15px}li>:first-child{min-width:0;overflow-wrap:anywhere}li a.p{display:flex;align-items:center;gap:14px;flex:1;min-height:44px;color:inherit;text-decoration:none}li a.p:after{content:"";width:9px;height:9px;margin-left:auto;margin-right:6px;border:solid #928b7f;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.av{flex:none;position:relative;width:48px;height:48px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:21px}.av.g{width:128px;height:128px;font-size:56px;margin:28px auto 0}.av img,.av canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}[hidden]{display:none!important}.fi{position:relative}.fi input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}.fi:focus-within{outline:3px solid #c8a46a;outline-offset:3px}
+fieldset{border:0;padding:0;margin-top:18px}legend{font-size:14px;color:#a8a196;margin-bottom:8px;padding:0}.co{display:flex;gap:4px;justify-content:space-between}.co label{margin:0;padding:4px;border-radius:50%;cursor:pointer}.co input{appearance:none;-webkit-appearance:none;display:block;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--c);cursor:pointer}.co input:checked{box-shadow:0 0 0 3px #0d0c0b,0 0 0 6px #efe9df}
+li .x{flex:none;width:44px;min-height:44px;margin:0;border-radius:22px}'''
 esc = lambda s: html.escape(str(s), quote=True)
 G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.600 1.200 9.100 3.600l6.800-6.800C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l7.900 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24s.92 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>'
 LOGO = '<svg viewBox="0 0 1246.8 268.7" role="img" aria-label="VINIPTV"><path fill="#c8a46a" d="M0 31.4A31.4 31.4 0 0 1 47.17 4.25L224.37 107.2A31.4 31.4 0 0 1 224.37 161.5L47.17 264.45A31.4 31.4 0 0 1 0 237.3ZM33 94.9L71.8 158.6L110.6 94.9ZM131.6 94.9L82.7 174.9L103.2 208.1L171 94.9Z"/><path fill="#efe9df" d="M312.4 74.8L335.9 74.8L381.9 163.2L427.9 74.8L451.4 74.8L389 195.15L374.8 195.15ZM494.4 74.8L516 74.8L516 195.15L494.4 195.15ZM574.4 74.8L590.2 74.8L672.2 157.4L672.2 74.8L693.5 74.8L693.5 195.15L680.6 195.15L595.5 109.6L595.5 195.15L574.4 195.15ZM751.9 74.8L773.5 74.8L773.5 195.15L751.9 195.15ZM831.5 74.8L901.9 74.8A38.1 38.1 0 0 1 901.9 151L852.6 151L852.6 195.15L831.5 195.15ZM852.6 92.7L852.6 133.6L898.8 133.6A20.45 20.45 0 0 0 898.8 92.7ZM972.1 74.8L1080.4 74.8L1080.4 92.65L1037.1 92.65L1037.1 195.15L1016 195.15L1016 92.65L972.1 92.65ZM1107.8 74.8L1131.3 74.8L1177.3 163.2L1223.3 74.8L1246.8 74.8L1184.4 195.15L1170.2 195.15Z"/></svg>'
 SECC = '<nav class="n" aria-label="Secciones"><a href="/" aria-current="page">Cuenta</a><a href="/descargas">Descargas</a></nav>'
-def pagina(t, cuerpo, nav=False): return f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d0c0b"><meta name="robots" content="noindex"><title>{esc(t)} · VINIPTV</title>{ICONO}<style>{CSS}</style></head><body><div class="m">{LOGO}{SECC if nav else ""}</div>{cuerpo}</body></html>'
+PIE = '<p class="y pie"><a href="/privacidad">Privacidad</a></p>'
+def pagina(t, cuerpo, nav=False, pie=PIE): return f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d0c0b"><meta name="robots" content="noindex"><title>{esc(t)} · VINIPTV</title>{ICONO}<style>{CSS}</style></head><body><div class="m">{LOGO}{SECC if nav else ""}</div>{cuerpo}{pie}</body></html>'
 # Único script de la web. La política de seguridad solo permite este, por su huella.
 JS = "document.addEventListener('click',function(e){var b=e.target.closest('[data-copiar]');if(!b)return;var t=b.getAttribute('data-copiar');function ok(){b.textContent='Enlace copiado';setTimeout(function(){b.textContent='Copiar enlace'},2500)}function no(){var r=document.createRange();r.selectNodeContents(document.getElementById('enlace'));var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Copia el enlace seleccionado'}if(navigator.clipboard)navigator.clipboard.writeText(t).then(ok,no);else no()})"
 JSH = "'sha256-" + base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode() + "'"
+# El de la página de un perfil: recorta la foto en cuadrado, la reduce y la enseña. Al volver a dibujarla se pierden los datos ocultos del archivo.
+JSP = "(function(){var d=document,q=function(i){return d.getElementById(i)},fi=q('foto-f'),h=q('foto'),e=q('foto-e'),cv=q('foto-v'),n=q('nombre'),l=q('inicial'),av=q('av');q('foto-b').hidden=false;function mal(){h.value='';e.hidden=false}fi.onchange=function(){var f=fi.files[0];if(!f)return;e.hidden=true;var u=URL.createObjectURL(f),i=new Image();i.onerror=function(){URL.revokeObjectURL(u);mal()};i.onload=function(){URL.revokeObjectURL(u);try{var s=Math.min(i.naturalWidth,i.naturalHeight),k=.86,b;if(!s)return mal();cv.width=cv.height=320;var g=cv.getContext('2d');g.fillStyle='#1d1b18';g.fillRect(0,0,320,320);g.imageSmoothingQuality='high';g.drawImage(i,(i.naturalWidth-s)/2,(i.naturalHeight-s)/2,s,s,0,0,320,320);do{b=cv.toDataURL('image/jpeg',k).split(',')[1];k-=.1}while(b.length>54000&&k>.2);if(b.slice(0,4)!=='/9j/'||b.length>60000)return mal();h.value=b;cv.hidden=false;var c=q('quitar');if(c)c.checked=false}catch(x){mal()}};i.src=u};n.oninput=function(){l.textContent=(n.value.trim()[0]||'').toUpperCase()};d.querySelectorAll('.co input').forEach(function(r){r.onchange=function(){av.style.background=r.style.getPropertyValue('--c')}})})()"
+JSPH = "'sha256-" + base64.b64encode(hashlib.sha256(JSP.encode()).digest()).decode() + "'"
+PERF_CSP = f"default-src 'none'; img-src 'self' blob:; script-src {JSPH}; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 def invitado(m, l): return f'<div class="k" role="status">Enlace para {esc(m)}<div id="enlace" style="margin-top:8px;word-break:break-all;user-select:all;-webkit-user-select:all">{esc(l)}</div></div><button type="button" data-copiar="{esc(l)}" style="margin-top:12px">Copiar enlace</button><script>{JS}</script>'
 def aviso(e='', k=''): return (f'<div class="e" role="alert">{esc(e)}</div>' if e else '') + (f'<div class="k" role="status">{esc(k)}</div>' if k else '')
 def p_entrar(sig, e='', correo=''):
     g = f'<a class="b s" href="/google?sig={urllib.parse.quote(sig, safe="")}">{G}Continuar con Google</a><div class="o">o con correo electrónico</div>' if GID else ''
     return pagina('Entrar', f'<h1>Iniciar sesión</h1><p>Tus listas, favoritos y progreso en todos tus dispositivos.</p>{aviso(e)}{g}<form method="post" action="/entrar"{" style=margin-top:0" if g else ""}><input type="hidden" name="sig" value="{esc(sig)}"><label for="c">Correo</label><input id="c" name="correo" type="email" autocomplete="username" required value="{esc(correo)}"><label for="p">Contraseña</label><input id="p" name="clave" type="password" autocomplete="current-password" required><button>Entrar</button></form><p>Las cuentas son por invitación. ¿Has olvidado la contraseña? Pide un enlace nuevo a quien te invitó.</p>', sig == '/')
 def p_clave(correo, e=''):
-    return pagina('Crear cuenta', f'<h1>Crear contraseña</h1><p>Cuenta: {esc(correo)}.{" También puedes entrar con Google." if GID else ""}</p>{aviso(e)}<form method="post"><input type="hidden" name="correo" autocomplete="username" value="{esc(correo)}"><label for="p">Contraseña, al menos 10 caracteres</label><input id="p" name="clave" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><button>Guardar y entrar</button></form>' + (f'<div class="o">o</div><a class="b s" style="margin-top:8px" href="/google">{G}Continuar con Google</a>' if GID else ''))
+    return pagina('Crear cuenta', f'<h1>Crear contraseña</h1><p>Cuenta: {esc(correo)}.{" También puedes entrar con Google." if GID else ""}</p>{aviso(e)}<form method="post"><input type="hidden" name="correo" autocomplete="username" value="{esc(correo)}"><label for="p">Contraseña, al menos 10 caracteres</label><input id="p" name="clave" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><button>Guardar y entrar</button></form><p class="y"><a href="/privacidad">Cómo se tratan tus datos</a></p>' + (f'<div class="o">o</div><a class="b s" style="margin-top:8px" href="/google">{G}Continuar con Google</a>' if GID else ''))
 VOLVER = '<a class="b" href="viniptv://abrir">Volver a VINIPTV</a>'
 def p_enlazar(correo, cod='', en=None, e='', app=False):
     if en: return pagina('Conectar', f'<h1>¿Conectar «{esc(en["nombre"])}»?</h1><p>Tendrá acceso a los datos de tu cuenta, {esc(correo)}. Comprueba que el código coincide con el de la pantalla.</p><div class="c">{esc(cod)}</div><form method="post" action="/enlazar"><input type="hidden" name="c" value="{esc(cod)}">{VUELVE if app else ""}<button name="ok" value="1">Conectar</button><button class="s" name="ok" value="0" style="margin-top:10px">No lo reconozco</button></form>')
@@ -225,11 +266,38 @@ def p_acceso(m, tiene):
     return pagina(b, f'<h1>{t}</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(m)}</p><p>{d}</p><form method="post" action="/acceso"><input type="hidden" name="correo" value="{esc(m)}"><button>{b}</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
 def p_quitar_lista(x):
     return pagina('Quitar lista', f'<h1>¿Quitar la lista?</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(x.get("name") or "Lista")}</p><p>Se quitará de todos tus dispositivos, con sus favoritos y su progreso. No se puede deshacer.</p><form method="post" action="/quitar-lista"><button name="id" value="{esc(x["id"])}">Quitar la lista</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
-def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=()):
+inicial = lambda s: esc((s.strip()[:1] or '').upper())
+def cara(p, cl='', extra=''):      # la foto o, si no hay, la inicial sobre su tono; la huella renueva la imagen al cambiarla
+    f = f'<img src="/foto?id={urllib.parse.quote(p["id"], safe="")}&amp;v={sha(p["foto"])[:10]}" alt="">' if p.get('foto') else ''
+    return f'<span class="av{cl}"{" id=av" if cl else ""} style="background:{TONOS[p["c"]][1]}" aria-hidden="true"><span{" id=inicial" if cl else ""}>{inicial(p["n"])}</span>{f}{extra}</span>'
+def p_perfil(p, e='', solo=False):
+    nuevo = not p.get('id'); t = 'Nuevo perfil' if nuevo else 'Editar perfil'
+    co = ''.join(f'<label><input type="radio" name="c" value="{i}" aria-label="{n}" style="--c:{h}"{" checked" if i == p["c"] else ""}></label>' for i, (n, h) in enumerate(TONOS))
+    qu = '<label style="display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px;color:#efe9df"><input id="quitar" type="checkbox" name="quitar" value="1" style="width:22px;height:22px;accent-color:#efe9df">Quitar la foto</label>' if p.get('foto') else ''
+    bo = '' if nuevo or solo else f'<a class="b s" href="/quitar-perfil?id={urllib.parse.quote(p["id"], safe="")}" style="margin-top:10px">Eliminar el perfil</a>'
+    return pagina(t, f'<h1>{t}</h1>{aviso(e)}{cara(p, " g", "<canvas id=foto-v hidden></canvas>")}<form method="post" action="/perfil" style="margin-top:0"><input type="hidden" name="id" value="{esc(p.get("id") or "")}"><input type="hidden" id="foto" name="foto"><div id="foto-b" hidden><div class="b s fi" style="margin-top:18px">{"Cambiar la foto" if p.get("foto") else "Subir una foto"}<input id="foto-f" type="file" accept="image/*" aria-label="Foto del perfil"></div><p class="y">Se ve en las apps desde la versión 2.8.0.</p></div><div id="foto-e" class="e" role="alert" hidden>No se ha podido abrir la imagen. Prueba con otra en JPG o PNG.</div>{qu}<label for="nombre">Nombre</label><input id="nombre" name="nombre" maxlength="24" autocomplete="off" required value="{esc(p["n"])}"><fieldset><legend>Color</legend><div class="co">{co}</div></fieldset><button>{"Crear perfil" if nuevo else "Guardar"}</button></form>{bo}<a class="b s" href="/" style="margin-top:10px">Cancelar</a><script>{JSP}</script>')
+def p_quitar_perfil(p):
+    return pagina('Eliminar perfil', f'<h1>¿Eliminar el perfil?</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(p["n"])}</p><p>Se borrarán sus favoritos, su progreso y su foto en todos tus dispositivos. No se puede deshacer.</p><form method="post" action="/quitar-perfil"><button name="id" value="{esc(p["id"])}">Eliminar el perfil</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
+def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=(), ps=()):
+    per = '<h2>Perfiles</h2>' + ('<ul>' + ''.join(f'<li><a class="p" href="/perfil?id={urllib.parse.quote(p["id"], safe="")}">{cara(p)}<span>{esc(p["n"])}</span></a></li>' for p in ps) + '</ul>' + ('<a class="b s" href="/perfil">Añadir un perfil</a>' if len(ps) < MAX_PERF else '') if ps else '<p>Conecta un dispositivo y aquí verás los perfiles de la app.</p>')
     lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><div>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}</small></div><a class="b s x" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" aria-label="Quitar la lista {esc(x.get("name") or "")}">{X}</a></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añade la de tu proveedor y la verás en todos tus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
     l = ''.join(f'<li><div>{esc(a["nombre"])}<small>{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></div><form method="post" action="/quitar"><button class="s" name="id" value="{a["id"]}">Quitar</button></form></li>' for a in ap)
     adm = '' if not u['admin'] else '<h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(persona(u, x) for x in us) + '</ul>'
-    return pagina('Cuenta', f'<h1>Cuenta</h1><p>{esc(u["correo"])}</p>{aviso(e, k)}{inv}{lis}<h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctalos en la app, en Ajustes, Cuenta.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a>{adm}<form method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form><h2>Eliminar la cuenta</h2><p>Borra del servidor tus listas, perfiles, favoritos y progreso. En tus dispositivos no se borra nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Escribe tu correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form>', True)
+    return pagina('Cuenta', f'<h1>Cuenta</h1><p>{esc(u["correo"])}</p>{aviso(e, k)}{inv}{lis}{per}<h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctalos en la app, en Ajustes, Cuenta.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a>{adm}<form method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form><h2>Eliminar la cuenta</h2><p>Borra del servidor tus listas, perfiles, favoritos y progreso. En tus dispositivos no se borra nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Escribe tu correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form>', True)
+
+# ---- Privacidad (RGPD, artículos 12 a 14). Dice lo que hace este código: si cambia qué se guarda, cuánto tiempo o con quién se habla, cambia también esto y el resumen de las apps (F.PRIV en settings.js y PRIVACY en SettingsUi.kt).
+ACTUALIZADO = '22 de diciembre de 2026'
+def p_privacidad(yo):
+    escribe = f'escribe a <a href="mailto:{esc(CONT)}">{esc(CONT)}</a>' if CONT else 'escribe a quien te invitó'
+    return pagina('Privacidad', '<h1>Privacidad</h1><p>Solo se guarda lo necesario para sincronizar tus dispositivos. Sin cuenta, todo se queda en el tuyo.</p>' + ''.join(f'<h2>{t}</h2><p>{x}</p>' for t, x in (
+        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos y tu progreso. Por seguridad, también la dirección IP de las visitas recientes.'),
+        ('Para qué', 'Para darte el servicio y proteger el servidor (artículos 6.1.b y 6.1.f del RGPD). Sin publicidad, sin seguimiento y sin vender nada.'),
+        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos y progreso se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
+        ('Quién más interviene', 'Tu proveedor de IPTV y GitHub, para las actualizaciones, reciben tu dirección IP. ' + ('Google, solo si entras con tu cuenta de Google, y YouTube, si abres un tráiler. ' if GID else 'YouTube, solo si abres un tráiler. ') + (f'Las copias de seguridad se guardan {esc(COPIAS)}. ' if COPIAS else '') + 'Algunos pueden tratar datos fuera de la Unión Europea.'),
+        ('Cuánto tiempo', 'Hasta que elimines tu cuenta. Las copias de seguridad tardan algo más en caducar. Solo se usan cookies para iniciar sesión.'),
+        ('Tus derechos', f'Puedes ver, corregir, borrar o llevarte tus datos, y limitar su uso u oponerte: {escribe}. La cuenta la eliminas tú en <a href="/">Cuenta</a>. También puedes reclamar ante la <a href="https://www.aepd.es" rel="noopener">Agencia Española de Protección de Datos</a>.'),
+        ('Responsable', f'{esc(RESP)}, que administra este servidor.' if RESP else 'La persona que administra este servidor, la misma que te invitó.')))
+        + f'<p class="y" style="margin-top:32px">Actualizado el {ACTUALIZADO}.</p>', pie='')
 
 # ---- Descargas. web/ lleva la página, las capturas (datos inventados) y la letra; cada archivo se pide con su huella, así que se puede guardar para siempre.
 WEB = {}; MIME = {'webp': 'image/webp', 'woff2': 'font/woff2', 'svg': 'image/svg+xml', 'png': 'image/png'}; PLAT = {'android': 'apk', 'androidtv': 'apk', 'samsung': 'wgt', 'windows': 'exe'}
@@ -288,14 +356,21 @@ class W(BaseHTTPRequestHandler):
         if p == '/google/vuelta': return self.vuelta(q)
         with bd as c:
             yo = self.quien(c)
+            if p == '/privacidad': return self.out(200, p_privacidad(yo))
             if p.startswith('/invitacion/'):
                 i = c.execute('select * from invitacion where h=? and caduca>?', (sha(p[12:]), now())).fetchone()
                 return self.out(200, p_clave(i['correo'])) if i else self.out(404, pagina('Invitación', '<h1>El enlace ha caducado</h1><p>Pide uno nuevo a quien te invitó.</p>'))
             if p == '/acceso' and yo and yo['admin']:
                 m = q.get('correo', ''); x = self.otro(c, yo, m)
                 return self.out(200, p_acceso(m, x)) if x is not None else self.ir('/')
-            if p not in ('/', '/enlazar', '/lista', '/quitar-lista'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
+            if p not in ('/', '/enlazar', '/lista', '/quitar-lista', '/perfil', '/quitar-perfil', '/foto'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
             if not yo: return self.out(200, p_entrar(sano(self.path)))
+            if p in ('/perfil', '/quitar-perfil', '/foto'):
+                ps = perfiles(c, yo['id']); x = next((x for x in ps if x['id'] == q.get('id')), None)
+                if p == '/foto': return self.out(200, base64.b64decode(x['foto']), 'image/jpeg') if x and x['foto'] else self.out(404)
+                if p == '/quitar-perfil': return self.out(200, p_quitar_perfil(x)) if x and len(ps) > 1 else self.ir('/')
+                if not x and (q.get('id') or not ps or len(ps) >= MAX_PERF): return self.ir('/')
+                return self.perfil(200, x or {'n': '', 'c': next((i for i in range(len(TONOS)) if i not in [z['c'] for z in ps]), len(TONOS) - 1)}, len(ps) == 1)
             if p == '/': return self.out(200, self.cuenta(c, yo))
             if p == '/quitar-lista': x = next((x for x in listas(c, yo['id']) if x['id'] == q.get('id')), None); return self.out(200, p_quitar_lista(x)) if x else self.ir('/')
             if p == '/lista': return self.out(200, p_lista({'t': q.get('t')}, app=q.get('a') == '1', nueva=q.get('n') == '1'))
@@ -303,12 +378,13 @@ class W(BaseHTTPRequestHandler):
             if q.get('c') and not en: fallos.suma('c' + str(yo['id']))
             if fallos.lleno('c' + str(yo['id'])): return self.out(429, p_enlazar(yo['correo'], e='Demasiados intentos. Espera unos minutos.'))
             return self.out(200, p_enlazar(yo['correo'], cod, en, 'Ese código no existe o ha caducado.' if q.get('c') and not en else '', q.get('a') == '1'))
+    def perfil(self, s, x, solo=False, e=''): return self.out(s, p_perfil(x, e, solo), h=(('Content-Security-Policy', PERF_CSP),))
     def otro(self, c, yo, m):
         """Id de otra persona con cuenta, 0 si solo está invitada y None si no es ninguna de las dos."""
         x = c.execute('select id from usuario where correo=?', (m,)).fetchone()
         if x: return x['id'] if x['id'] != yo['id'] else None
         return 0 if c.execute('select 1 from invitacion where correo=?', (m,)).fetchone() else None
-    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']))
+    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']), perfiles(c, yo['id']))
 
     def post(self, u):
         p = u.path; raw = self.cuerpo()
@@ -354,14 +430,25 @@ class W(BaseHTTPRequestHandler):
                 x = next((x for x in listas(c, yo['id']) if x['id'] == f.get('id')), None)
                 if not x: return self.ir('/')
                 quitar_lista(c, yo['id'], x['id']); pag = self.cuenta(c, yo, k=f'Lista «{x.get("name") or "Lista"}» quitada.')
+            if p == '/perfil':
+                ps = perfiles(c, yo['id']); i = f.get('id', ''); x = next((x for x in ps if x['id'] == i), None); nom = re.sub(r'[\x00-\x1f\x7f]', '', f.get('nombre', '')).strip()[:24]; tono = int(f.get('c') or 0)
+                if not x and (i or not ps or len(ps) >= MAX_PERF) or tono not in range(len(TONOS)): return self.ir('/')
+                try: foto = limpia_foto(f['foto']) if f.get('foto') else None; e = '' if nom else 'Escribe un nombre.'
+                except ValueError as z: foto = None; e = str(z)
+                if e: return self.perfil(400, {**(x or {}), 'n': nom, 'c': tono}, len(ps) == 1, e)
+                i = i or nuevo_id('u'); ms = int(time.time() * 1000); ch = [{'k': 'perfil/' + i, 'v': {'n': nom, 'c': tono}, 't': ms}]
+                if foto or f.get('quitar') and x and x['foto']: ch.append({'k': 'foto/' + i, 'v': foto, 't': ms})
+                aplicar(c, yo['id'], ch, None); pag = self.cuenta(c, yo, k=f'Perfil «{nom}» ' + ('guardado.' if x else 'creado.'))
+            if p == '/quitar-perfil':
+                ps = perfiles(c, yo['id']); x = next((x for x in ps if x['id'] == f.get('id')), None)
+                if not x or len(ps) < 2: return self.ir('/')
+                quitar_perfil(c, yo['id'], x['id']); pag = self.cuenta(c, yo, k=f'Perfil «{x["n"]}» eliminado.')
             if p == '/lista':
                 app = f.get('a') == '1'; v, e = nueva_lista(f); ls = listas(c, yo['id'])
                 if v and any(all(x.get(k) == v.get(k) for k in ('type', 'server', 'user', 'pass', 'url')) for x in ls): v, e = None, 'Esta lista ya está en la cuenta.'
                 if v and len(ls) >= 30: v, e = None, 'La cuenta ya tiene demasiadas listas.'
                 if not v: return self.out(400, p_lista(f, e, app))
-                ms = int(time.time() * 1000); n = ms; i = ''
-                while n: n, r = divmod(n, 36); i = '0123456789abcdefghijklmnopqrstuvwxyz'[r] + i
-                aplicar(c, yo['id'], [{'k': 'lista/p' + i, 'v': v, 't': ms}], None); nueva = True
+                aplicar(c, yo['id'], [{'k': 'lista/' + nuevo_id('p'), 'v': v, 't': int(time.time() * 1000)}], None); nueva = True
             if p == '/enlazar':
                 cod = codigo(f.get('c')); si = f.get('ok') == '1'; en = c.execute('select * from enlace where codigo=? and caduca>? and usuario is null', (cod, now())).fetchone()
                 if not en: return self.out(404, p_enlazar(yo['correo'], e='Ese código no existe o ha caducado.'))
@@ -371,7 +458,7 @@ class W(BaseHTTPRequestHandler):
                 falta = si and not en['listas'] and not listas(c, yo['id'])
                 if falta and en['listas'] == 0: return self.ir('/lista?n=1' + ('&a=1' if f.get('a') == '1' else ''))
                 return self.out(200, pagina('Conectado', f'<h1>{"Listo" if si else "No se ha conectado"}</h1><p>{"«" + esc(en["nombre"]) + "» se ha conectado. " + ("Vuelve a la app para continuar." if f.get("a") == "1" else "Ya puedes cerrar esta página.") if si else "El código ha caducado."}</p>{VOLVER if si and f.get("a") == "1" else ""}' + ('<p>Si aún no tienes ninguna lista, añádela aquí.</p><a class="b s" href="/lista">Añadir una lista</a>' if falta else '') + '<a class="b s" href="/">Ver la cuenta</a>'))
-        if p == '/quitar-lista':
+        if p in ('/quitar-lista', '/perfil', '/quitar-perfil'):
             with bd.news: bd.news.notify_all()
             return self.out(200, pag)
         if p == '/lista' and nueva:
@@ -385,7 +472,7 @@ class W(BaseHTTPRequestHandler):
         if not isinstance(o, dict): raise ValueError('petición no válida')
         if p == '/api/enlace':
             ip = self.ip()
-            if altas.lleno(ip): return self.js(429, {'error': 'Demasiados intentos. Espere unos minutos.'})
+            if altas.lleno(ip): return self.js(429, {'error': 'Demasiados intentos. Espera unos minutos.'})
             altas.suma(ip); s = secrets.token_urlsafe(32); cod = ''.join(secrets.choice('BCDFGHJKLMNPQRSTVWXZ') for _ in range(8)); cod = cod[:4] + '-' + cod[4:]
             nom = re.sub(r'[\x00-\x1f\x7f]', ' ', str(o.get('nombre') or '')).strip()[:40] or 'Aparato'; tipo = o.get('tipo') if o.get('tipo') in TIPOS else 'otro'
             with bd as c: c.execute('delete from enlace where caduca<?', (now(),)); c.execute('delete from aparato where visto<?', (now() - OLVIDO,)); c.execute('delete from sesion where caduca<?', (now(),)); c.execute('delete from invitacion where caduca<?', (now(),)); c.execute('insert into enlace(h,codigo,nombre,tipo,caduca,equipo,listas) values(?,?,?,?,?,?,?)', (sha(s), cod, nom, tipo, now() + 900, bd.equipo(o), o['listas'] if isinstance(o.get('listas'), int) else None))
@@ -427,7 +514,7 @@ class W(BaseHTTPRequestHandler):
     # ---- Administración (Media Hub, desde el propio servidor)
     def admin(self, p, raw):
         k, ip = clave_admin(), self.ip()
-        if fallos.lleno('a' + ip): return self.js(429, {'error': 'Demasiados intentos. Espere unos minutos.'})
+        if fallos.lleno('a' + ip): return self.js(429, {'error': 'Demasiados intentos. Espera unos minutos.'})
         if not k or self.headers.get('X-Forwarded-For') is not None or not hmac.compare_digest((self.headers.get('Authorization') or '').encode(), f'Bearer {k}'.encode()):
             fallos.suma('a' + ip); return self.js(404, {'error': 'no existe'})
         o = json.loads(raw or b'{}')

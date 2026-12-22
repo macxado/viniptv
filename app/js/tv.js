@@ -20,9 +20,23 @@
       fill: function (n, g) { F.clear(n.ic); F.toggle(n, 'ic', !!g.ic); if (g.ic) n.ic.appendChild(ui.icon(g.ic)); n.n.textContent = g.n; n.k.textContent = g.c === undefined ? '' : F.num(g.c); F.toggle(n, 'act', g.id === o.active()); } });
   };
   /* Panel de grupos con las medidas del menú principal: tan alto como haga falta, hasta seis filas, y centrado */
-  function groupMenu() { return F.groupList({ x: 23, y: 164, w: 496, h: 552, ih: 92, gap: 8, cls: 'mn', active: function () { return zap.gid; } }); }
+  function groupMenu(active) { return F.groupList({ x: 23, y: 164, w: 496, h: 552, ih: 92, gap: 8, cls: 'mn', active: active }); }
   function fitTo(box, list, head, ih) { var n = Math.min(list.fit, list.items.length), h = head + n * ih + 24; list.el.style.height = n * ih + 'px'; box.style.height = h + 'px'; box.style.top = Math.round((1080 - h) / 2) + 'px'; }
   function countOf(l) { return l.items.length > l.fit ? F.num(l.i + 1) + ' de ' + F.num(l.items.length) : ''; }
+  /* Panel que se abre a la izquierda en Directo, Películas y Series. Va fuera de «s.body»: al abrirse solo se desenfoca lo de detrás */
+  F.groupPanel = function (s, out, active) {
+    var o = {}, veil = el('div', 'fill over'), gp = el('div', 'groups pn'), h = el('h2', 'cut'), c = el('div', 'pos'), gl = o.list = groupMenu(active);
+    function show(on) { gp.classList.remove('swp'); if (!on && s.over) { ui.bye(veil); ui.bye(gp); } F.show(gp, on); F.show(veil, on); s.over = on ? gp : null; ui.rail.away(on); ui.soft(); }
+    add(gp, h, c, gl.el); add(out, s.body, veil, gp); F.show(veil, false); F.show(gp, false);
+    o.count = function () { c.textContent = countOf(gl); };
+    o.open = function (title, items, at) { h.textContent = title; gl.set(items, at); fitTo(gp, gl, 164, 92); o.count(); show(true); gl.focus(true); };
+    o.close = function () { show(false); gl.focus(false); };
+    /* El menú principal ocupa el sitio de los grupos: se apartan y vuelven con él */
+    o.rail = function () { gl.focus(false); gp.classList.add('swp'); ui.bye(gp); F.show(gp, false); ui.rail.enter(); };
+    o.back = function () { F.show(gp, true); gl.focus(true); };
+    o.move = function (k) { if (k === 'up') gl.move(-1); else if (k === 'down') gl.move(1); else if (k === 'chup') gl.page(-1); else if (k === 'chdn') gl.page(1); else return false; o.count(); return true; };
+    return o;
+  };
 
   /* Entrada de número con el mando */
   var nb = '', nT = 0, nEl = null;
@@ -61,7 +75,7 @@
   };
 
   F.screens.tv = function () {
-    var s = { rail: 'tv' }, out = s.el = el('div', 'screen tv'), e = s.body = el('div', 'fill'), veil = el('div', 'fill over'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], i;
+    var s = { rail: 'tv' }, out = s.el = el('div', 'screen tv'), e = s.body = el('div', 'fill'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], i;
     /* Cuatro franjas negras dejan un hueco por el que asoma el vídeo. */
     [[0, 0, 1920, PY], [0, PY, 136, 360], [776, PY, 1144, 360], [0, PY + 360, 1920, 720 - PY]].forEach(function (r, i) { var m = el('div', 'mask m' + i); m.style.cssText = 'left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px'; e.appendChild(m); });
     /* Esquinas redondeadas del hueco */
@@ -87,25 +101,23 @@
     hours.appendChild(nowp); add(e, pv, info, clock, hours);
     for (i = 0; i < ROWS; i++) {
       var r = el('div', 'row'); r.style.top = (RY + i * RH) + 'px';
-      r.c = el('div', 'chn'); r.no = el('div', 'no dim'); r.lg = ui.logo(); r.nm = el('div', 'nm two'); r.fv = ui.star(); r.mk = el('div', 'mk'); r.g = el('div');
+      r.c = el('div', 'chn'); r.no = el('div', 'no'); r.lg = ui.logo(); r.nm = el('div', 'nm two'); r.fv = ui.star(); r.mk = el('div', 'mk'); r.g = el('div');
       add(r.c, r.lg, r.fv, r.nm, r.mk, r.no); add(r, r.c, r.g); e.appendChild(r); rows.push(r);
     }
     e.appendChild(none);
     /* Lista y cuadrícula: mismo hueco que la guía */
     function near(c, now) { var l = progs(c), k; for (k = 0; k < l.length; k++) if (l[k][0] > now) return l[k]; return null; }
-    function tile(n) { n.lg = ui.logo(); n.fv = ui.star(); n.no = el('div', 'no dim'); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); n.nx = el('div', 'nx cut dim'); add(n, n.lg, n.fv, n.no, n.nm, n.pg, n.b, n.nx); }
+    function tile(n) { n.lg = ui.logo(); n.fv = ui.star(); n.no = el('div', 'no'); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); n.nx = el('div', 'nx cut dim'); add(n, n.lg, n.fv, n.no, n.nm, n.pg, n.b, n.nx); }
     function fill(n, c) {
       var now = Date.now(), p = F.epg.at(c, now), x = near(c, now), on = !!playing(c);
-      ui.setLogo(n.lg, c.l, c.n); ui.setNo(n.no, c.num, on); F.show(n.fv, F.isFav(c)); n.nm.textContent = c.n; F.toggle(n, 'play', on);
+      ui.setLogo(n.lg, c.l, c.n); ui.setOn(n.no, on); F.show(n.fv, F.isFav(c)); n.nm.textContent = c.n; F.toggle(n, 'play', on);
       n.pg.textContent = p ? p[2] : F.epg.loading(c) ? 'Cargando guía…' : 'Sin información'; F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%';
       n.nx.textContent = x ? F.time(x[0]) + '  ' + x[2] : '';
     }
-    var vws = { list: new ui.VList({ x: 136, y: RY, w: 1744, h: RH * ROWS, ih: RH, gap: 8, cls: 'cl', make: tile, fill: fill }), grid: new ui.VList({ x: 136, y: RY, w: 1756, h: 588, ih: 196, cols: 6, gap: 12, gapx: 12, cls: 'ct', make: tile, fill: fill }) };
+    var vws = { list: new ui.VList({ x: 136, y: RY, w: 1744, h: RH * ROWS, ih: RH, gap: 8, cls: 'cl', make: tile, fill: fill }), grid: new ui.VList({ x: 136, y: RY, w: 1756, h: 588, ih: 196, cols: 5, gap: 12, gapx: 12, cls: 'ct', make: tile, fill: fill }) };
     add(e, vws.list.el, vws.grid.el);
     function vw() { return vws[F.store.set().vch]; }
-    var gp = el('div', 'groups'), gh = el('h2', 'cut'), gc = el('div', 'pos'), gl = groupMenu();
-    add(gp, gh, gc, gl.el); add(out, e, veil, gp); F.show(veil, false); F.show(gp, false);          /* fuera de «body»: al abrirse solo se desenfoca lo de detrás */
-    function panel(on) { gp.classList.remove('swp'); if (!on && s.over) { ui.bye(veil); ui.bye(gp); } F.show(gp, on); F.show(veil, on); s.over = on ? gp : null; ui.rail.away(on); ui.soft(); }
+    var gm = F.groupPanel(s, out, function () { return zap.gid; }), gl = gm.list;
 
     /* La guía arranca unos minutos antes de ahora: así lo que se está emitiendo tiene sitio para su título */
     function base() { return Math.floor((Date.now() - 48e4) / 3e5) * 3e5; }
@@ -140,7 +152,7 @@
       for (j = 0; j < ROWS; j++) {
         var r = rows[j], c = v ? null : zap.list[top + j]; F.show(r, !!c); if (!c) continue;
         var on = top + j === zap.i, foc = on && zone === 'grid';
-        ui.setNo(r.no, c.num, !!playing(c)); F.show(r.fv, F.isFav(c)); r.nm.textContent = c.n; ui.setLogo(r.lg, c.l, c.n);
+        ui.setOn(r.no, !!playing(c)); F.show(r.fv, F.isFav(c)); r.nm.textContent = c.n; ui.setLogo(r.lg, c.l, c.n);
         if (r.a !== !!c.a) { r.a = !!c.a; F.toggle(r, 'na', !r.a); F.clear(r.mk); if (c.a) r.mk.appendChild(ui.icon('back')); }
         F.toggle(r, 'play', !!playing(c)); F.toggle(r.c, 'sel', foc && !col); F.toggle(r.c, 'soft', on && !(foc && !col));
         F.clear(r.g);
@@ -154,19 +166,19 @@
         if (end === w0) cell(r, w0, w0 + SPAN, F.epg.loading(c) ? 'Cargando guía…' : 'Sin información', ' gap'); else if (w0 + SPAN - end > 6e4) cell(r, end, w0 + SPAN, '', ' gap');
       }
       mood();
-      F.show(none, !n); none.textContent = zap.gid === 'fav' ? 'Sin favoritos. Mantenga pulsado OK sobre un canal para añadirlo.' : zap.gid === 'recent' ? 'Aquí aparecerán los últimos canales vistos.' : 'Este grupo está vacío.';
+      F.show(none, !n); none.textContent = zap.gid === 'fav' ? 'Sin favoritos. Mantén pulsado OK sobre un canal para añadirlo.' : zap.gid === 'recent' ? 'Aquí aparecerán los últimos canales vistos.' : 'Este grupo está vacío.';
       F.show(hours, n > 0);
       var ch = cur(); F.show(info, !!ch); if (!ch) return;
       var p = sel(ch), lv, q;
-      iCh.textContent = (p ? ch.n : 'Canal ' + ch.num) + (playing(ch) && (q = F.quality()) ? '  \u2022  ' + q : '');
-      iT.textContent = p ? p[2] : ch.n;
+      iCh.textContent = ch.n + (playing(ch) && (q = F.quality()) ? '  \u2022  ' + q : '');
+      iT.textContent = p ? p[2] : F.epg.loading(ch) ? 'Cargando guía…' : 'Sin información del programa';
       lv = p && p[0] <= now && p[1] > now;
-      iM.textContent = p ? (F.dayName(p[0]) === 'Hoy' ? '' : F.dayName(p[0]) + ', ') + F.time(p[0]) + ' a ' + F.time(p[1]) + (lv ? ', quedan ' + Math.ceil((p[1] - now) / 6e4) + ' min' : '') : F.epg.loading(ch) ? 'Cargando guía…' : 'Sin guía para este canal';
+      iM.textContent = p ? (F.dayName(p[0]) === 'Hoy' ? '' : F.dayName(p[0]) + ', ') + F.time(p[0]) + ' a ' + F.time(p[1]) + (lv ? ', quedan ' + Math.ceil((p[1] - now) / 6e4) + ' min' : '') : '';
       F.show(iB, !!lv); if (lv) iBi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%';
       iD.textContent = p ? p[3] || '' : ''; iD.style.webkitLineClamp = iT.offsetHeight > 70 ? 2 : 3;
     }
     function status() {
-      var t = { idle: 'Seleccione un canal', opening: 'Abriendo ' + (pl.item ? pl.item.n : '') + '…', buffering: 'Cargando…', retry: pl.err + '. Reintentando…', error: pl.err }[pl.state];
+      var t = { idle: 'Elige un canal', opening: 'Abriendo ' + (pl.item ? pl.item.n : '') + '…', buffering: 'Cargando…', retry: pl.err + '. Reintentando…', error: pl.err }[pl.state];
       F.show(msg, !!t && pl.state !== 'buffering'); msg.textContent = t || '';
     }
     function tune(c, full) {
@@ -176,11 +188,9 @@
     var gBack = false;                      /* grupos abiertos con Atrás: otro Atrás sigue hacia el menú y la salida */
     function openGroups() {
       var g = F.src.liveGroups(), at = 0; g.forEach(function (x, k) { if (x.id === zap.gid) at = k; });
-      gh.textContent = F.src.pl.name; zone = 'groups'; gl.set(g, at); fitTo(gp, gl, 164, 92); gc.textContent = countOf(gl); panel(true); gl.focus(true); draw();
+      zone = 'groups'; gm.open(F.src.pl.name, g, at); draw();
     }
-    /* El menú principal ocupa el sitio de los grupos: se apartan y vuelven con él */
-    function toRail() { gl.focus(false); gp.classList.add('swp'); ui.bye(gp); F.show(gp, false); ui.rail.enter(); }
-    function closeGroups() { zone = 'grid'; panel(false); gl.focus(false); draw(); }
+    function closeGroups() { zone = 'grid'; gm.close(); draw(); }
     function pick(g) { if (g.id === 'past') { closeGroups(); return F.openCarta(); } zap.group(g.id); top = Math.max(0, zap.i - 2); col = 0; w0 = base(); closeGroups(); }
     function shift(p) { var n = Date.now(); if (p[0] <= n && p[1] > n) { w0 = base(); ft = n; return; } if (p[0] < w0) w0 = Math.floor(p[0] / HALF) * HALF; else if (p[0] >= w0 + SPAN - HALF) w0 = Math.floor(p[0] / HALF) * HALF - HALF / 2; ft = Math.max(p[0], w0) + 1; }
 
@@ -195,16 +205,16 @@
     }
     function gmenu(g) {
       if (/^(fav|recent|past|\*)$/.test(g.id)) return;
-      ui.choose(g.n, [{ n: 'Ocultar este grupo', act: function () { F.grp.hide([g.id], true); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puede mostrarlo en Ajustes'); } }, { n: 'Gestionar grupos', act: function () { F.app.go('groups', { kind: 'live' }); } }, { n: 'Cancelar' }]);
+      ui.choose(g.n, [{ n: 'Ocultar este grupo', act: function () { F.grp.hide([g.id], true); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puedes mostrarlo en Ajustes'); } }, { n: 'Gestionar grupos', act: function () { F.app.go('groups', { kind: 'live' }); } }, { n: 'Cancelar' }]);
     }
 
     s.key = function (k) {
       var c = cur(), l, p, j;
       if (zone === 'groups') {
-        if (k === 'up') gl.move(-1); else if (k === 'down') gl.move(1); else if (k === 'chup') gl.page(-1); else if (k === 'chdn') gl.page(1);
-        else if (k === 'ok' || k === 'right') pick(gl.cur()); else if (k === 'hold') gmenu(gl.cur());
-        else if (k === 'left') { toRail(); } else if (k === 'back') { if (gBack) { toRail(); } else closeGroups(); }
-        gc.textContent = countOf(gl); return;
+        if (gm.move(k)) return;
+        if (k === 'ok' || k === 'right') pick(gl.cur()); else if (k === 'hold') gmenu(gl.cur());
+        else if (k === 'left' || k === 'back' && gBack) gm.rail(); else if (k === 'back') closeGroups();
+        return;
       }
       if (F.digits(k, function (f) { if (zap.list.indexOf(f) < 0) zap.group('*', f.k); else zap.i = zap.list.indexOf(f); tune(f); draw(); })) return;
       var v = vw();
@@ -240,9 +250,9 @@
       if (k === 'play' || k === 'playpause') return tune(c, true);
       if (k === 'guide') { w0 = base(); col = 0; draw(); }
     };
-    s.railBack = function () { if (zone === 'groups') { F.show(gp, true); gl.focus(true); } else draw(); };
+    s.railBack = function () { if (zone === 'groups') gm.back(); else draw(); };
     s.enter = function (a) {
-      panel(false); zone = 'grid'; col = 0; w0 = base();
+      gm.close(); zone = 'grid'; col = 0; w0 = base();
       pl.rect(136, PY, 640, 360);
       if (!F.src.pl) return;
       if (a.fresh || s.src !== F.src.live) { s.src = F.src.live; var last = F.store.last(F.src.pl.id); zap.group(zap.gid, last); if (!zap.list.length) zap.group('*', last); }
@@ -281,9 +291,9 @@
     var state = el('div', 'state'), stx = el('div'), subs = el('div', 'subs'); state.appendChild(stx);
     var side = el('div', 'side'), sh = el('h2', 'cut'), sp = el('div', 'pos');
     var cl = new ui.VList({ x: 24, y: 96, w: 752, h: 880, ih: 97, gap: 3, cls: 'chr',
-      make: function (n) { n.no = el('div', 'no dim'); n.lg = ui.logo(); n.fv = ui.star(); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); add(n, n.no, n.lg, n.fv, n.nm, n.pg, n.b); },
-      fill: function (n, c) { var now = Date.now(), p = F.epg.at(c, now); ui.setNo(n.no, c.num, !!playing(c)); F.show(n.fv, F.isFav(c)); ui.setLogo(n.lg, c.l, c.n); n.nm.textContent = c.n; n.pg.textContent = p ? p[2] : ''; F.toggle(n, 'one', !p); F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%'; F.toggle(n, 'play', !!playing(c)); } });
-    var gl = groupMenu();
+      make: function (n) { n.no = el('div', 'no'); n.lg = ui.logo(); n.fv = ui.star(); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); add(n, n.no, n.lg, n.fv, n.nm, n.pg, n.b); },
+      fill: function (n, c) { var now = Date.now(), p = F.epg.at(c, now); ui.setOn(n.no, !!playing(c)); F.show(n.fv, F.isFav(c)); ui.setLogo(n.lg, c.l, c.n); n.nm.textContent = c.n; n.pg.textContent = p ? p[2] : ''; F.toggle(n, 'one', !p); F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%'; F.toggle(n, 'play', !!playing(c)); } });
+    var gl = groupMenu(function () { return zap.gid; });
     add(side, sh, sp, cl.el, gl.el); add(e, subs, osd, state, side);
 
     function show(p, keep) {
@@ -315,7 +325,7 @@
       var it = pl.item, j = pl.job, now = Date.now(), d, t, f, p, n; if (!it || !j) return;
       cd.textContent = F.date(now).replace(/\/\d\d(\d\d)$/, '/$1'); ct.nodeValue = F.time(now);
       tech(); F.toggle(osd, 'nolg', mode === 'vod');
-      if (mode !== 'vod') { ui.setLogo(lg, it.l, it.n); t0.textContent = it.num + '. ' + it.n; } else t0.textContent = it.title;
+      if (mode !== 'vod') { ui.setLogo(lg, it.l, it.n); t0.textContent = it.n; } else t0.textContent = it.title;
       if (live) {
         p = F.epg.at(it, now); n = F.epg.next(it, now);
         t1.textContent = p ? p[2] : 'Sin información del programa'; t2.textContent = n ? 'Después, a las ' + F.time(n[0]) + ': ' + n[2] : '';
@@ -486,7 +496,7 @@
       if (k === 'up' || k === 'down' || k === 'info') { var was = panel === 'osd' && focus; buildActs(); show('osd', true); focus = was === 'seek' || (k === 'down' && panel !== 'osd') ? 'acts' : 'seek'; fa.cur = null; buildActs(); draw(); stay(); }
     };
     function status() {
-      var st = pl.state, t = st === 'opening' && !live ? 'Abriendo…' : st === 'buffering' ? 'Cargando…' : st === 'retry' ? pl.err + '. Reintento ' + pl.tries + ' de ' + (pl.max - 1) : st === 'error' ? pl.err + '. Pulse OK para reintentar.' : '';
+      var st = pl.state, t = st === 'opening' && !live ? 'Abriendo…' : st === 'buffering' ? 'Cargando…' : st === 'retry' ? pl.err + '. Reintento ' + pl.tries + ' de ' + (pl.max - 1) : st === 'error' ? pl.err + '. Pulsa OK para reintentar.' : '';
       F.show(state, !!t); stx.textContent = t;
     }
     function begin() { mode = pl.mode; live = mode === 'live'; target = null; lag = false; subs.textContent = ''; fa.cur = null; focus = live ? null : 'seek'; buildActs(); show('osd'); focus = live ? null : 'seek'; status(); }

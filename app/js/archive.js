@@ -45,8 +45,8 @@
     /* Sin elegir ninguna, la vista de directo; la guía por horas aquí es una lista */
     function setView() {
       var t = F.store.set(), v = t.vca || (t.vch === 'grid' ? 'grid' : 'list'), old = gr, g = v === 'grid'; if (v === view) return; view = v;
-      gr = new ui.VList({ x: 648, y: 156, w: g ? 1212 : 1198, h: 924, ih: g ? 231 : 115, cols: g ? 5 : 1, gap: g ? 14 : 8, gapx: g ? 14 : 0, cls: g ? 'ct cc' : 'ct cr',
-        make: function (n) { n.lg = ui.logo(); n.fv = ui.star(); n.nm = el('div', g ? 'nm two' : 'nm cut'); n.dy = el('div', 'dy dim cut'); add(n, n.lg, n.fv, n.nm, g ? null : n.dy); },
+      gr = new ui.VList({ x: 648, y: 156, w: g ? 1212 : 1198, h: 924, ih: g ? 184 : 115, cols: g ? 4 : 1, gap: g ? 14 : 8, gapx: g ? 14 : 0, cls: g ? 'ct cc' : 'ct cr',
+        make: function (n) { n.lg = ui.logo(); n.fv = ui.star(); n.nm = el('div', 'nm cut'); n.dy = el('div', 'dy dim cut'); add(n, n.lg, n.fv, n.nm, g ? null : n.dy); },
         fill: function (n, c) { ui.setLogo(n.lg, c.l, c.n); F.show(n.fv, F.isFav(c)); n.nm.textContent = c.n; n.dy.textContent = F.daysText(c); } });
       if (old) { e.replaceChild(gr.el, old.el); gr.set(old.items, old.i); gr.focus(old.foc); }
     }
@@ -62,7 +62,7 @@
     function head() {
       var c = gr.cur(), g = gl.cur(), on = zone === 'grid' && c; F.show(tip, !!on); F.toggle(meta, 'short', !!on); clock.textContent = F.time(Date.now());
       h.textContent = on ? c.n : g ? g.n : ''; meta.textContent = on ? F.daysText(c) : gr.items.length ? F.num(gr.items.length) + (gr.items.length === 1 ? ' canal' : ' canales') : '';
-      none.textContent = gr.items.length ? '' : 'Los grupos con programas anteriores están ocultos. Puede mostrarlos en Ajustes.'; F.show(none, !gr.items.length);
+      none.textContent = gr.items.length ? '' : 'Los grupos con programas anteriores están ocultos. Puedes mostrarlos en Ajustes.'; F.show(none, !gr.items.length);
     }
     function load(at) { var g = gl.cur(); cat = g ? g.id : '*'; gl.draw(); gr.set(of(cat), at || 0); head(); }
     function reset(keep) { var l = cats(), i = 0; l.forEach(function (g, j) { if (g.id === cat) i = j; }); gl.set(l, i); load(keep ? gr.i : 0); if (!gr.items.length) toCats(); }

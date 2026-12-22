@@ -217,7 +217,7 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> "No hay conexión con el servidor"
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "El servidor tarda demasiado en responder"
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> when (val c = (e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode) {
-            404 -> "El servidor no encuentra esta emisión"; 401, 403 -> "El servidor rechaza la reproducción (HTTP $c). Compruebe el límite de conexiones y el User-Agent"; else -> "El servidor respondió HTTP $c" }
+            404 -> "El servidor no encuentra esta emisión"; 401, 403 -> "El servidor rechaza la reproducción (HTTP $c). Comprueba el límite de conexiones y el User-Agent"; else -> "El servidor respondió HTTP $c" }
         in 3000..3999 -> "El formato de esta emisión no es válido"
         in 4000..5999 -> "Este dispositivo no admite este formato"
         else -> "No se pudo reproducir"

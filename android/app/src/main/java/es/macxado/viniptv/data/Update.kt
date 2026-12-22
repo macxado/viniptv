@@ -31,11 +31,23 @@ fun newer(a: String, b: String): Boolean {
     return false
 }
 
+private val APPS = setOf("Samsung", "Android", "Android TV", "Windows", "TV")
+/** Notas de una versión (`CHANGELOG.md`) para enseñarlas en la app [me]: sin lo que es solo de otras ni apartados vacíos. Mismas cuentas que `N.text` en `news.js`. */
+fun notesFor(body: String, me: String): String { val out = ArrayList<String>()
+    for (raw in body.lines()) { var l = raw.trim().replace("**", ""); if (l.isEmpty() || "Full Changelog" in l) continue
+        val item = l.startsWith("- ") || l.startsWith("* ")
+        if (!item) { l = l.trimStart('#').trim(); if (out.lastOrNull()?.startsWith("•") == false) out.removeAt(out.lastIndex); out += l; continue }
+        l = l.drop(2).trim(); val to = l.substringBefore(": ", "").split(", ", " y ")
+        if (to.all { it in APPS }) { if (to.none { it == me || me == "Android TV" && (it == "TV" || it == "Android") }) continue; l = l.substringAfter(": ").replaceFirstChar { it.uppercase() } }
+        out += "• $l" }
+    if (out.lastOrNull()?.startsWith("•") == false) out.removeAt(out.lastIndex)
+    return out.mapIndexed { i, l -> if (i > 0 && !l.startsWith("•")) "\n$l" else l }.joinToString("\n").take(1500) }
+
 /**
  * Actualizaciones sin tienda: mira la última versión publicada en GitHub, la descarga y se la entrega al instalador del sistema.
  * Solo se instala si el archivo coincide con la suma que publica GitHub. Además, Android exige que lleve la misma firma que la app instalada.
  */
-class Update(private val host: Host, http: OkHttpClient, private val scope: CoroutineScope, private val now: String = BuildConfig.VERSION_NAME, private val api: String = BuildConfig.NOVEDADES) {
+class Update(private val host: Host, http: OkHttpClient, private val scope: CoroutineScope, private val me: () -> String = { "Android" }, private val now: String = BuildConfig.VERSION_NAME, private val api: String = BuildConfig.NOVEDADES) {
     enum class S { IDLE, CHECKING, NEW, LOADING, READY, ERROR }
     var state by mutableStateOf(S.IDLE); private set
     var found by mutableStateOf<Release?>(null); private set
@@ -58,21 +70,20 @@ class Update(private val host: Host, http: OkHttpClient, private val scope: Coro
         try {
             val r = runInterruptible(Dispatchers.IO) { net.newCall(Request.Builder().url(api).header("User-Agent", "VINIPTV").header("Accept", "application/vnd.github+json").build()).execute().use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); read(it.body.string()) } }
             checked = System.currentTimeMillis(); if (r == null) { state = S.IDLE; found = null } else { state = if (was == S.READY && found?.v == r.v) S.READY else S.NEW; found = r; then(r) }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Buscar actualizaciones", e); state = S.ERROR; error = "No se pudo comprobar. Revise la conexión" }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Buscar actualizaciones", e); state = S.ERROR; error = "No se pudo comprobar. Revisa la conexión" }
     } }
     /** Nulo si no hay nada posterior o no trae archivo para este sistema con su suma. */
     internal fun read(t: String): Release? { val a = json.decodeFromString(Answer.serializer(), t); val v = a.tag_name.removePrefix("v"); if (a.draft || a.prerelease || !newer(v, now)) return null
         val f = a.assets.firstOrNull { it.name.endsWith(host.packageEnd) } ?: return null; val sha = f.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase() ?: return null
         return Release(v, notes(a.body.orEmpty()), f.browser_download_url, f.size, sha) }
-    /** Las notas que genera GitHub son solo un enlace: no dicen nada. */
-    private fun notes(b: String) = b.lines().filterNot { "Full Changelog" in it || it.isBlank() }.joinToString("\n") { it.trim().removePrefix("## ").replace(Regex("^[*-] "), "• ").replace("**", "") }.take(1500)
+    private fun notes(b: String) = notesFor(b, me())
 
     /** Descarga, comprueba e instala. Si ya estaba descargada, solo instala. */
     fun install() { val r = found ?: return; if (state == S.LOADING) return; file?.takeIf { state == S.READY && it.exists() }?.let { return hand(it) }
         state = S.LOADING; part = 0f; error = ""
         job = scope.launch { try {
             val f = runInterruptible(Dispatchers.IO) { fetch(r) }; file = f; state = S.READY; hand(f)
-        } catch (e: CancellationException) { state = S.NEW; throw e } catch (e: Exception) { Log.add("Descargar la actualización", e); state = S.ERROR; error = if (e is BadSum) "El archivo descargado no es correcto. No se ha instalado" else "No se pudo descargar. Inténtelo de nuevo" } } }
+        } catch (e: CancellationException) { state = S.NEW; throw e } catch (e: Exception) { Log.add("Descargar la actualización", e); state = S.ERROR; error = if (e is BadSum) "El archivo descargado no es correcto. No se ha instalado" else "No se pudo descargar. Inténtalo de nuevo" } } }
     fun cancel() { job?.cancel(); if (state == S.LOADING) state = S.NEW }
     private fun hand(f: File) { val e = host.install(f); if (e != null) { state = S.ERROR; error = e } }
     private class BadSum : IOException("La suma no coincide")

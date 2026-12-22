@@ -17,7 +17,7 @@ import java.util.Locale
 @Composable fun rememberVoice(fail: (String) -> Unit, done: (String) -> Unit): (() -> Unit)? {
     val ctx = LocalContext.current; val put by rememberUpdatedState(done); val say by rememberUpdatedState(fail)
     val ask = remember { val l = Locale.getDefault(); Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (l.language == "es") l.toLanguageTag() else "es-ES").putExtra(RecognizerIntent.EXTRA_PROMPT, "Diga qué desea buscar").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (l.language == "es") l.toLanguageTag() else "es-ES").putExtra(RecognizerIntent.EXTRA_PROMPT, "Di qué quieres buscar").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION) }   // no es salir de la app: el vídeo no debe pasar a la ventana flotante
     val can = remember { ask.resolveActivity(ctx.packageManager) != null }
     val run = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->

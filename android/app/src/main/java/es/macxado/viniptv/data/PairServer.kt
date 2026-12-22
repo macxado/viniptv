@@ -44,7 +44,7 @@ class PairServer(private val m: AppModel, private val sel: String?, private val 
         val g = Regex("^/([a-z2-9]{8})(/[a-z]+)?$").find(head.getOrElse(1) { "" }.substringBefore('?'))
         if (g == null || g.groupValues[1] != code) { if (g != null && ++bad > 20) close(); return send(c, 403, GONE, "text/html") }
         when (g.groupValues[2]) {
-            "" -> { m.scope.launch { if (n == 0) say("Móvil conectado. Introduzca los datos.", false) }; send(c, 200, page, "text/html") }
+            "" -> { m.scope.launch { if (n == 0) say("Móvil conectado. Escribe los datos.", false) }; send(c, 200, page, "text/html") }
             "/info" -> send(c, 200, info().toString())
             "/state" -> send(c, 200, buildJsonObject { put("n", n); put("state", state); put("msg", msg) }.toString())
             "/send" -> {
@@ -76,11 +76,11 @@ class PairServer(private val m: AppModel, private val sel: String?, private val 
         val p = try { Source.check(b.copy(name = t("name") ?: b.name, server = t("server") ?: b.server, user = t("user") ?: b.user, ua = t("ua") ?: b.ua, alt = t("alt") ?: b.alt, fmt = t("fmt")?.takeIf { it == "ts" || it == "m3u8" }.orEmpty(), okFmt = "",
             pass = t("pass").orEmpty().ifEmpty { b.pass }, url = t("url").orEmpty().ifEmpty { b.url }, epgUrl = t("epgUrl").orEmpty().ifEmpty { b.epgUrl })) } catch (e: IllegalArgumentException) { return done(false, e.message + ".") }
         say("Comprobando «${p.name}»…", false)
-        m.save(p, { say(it, false) }) { e, code -> if (e == null) done(true, if (old != null) "Cambios guardados." else "Lista añadida. Disponible en la TV.") else done(false, "$e." + if (code == 401 || code == 403) " Pruebe con otro User-Agent." else "") }
+        m.save(p, { say(it, false) }) { e, code -> if (e == null) done(true, if (old != null) "Cambios guardados." else "Lista añadida. Disponible en la TV.") else done(false, "$e." + if (code == 401 || code == 403) " Prueba con otro User-Agent." else "") }
     }
     companion object {
         private const val ABC = "abcdefghjkmnpqrstuvwxyz23456789"; private val PORTS = listOf(8741, 8742, 8743)
-        private const val GONE = "<!doctype html><meta name=viewport content='width=device-width'><title>VINIPTV</title><body style='font:18px/1.5 system-ui,sans-serif;background:#000;color:#fff;padding:3em 1.5em'><h1 style='font-size:26px'>El código ha caducado</h1><p>Abra en la TV «Con el móvil» y escanee el código QR.</p>"
+        private const val GONE = "<!doctype html><meta name=viewport content='width=device-width'><title>VINIPTV</title><body style='font:18px/1.5 system-ui,sans-serif;background:#000;color:#fff;padding:3em 1.5em'><h1 style='font-size:26px'>El código ha caducado</h1><p>Abre en la TV «Con el móvil» y escanea el código QR.</p>"
         fun address(): String? = runCatching { NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }.sortedBy { if (it.name.startsWith("eth")) 0 else if (it.name.startsWith("wlan")) 1 else 2 }
             .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress }.getOrNull()
     }

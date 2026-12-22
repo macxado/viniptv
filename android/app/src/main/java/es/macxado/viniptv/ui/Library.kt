@@ -27,7 +27,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -58,9 +58,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-const val CATS_FAV = "@fav"
+const val CATS_FAV = "@fav"; const val CATS_DL = "@descargas"
 /** Lo que hay que recordar al ir y volver de una ficha o de otra pestaña. */
-class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by mutableStateOf(""); var items by mutableStateOf<List<VodItem>?>(null); var loaded = ""; var err by mutableStateOf(""); var retry by mutableIntStateOf(0); var of: Any? = null; var last = ""; val grid = LazyGridState() }
+class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by mutableStateOf(""); var items by mutableStateOf<List<VodItem>?>(null); var loaded = ""; var err by mutableStateOf(""); var retry by mutableIntStateOf(0); var of: Any? = null; var last = ""; val grid = LazyGridState()
+    /* En la tele. [menu]: categorías abiertas, con la fila [mi]; [back]: se salió de ellas al menú principal; [jump]: llevar el foco al primer título en cuanto lo haya. */
+    var menu by mutableStateOf(false); var mi by mutableIntStateOf(0); var back = false; var ask = false; var jump by mutableStateOf(false)
+    fun hold(fr: FocusRequester) { ask = true; runCatching { fr.requestFocus() } }
+    fun pick(m: AppModel, g: GroupRow) { menu = false; last = ""; if (g.id == CATS_DL) m.pages += Page.Downloads else { cat = g.id; jump = true } }
+}
+/** Categorías de una videoteca en la tele, con el mismo panel que los grupos de Directo. */
+fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = listOf(GroupRow(CATS_FAV, "Favoritos", m.store.user.vfav.count { it.kind == kind }), GroupRow(CATS_DL, "Descargas", m.dl.all.count { it.kind == kind })) + m.src.shown(kind, m.src.dress(kind, s.cats.orEmpty())).map { GroupRow(it.id, it.n, it.c.takeIf { n -> n > 0 }) }
 
 @Composable fun LibraryScreen(m: AppModel, kind: String, s: LibState, bottom: Dp) {
     val data = m.src.live
@@ -80,6 +87,8 @@ class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by muta
     LaunchedEffect(cats) { val l = s.cats ?: return@LaunchedEffect; val see = m.src.shown(kind, m.src.dress(kind, l)); if (s.cat.isNotEmpty() && s.cat != CATS_FAV && see.none { it.id == s.cat }) s.cat = see.firstOrNull()?.id ?: CATS_FAV }
     LaunchedEffect(s.cat, cats.size) { val i = cats.indexOfFirst { it.id == s.cat }; if (i >= 0) row.reveal(i + (if (many) 3 else 2)) }
     val tv = LocalTv.current; val view = m.store.settings.vvod; val rows = view == "list"; val small = view == "small"; val gap = if (rows) 0.dp else if (tv) 18.dp else if (small) 8.dp else 12.dp
+    val top = remember { FocusRequester() }
+    if (tv) LaunchedEffect(s.jump, list) { if (!s.jump || list == null) return@LaunchedEffect; if (list.isNotEmpty()) { s.grid.scrollToItem(0); withFrameNanos {}; if (!runCatching { top.requestFocus() }.getOrDefault(false)) { s.grid.scrollToItem(if (going.isEmpty()) 1 else 2); withFrameNanos {}; runCatching { top.requestFocus() } } }; s.jump = false }
     LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (PC) (if (small) 104.dp else 150.dp) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().topPadding().bar(s.grid), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
         val low = if (rows) 18.dp else 0.dp
         item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp, bottom = low), verticalAlignment = Alignment.CenterVertically) { Text(if (kind == MOVIE) "Películas" else "Series", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
@@ -88,7 +97,8 @@ class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by muta
             Text("Continuar viendo", style = type.titleMediumEmphasized, modifier = Modifier.padding(bottom = 10.dp))
             LazyRow(Modifier.bleed(20.dp).sideways(past), past, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(going, { it.it.id }) { p -> GoingCard(m, kind, p) } }
         } }
-        item("grupos", { GridItemSpan(maxLineSpan) }) { LazyRow(Modifier.padding(bottom = low / 2).bleed(20.dp).sideways(row), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (tv) item("grupo", { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(bottom = low / 2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LeftMark(); Line(if (s.cat == CATS_FAV) "Favoritos" else cats.firstOrNull { it.id == s.cat }?.n.orEmpty(), type.titleMediumEmphasized); if (!list.isNullOrEmpty()) Text(many(list.size, "título", "títulos"), color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
+        else item("grupos", { GridItemSpan(maxLineSpan) }) { LazyRow(Modifier.padding(bottom = low / 2).bleed(20.dp).sideways(row), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Pill("Favoritos", s.cat == CATS_FAV, icon = Icons.Rounded.Star) { s.cat = CATS_FAV } }
             item("@descargas") { Pill("Descargas", false, icon = Icons.Rounded.Download, count = m.dl.all.count { it.kind == kind }.takeIf { it > 0 }) { m.pages += Page.Downloads } }
             if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(kind, cats, s.cat) { s.cat = it } } }
@@ -97,10 +107,10 @@ class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by muta
         when {
             s.err.isNotEmpty() && s.cat != CATS_FAV -> item(span = { GridItemSpan(maxLineSpan) }) { Blank("No se pudo cargar", s.err, Modifier.bleed(12.dp), "Reintentar") { s.retry++ } }
             list == null -> item(span = { GridItemSpan(maxLineSpan) }) { Loading(Modifier.fillMaxWidth().height(260.dp)) }
-            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Blank(if (s.cat == CATS_FAV) "Sin favoritos" else "Grupo vacío", if (s.cat == CATS_FAV) if (PC) "Haga clic con el botón derecho en una carátula para añadirla." else if (tv) "Mantenga pulsado OK sobre un título para añadirlo." else "Mantenga pulsada una carátula para añadirla." else "El servidor no ofrece títulos en este grupo.", Modifier.bleed(12.dp)) }
-            else -> items(list, { it.id }, contentType = { view }) { x ->
+            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Blank(if (s.cat == CATS_FAV) "Sin favoritos" else "Grupo vacío", if (s.cat == CATS_FAV) if (PC) "Haz clic con el botón derecho en una carátula para añadirla." else if (tv) "Mantén pulsado OK sobre un título para añadirlo." else "Mantén pulsada una carátula para añadirla." else "El servidor no ofrece títulos en este grupo.", Modifier.bleed(12.dp)) }
+            else -> itemsIndexed(list, { _, x -> x.id }, contentType = { _, _ -> view }) { i, x -> val at = if (tv && i == 0) Modifier.focusRequester(top) else Modifier
                 val hold = { m.sheet = Sheet(x.n, listOfNotNull(Option(if (m.isFav(kind, x)) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(kind, x) }, if (tv) Option("Cambiar la vista", VOD_VIEWS.first { it.first == view }.second) { m.chooseVodView() } else null)) }; val open = { s.last = x.id; m.pages += Page.Info(kind, x) }
-                val res = m.res(x); if (rows) VodRow(x, x.id in favIds, x.id == s.last, hold, res, click = open) else PosterCard(x, x.id in favIds, x.id == s.last, hold, small = small, res = res, click = open)
+                val res = m.res(x); if (rows) VodRow(x, x.id in favIds, x.id == s.last, hold, res, at, click = open) else PosterCard(x, x.id in favIds, x.id == s.last, hold, at, small = small, res = res, click = open)
             }
         }
     }
@@ -267,7 +277,7 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
             if (data?.movie != false) item { Pill("Películas", s.on == MOVIE) { s.on = MOVIE } }; if (data?.series != false) item { Pill("Series", s.on == SERIES) { s.on = SERIES } }
         }
         val h = s.hit as Hit?
-        if (h == null) { Text("Introduzca al menos dos letras.", Modifier.padding(20.dp), color.onSurfaceVariant, style = type.bodyLarge); return@Column }
+        if (h == null) { Text("Escribe al menos dos letras.", Modifier.padding(20.dp), color.onSurfaceVariant, style = type.bodyLarge); return@Column }
         LazyColumn(Modifier.fillMaxSize().imePadding().bar(s.list), s.list, contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp)) {
             fun back(k: String): Boolean = s.last == k
             val side = if (tv) Modifier.padding(start = 20.dp, end = 40.dp) else Modifier

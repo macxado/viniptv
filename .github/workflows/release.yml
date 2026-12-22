@@ -17,6 +17,8 @@ jobs:
         run: test -f "VINIPTV-${GITHUB_REF_NAME#v}.wgt"
       - name: APK de Android e instalador de Windows, si se han subido
         run: if git fetch --depth 1 origin apk; then git checkout FETCH_HEAD -- .; else echo "Sin rama apk"; fi; ls -la *.wgt *.apk *.exe || true
-      - run: gh release create "$GITHUB_REF_NAME" "VINIPTV-${GITHUB_REF_NAME#v}.wgt" $(ls *.apk *.exe 2>/dev/null) --title "VINIPTV ${GITHUB_REF_NAME#v}" --generate-notes
+      - name: Notas de la versión, de CHANGELOG.md
+        run: python3 notas.py "$GITHUB_REF_NAME" > notas.md
+      - run: gh release create "$GITHUB_REF_NAME" "VINIPTV-${GITHUB_REF_NAME#v}.wgt" $(ls *.apk *.exe 2>/dev/null) --title "VINIPTV ${GITHUB_REF_NAME#v}" --notes-file notas.md
         env:
           GH_TOKEN: ${{ github.token }}

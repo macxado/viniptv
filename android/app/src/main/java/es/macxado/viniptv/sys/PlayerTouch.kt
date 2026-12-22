@@ -111,7 +111,7 @@ import es.macxado.viniptv.ui.*
             RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Salir de pantalla completa", tint = white) { m.exitFull() }
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                 Line(p.vod?.title ?: pr?.title ?: p.name, type.titleLargeEmphasized, white)
-                Line(when { p.vod != null -> p.vod.sub; p.mode == Mode.ARCHIVE -> "${p.name} · ${dayName(p.prog!!.start)} a las ${time(p.prog.start)}"; pr != null -> "${p.channel!!.num} · ${p.name}"; else -> "" }, type.bodyMedium, soft)
+                Line(when { p.vod != null -> p.vod.sub; p.mode == Mode.ARCHIVE -> "${p.name} · ${dayName(p.prog!!.start)} a las ${time(p.prog.start)}"; pr != null -> p.name; else -> "" }, type.bodyMedium, soft)
                 val q = remember(pb.size, pb.state, pb.tracks, pb.fps) { pb.brief() }; if (q.isNotEmpty()) Line(q, type.bodySmall.copy(fontFeatureSettings = TNUM), soft, Modifier.padding(top = 2.dp))
             }
             Text(time(now), Modifier.padding(horizontal = 12.dp), soft, style = type.titleMedium.copy(fontFeatureSettings = TNUM))

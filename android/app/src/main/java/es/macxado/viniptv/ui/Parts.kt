@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,6 +56,7 @@ import coil3.request.ImageRequest
 import coil3.request.transformations
 import coil3.compose.AsyncImagePainter
 import es.macxado.viniptv.Sheet
+import es.macxado.viniptv.data.Channel
 import es.macxado.viniptv.data.initials
 import kotlinx.coroutines.delay
 
@@ -74,7 +77,7 @@ val LocalTv = staticCompositionLocalOf { false }
 @Composable fun Modifier.picked(on: Boolean, shape: androidx.compose.ui.graphics.Shape, rest: Color = Color.Transparent): Modifier = clip(shape).background(if (on) brand.fill else rest).then(if (on) Modifier.border(2.dp, brand.now, shape) else Modifier)
 /** En la tele, para qué sirve mantener pulsado OK en esta pantalla. */
 @Composable fun HoldHint(what: String, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    Text("OK", Modifier.border(1.dp, color.outline, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp), color.secondary, style = type.labelSmallEmphasized); Text("Mantenga pulsado para $what", color = color.onSurfaceVariant, style = type.bodySmall)
+    Text("OK", Modifier.border(1.dp, color.outline, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp), color.secondary, style = type.labelSmallEmphasized); Text("Mantén pulsado para $what", color = color.onSurfaceVariant, style = type.bodySmall)
 }
 /** Al perder el foco el relleno se quita de golpe, como el color del texto: a medias quedaría texto claro sobre fondo claro. */
 @Composable fun focusFill(on: Boolean, rest: Color = Color.Transparent): Color { val c by animateColorAsState(if (on) brand.focus else rest, if (on) motion.fastEffectsSpec() else androidx.compose.animation.core.snap(), label = "foco"); return if (on) c else rest }
@@ -106,14 +109,32 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
     Text(text, modifier, tint, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
 /** Logo de canal, sin ficha: sus letras se aclaran o se oscurecen según lo que tenga detrás. Mientras carga o si falta, las iniciales. */
-@Composable fun ChannelLogo(url: String, name: String, modifier: Modifier = Modifier) {
+@Composable fun ChannelLogo(url: String, name: String, modifier: Modifier = Modifier, big: Boolean = false) {
     val light = brand.light; var ok by remember(url) { mutableStateOf(false) }
     Box(modifier, contentAlignment = Alignment.Center) {
-        if (!ok) Text(initials(name), style = type.titleMedium, color = color.onSurfaceVariant, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+        if (!ok) Text(initials(name), style = if (big) type.headlineSmallEmphasized else type.titleMedium, color = color.onSurfaceVariant, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
         if (url.isNotEmpty()) AsyncImage(logo(url, light), null, Modifier.fillMaxSize().padding(3.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit, onState = { ok = it is AsyncImagePainter.State.Success })
     }
 }
 @Composable private fun logo(url: String, light: Boolean): ImageRequest { val c = coil3.compose.LocalPlatformContext.current; return remember(url, light) { ImageRequest.Builder(c).data(url).transformations(if (light) Ink.OnLight else Ink.OnDark).build() } }
+
+/**
+ * Canal en cuadrícula, igual en todas las pantallas: el logo manda, grande y centrado, y debajo van el nombre y [note], lo que echan.
+ * El logo ocupa el alto que sobra: [modifier] fija el de la tarjeta. [f]: cuánto lleva el programa. [on]: es el canal que suena.
+ */
+@Composable fun ChannelFace(c: Channel, fav: Boolean, modifier: Modifier, note: String? = null, dim: Boolean = false, f: Float? = null, on: Boolean = false, past: Boolean = false, lines: Int = 1) {
+    val tv = LocalTv.current; val mid = TextAlign.Center; val gap = if (tv) 7.dp else 9.dp
+    Box(modifier.padding(horizontal = gap)) {
+        Column(Modifier.fillMaxSize().padding(top = gap, bottom = gap + 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            ChannelLogo(c.l, c.n, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), true)
+            Line(c.n, (if (tv) type.bodyMediumEmphasized else type.titleSmallEmphasized).copy(lineHeight = 18.sp), modifier = Modifier.padding(top = if (tv) 1.dp else 6.dp), align = mid)
+            if (note != null) Text(note, Modifier.padding(top = 1.dp), if (dim) brand.past else color.secondary, style = type.bodySmall.copy(lineHeight = 15.sp), minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = mid)
+        }
+        if (on) Box(Modifier.padding(top = gap + 2.dp).size(7.dp).background(brand.now, CircleShape))
+        Row(Modifier.align(Alignment.TopEnd).padding(top = gap - 1.dp), Arrangement.spacedBy(3.dp)) { if (past) Icon(Icons.Rounded.Replay, "TV a la carta", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant) }
+        if (f != null) Meter(f, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).padding(horizontal = 4.dp).fillMaxWidth(), if (on) brand.now else color.onSurfaceVariant, 2.dp)
+    }
+}
 
 /** Insignias de calidad: la primera, la resolución, destaca. */
 @Composable fun Badges(l: List<String>, modifier: Modifier = Modifier) = FlowRow(modifier.semantics(true) { contentDescription = "Calidad: " + l.joinToString(", ") }, Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
@@ -200,7 +221,7 @@ val LocalNoBar = staticCompositionLocalOf { false }
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp)) {
             Text(s.title, style = type.headlineSmallEmphasized)
             if (s.sub.isNotEmpty()) Text(s.sub, style = type.bodyMedium.copy(fontFeatureSettings = TNUM), color = color.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-            if (s.body.isNotEmpty()) Text(s.body, style = type.bodyLarge, color = color.secondary, modifier = Modifier.padding(top = 14.dp).widthIn(max = 560.dp))
+            if (s.body.isNotEmpty()) Text(rich(s.body), style = type.bodyLarge, color = color.secondary, modifier = Modifier.padding(top = 14.dp).widthIn(max = 560.dp))
         }
     }
     items(s.facts) { (k, v) -> Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 9.dp), Arrangement.spacedBy(20.dp)) {
@@ -214,3 +235,5 @@ val LocalNoBar = staticCompositionLocalOf { false }
     }
 }
 @Composable fun Head(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = if (LocalTv.current) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
+/** Texto de un panel. Si lleva una lista con «•», los apartados van en negrita: las novedades de una versión. */
+fun rich(t: String) = androidx.compose.ui.text.buildAnnotatedString { append(t); if ("\n•" in t) { var i = 0; for (l in t.split('\n')) { if (l.isNotEmpty() && !l.startsWith("•")) addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), i, i + l.length); i += l.length + 1 } } }

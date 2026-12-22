@@ -59,6 +59,18 @@ class SyncTest {
         now { a.store.removePlaylist("demo") }; until("borrar lista") { b.store.settings.playlists.isEmpty() }
         b.sync.leave(); until("salir") { !b.sync.on }
     }
+    /** La foto se pone en la web y llega a los aparatos; también a uno que ya la dio por recibida con una versión que no sabía de fotos. */
+    @Test fun fotoDePerfil() { assumeTrue(conf.size == 3)
+        val cookie = http.newCall(Request.Builder().url(conf[0] + "/entrar").header("Origin", conf[0]).post(FormBody.Builder().add("correo", conf[1]).add("clave", conf[2]).build()).build()).execute().use { it.header("Set-Cookie")!!.substringBefore(';') }
+        fun web(ruta: String, vararg f: Pair<String, String>) = http.newCall(Request.Builder().url(conf[0] + ruta).header("Cookie", cookie).header("Origin", conf[0]).post(FormBody.Builder().apply { f.forEach { (k, v) -> add(k, v) } }.build()).build()).execute().use { assertEquals(200, it.code) }
+        val a = Box("fa"); a.store.savePlaylist(demoList().copy(id = "demo")); a.link(cookie); until("A sube") { a.sync.at > 0 && a.sync.changed() == 0 }; val b = Box("fb"); b.link(cookie)
+        web("/perfil", "id" to "p1", "nombre" to "Ana", "c" to "3", "foto" to FOTO); web("/perfil", "id" to "", "nombre" to "Uxía", "c" to "2", "foto" to FOTO)
+        until("foto y nombre") { listOf(a, b).all { x -> x.store.settings.profs.let { it.size == 2 && it[0] == Profile("p1", "Ana", 3) && it[1].n == "Uxía" } && x.store.photos.size == 2 } }; val pic = a.store.photos["p1"]!!; assertTrue(pic.startsWith("/9j/")); assertEquals(0, a.sync.changed()); val u = a.store.settings.profs[1].id
+        b.sync.rest(); Thread.sleep(400); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(300)
+        val sh = b.store.load("sombra", Shadow.serializer())!!; b.store.save("sombra", Shadow.serializer(), sh.copy(m = sh.m.mapValues { (k, v) -> if (k.startsWith("foto/")) Mark(0, v.t) else v })); b.store.save("cuenta", Seat.serializer(), b.store.load("cuenta", Seat.serializer())!!.copy(v = 0)); b.store.savePhoto("p1", ""); b.store.savePhoto(u, ""); Thread.sleep(400)
+        val c = Box("fc", b.dir); assertTrue(c.store.photos.isEmpty()); c.sync.wake(); until("al actualizar llegan las fotos") { c.store.photos["p1"] == pic && c.store.photos.size == 2 }; assertEquals(0, c.sync.changed()); assertEquals(pic, a.store.photos["p1"])
+        c.store.savePhoto("p1", ""); until("quitar la foto en un aparato") { "p1" !in a.store.photos }; web("/quitar-perfil", "id" to u); until("eliminar en la web") { a.store.settings.profs.size == 1 && c.store.settings.profs.size == 1 && a.store.photos.isEmpty() }
+    }
     /** La otra mitad está en una Samsung simulada que comparte la cuenta. Solo con CRUCE=1. */
     @Test fun conSamsung() { assumeTrue(conf.size == 3 && System.getenv("CRUCE") == "1")
         val cookie = http.newCall(Request.Builder().url(conf[0] + "/entrar").header("Origin", conf[0]).post(FormBody.Builder().add("correo", conf[1]).add("clave", conf[2]).build()).build()).execute().use { it.header("Set-Cookie")!!.substringBefore(';') }

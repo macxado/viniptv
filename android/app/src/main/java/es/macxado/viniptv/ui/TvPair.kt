@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
         }
         Column(Modifier.weight(1f)) {
             Text("Configurar desde el móvil", style = type.displaySmallEmphasized)
-            listOf("Conecte el móvil a la misma red que la TV.", "Escanee el código con el móvil.", "Introduzca los datos y envíelos.").forEachIndexed { i, t -> Row(Modifier.padding(top = if (i == 0) 22.dp else 10.dp)) { Text("${i + 1}", Modifier.width(26.dp), color.onSurfaceVariant, style = type.bodyLargeEmphasized); Text(t, color = color.secondary, style = type.bodyLarge) } }
+            listOf("Conecta el móvil a la misma red que la TV.", "Escanea el código con el móvil.", "Escribe los datos y envíalos.").forEachIndexed { i, t -> Row(Modifier.padding(top = if (i == 0) 22.dp else 10.dp)) { Text("${i + 1}", Modifier.width(26.dp), color.onSurfaceVariant, style = type.bodyLargeEmphasized); Text(t, color = color.secondary, style = type.bodyLarge) } }
             Text(say, Modifier.padding(top = 24.dp).heightIn(min = 48.dp), if (bad) color.error else color.onSurface, style = type.titleMediumEmphasized)
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp)) {
                 if (bad && url == null) Act("Otro código") { turn++ }

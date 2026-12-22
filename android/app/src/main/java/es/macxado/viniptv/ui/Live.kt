@@ -48,7 +48,7 @@ val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boole
     if (wide) Row(Modifier.fillMaxSize().topPadding()) {
         Column(Modifier.weight(.44f).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) {
             if (live != null) { Preview(m, Modifier.clip(MaterialTheme.shapes.extraLarge)); NowBlock(m, now, Modifier.padding(top = 4.dp), long = true) }
-            else Blank("Directo", if (PC) "Seleccione un canal. Púlselo de nuevo para ampliarlo a toda la ventana." else "Seleccione un canal. Púlselo de nuevo para verlo a pantalla completa.")
+            else Blank("Directo", if (PC) "Elige un canal. Púlsalo otra vez para ampliarlo a toda la ventana." else "Elige un canal. Púlsalo otra vez para verlo a pantalla completa.")
         }
         Column(Modifier.weight(.56f).fillMaxHeight()) { Filters(m, true); Channels(m, now, bottom) }
     } else Column(Modifier.fillMaxSize()) {
@@ -132,9 +132,9 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     val u = m.store.user; val data = m.src.live; val gid = m.gid
     val list = remember(data, gid, u.hidden, if (gid == Source.FAV) u.fav else null, if (gid == Source.RECENT) u.recent else null) { m.zap }
     if (list.isEmpty()) return when (gid) {
-        Source.FAV -> Blank("Sin favoritos", if (PC) "Haga clic con el botón derecho en un canal para añadirlo." else "Mantenga pulsado un canal para añadirlo.", action = "Ver todos los canales") { m.gid = Source.ALL }
+        Source.FAV -> Blank("Sin favoritos", if (PC) "Haz clic con el botón derecho en un canal para añadirlo." else "Mantén pulsado un canal para añadirlo.", action = "Ver todos los canales") { m.gid = Source.ALL }
         Source.RECENT -> Blank("Nada reciente", "Aquí aparecerán los últimos canales vistos.", action = "Ver todos los canales") { m.gid = Source.ALL }
-        else -> Blank("Sin canales", "Este grupo no tiene canales. Actualice la lista en Ajustes.")
+        else -> Blank("Sin canales", "Este grupo no tiene canales. Actualiza la lista en Ajustes.")
     }
     val playing = m.pb.play?.takeIf { it.mode == Mode.LIVE }?.channel?.k
     val view = m.chView(false); if (view == "guide") return Timeline(m, list, playing, now, bottom)
@@ -153,20 +153,12 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
 /** El canal guarda sus programas anteriores. */
 @Composable private fun PastMark(modifier: Modifier) = Icon(Icons.Rounded.Replay, "TV a la carta", modifier, tint = color.onSurfaceVariant)
 
-/** Canal en cuadrado: el logo manda; debajo, el nombre y lo que echan. */
 @Composable private fun ChannelTile(m: AppModel, c: Channel, on: Boolean, now: Long) {
     LaunchedEffect(c.k) { m.epg.want(c) }
     m.epg.version; val p = m.epg.at(c, now); val b = brand
-    Column(Modifier.fillMaxWidth().heightIn(min = 124.dp).clip(MaterialTheme.shapes.large).background(if (on) color.surfaceContainerHighest else b.cell)
-        .menu { m.showChannel(c) }.combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on && m.pb.state != PState.ERROR) m.full = true else m.tune(c) }.padding(10.dp)) {
-        Box(Modifier.fillMaxWidth()) {
-            ChannelLogo(c.l, c.n, Modifier.size(52.dp))
-            Row(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { if (c.a > 0) PastMark(Modifier.size(13.dp)); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); Text("${c.num}", style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = b.past) }
-        }
-        Line(c.n, type.titleSmallEmphasized, modifier = Modifier.padding(top = 9.dp))
-        Line(p?.title ?: "Sin guía", type.bodySmall, if (p == null) b.past else color.secondary, Modifier.padding(top = 1.dp))
-        if (p != null) Meter((now - p.start).toFloat() / (p.end - p.start), Modifier.padding(top = 8.dp).fillMaxWidth(), if (on) b.now else color.onSurfaceVariant, 2.dp)
-    }
+    ChannelFace(c, m.isFav(c), Modifier.fillMaxWidth().height(if (PC) 148.dp else 138.dp).clip(MaterialTheme.shapes.large).background(if (on) color.surfaceContainerHighest else b.cell)
+        .menu { m.showChannel(c) }.combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on && m.pb.state != PState.ERROR) m.full = true else m.tune(c) },
+        p?.title ?: "Sin guía", p == null, p?.let { (now - it.start).toFloat() / (it.end - it.start) }, on, c.a > 0, 2)
 }
 
 @Composable private fun ChannelRow(m: AppModel, c: Channel, on: Boolean, now: Long) {
@@ -183,9 +175,6 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
             Line(p?.title ?: "Sin guía", type.bodyMedium, if (p == null) brand.past else color.secondary, Modifier.padding(top = 1.dp))
             if (p != null) Meter((now - p.start).toFloat() / (p.end - p.start), Modifier.padding(top = 8.dp).fillMaxWidth(), if (on) brand.now else color.onSurfaceVariant, 2.dp)
         }
-        Column(Modifier.widthIn(min = 40.dp), horizontalAlignment = Alignment.End) {
-            Text("${c.num}", style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = brand.past)
-            if (p != null) Text(time(p.end), style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = color.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "Termina a las ${time(p.end)}" })
-        }
+        if (p != null) Text(time(p.end), style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = color.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = "Termina a las ${time(p.end)}" })
     }
 }

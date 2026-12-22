@@ -12,6 +12,10 @@ services:
     security_opt: ["no-new-privileges:true"]
     environment:
       URL: https://viniptv.ejemplo.com
+      # Aviso de privacidad (/privacidad): el RGPD obliga a decir quién responde de los datos y cómo escribirle.
+      RESPONSABLE: Nombre y apellidos
+      CONTACTO: privacidad@ejemplo.com
+      COPIAS: ""   # dónde se guardan las copias de seguridad y cuánto tiempo; vacío, si no hay
       CLAVE: /run/clave
       GOOGLE_ID: ${GOOGLE_ID:-}
       GOOGLE_SECRETO: ${GOOGLE_SECRETO:-}

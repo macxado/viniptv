@@ -12,7 +12,7 @@
 
   F.screens.who = function () {
     var s = { who: true }, e = s.el = el('div', 'screen who bg'), panel = el('div', 'panel'), box = el('div', 'faces'), fa = new ui.Focus(box), boot, w = ui.mark('icon', 74);
-    add(panel, w, el('h1', null, '¿Quién está viendo?'), el('p', null, 'Seleccione un perfil.'), box); e.appendChild(panel);
+    add(panel, w, el('h1', null, '¿Quién está viendo?'), el('p', null, 'Elige un perfil.'), box); e.appendChild(panel);
     function tile(face, name, act) { var n = el('div', 'fc f'); add(n, face, el('span', 'cut', name)); n.act = act; box.appendChild(n); return n; }
     function build() {
       var S = F.store.set(); F.clear(box); fa.cur = null;
@@ -28,7 +28,7 @@
 
   F.screens.link = function () {
     var s = { norail: true }, e = s.el = el('div', 'screen pair bg'), card = el('div', 'qr'), hole = el('div', 'code'), tx = el('div', 'tx'), ol = el('ol'), addr = el('div', 'addr'), cod = el('div', 'cod'), st = el('div', 'st'), acts = el('div'), fa = new ui.Focus(acts), run = 0;
-    ['Escanee el código con el móvil.', 'Inicie sesión en su cuenta de VINIPTV.', 'Compruebe el código y pulse «Conectar».'].forEach(function (t) { ol.appendChild(el('li', null, t)); });
+    ['Escanea el código con el móvil.', 'Inicia sesión en tu cuenta de VINIPTV.', 'Comprueba el código y pulsa «Conectar».'].forEach(function (t) { ol.appendChild(el('li', null, t)); });
     card.appendChild(hole); add(tx, el('h1', null, 'Conectar la cuenta'), ol, cod, st, acts); add(e, card, addr, tx);
     function say(t, cls) { st.className = 'st ' + (cls || ''); st.textContent = t; }
     function buttons(retry) { F.clear(acts); fa.cur = null; if (retry) acts.appendChild(ui.btn('Otro código', open)); acts.appendChild(ui.btn('Cancelar', function () { F.app.back(F.store.active() ? null : 'welcome'); })); fa.on(); }

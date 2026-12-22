@@ -2,6 +2,8 @@
 """Comprueba el código y genera VINIPTV-<versión>.wgt (sin firmar).   python3 empaquetar.py"""
 import json, os, re, shutil, subprocess, sys, zipfile
 import xml.dom.minidom as minidom
+sys.dont_write_bytecode = True
+from notas import MAX, notas
 R = os.path.dirname(os.path.abspath(__file__)); A = os.path.join(R, 'app'); fallos = []
 leer = lambda p: open(p, encoding='utf-8').read()
 
@@ -33,6 +35,9 @@ cfg = leer(A + '/config.xml'); minidom.parseString(cfg.encode()); ver = re.searc
 if f"VERSION = '{ver}'" not in js['js/util.js']: fallos.append(f'La versión de config.xml ({ver}) no coincide con la de js/util.js')
 for f, que in (('package.json', f'"version": "{ver}"'), ('android/app/build.gradle.kts', f'versionName = "{ver}"')):
     if que not in leer(os.path.join(R, f)): fallos.append(f'La versión de config.xml ({ver}) no coincide con la de {f}: todas las plataformas llevan la misma')
+n = notas(ver)
+if not n: fallos.append(f'CHANGELOG.md no tiene notas de la versión {ver}: son las que enseñan GitHub y las apps')
+elif len(n) > MAX: fallos.append(f'Las notas de la versión {ver} pasan de {MAX} caracteres: las apps las cortarían')
 if 'package="FaroIptv01"' not in cfg: fallos.append('No cambies package="FaroIptv01": la TV perdería las listas guardadas')
 if fallos: print('\n'.join('ERROR  ' + f for f in fallos)); sys.exit(1)
 

@@ -24,7 +24,7 @@ class UpdateTest {
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
     private fun answer(tag: String, digest: String?, url: String = "http://x/a.apk", more: String = "") = """{"tag_name":"$tag","body":"**Novedades**\n* Mejora\n**Full Changelog**: https://x","otro":1$more,"assets":[{"name":"VINIPTV-2.wgt","size":1,"digest":"sha256:00","browser_download_url":"http://x/a.wgt"},{"name":"VINIPTV-Android-2.apk","size":${file.size},"digest":${digest?.let { "\"$it\"" }},"browser_download_url":"$url"}]}"""
 
-    private fun up(api: String = "http://127.0.0.1:1/") = Update(Host(app), OkHttpClient(), CoroutineScope(Dispatchers.Default), "2.4.1", api)
+    private fun up(api: String = "http://127.0.0.1:1/") = Update(Host(app), OkHttpClient(), CoroutineScope(Dispatchers.Default), now = "2.4.1", api = api)
 
     /** Servidor mínimo: / da la versión y /a.apk, el archivo. */
     private fun serve(digest: String, status: Int = 200, use: (String) -> Unit) = ServerSocket(0, 9, InetAddress.getByName("127.0.0.1")).use { s ->
@@ -45,6 +45,11 @@ class UpdateTest {
         assertNull("la misma", u.read(answer("v2.4.1", "sha256:$h"))); assertNull("anterior", u.read(answer("v2.4.0", "sha256:$h"))); assertNull("sin suma no se ofrece", u.read(answer("v2.5.0", null)))
         assertNull("borrador", u.read(answer("v2.5.0", "sha256:$h", more = ",\"draft\":true"))); assertNull("preliminar", u.read(answer("v2.5.0", "sha256:$h", more = ",\"prerelease\":true")))
     }
+
+    /** Cada app enseña lo suyo y lo común. Lo que publica GitHub sale de CHANGELOG.md. */
+    @Test fun notasPorApp() { val b = "## Nuevo\r\n\r\n- Fotos: ponlas en la web.\n- TV: categorías.\n- Android y Windows: descargas.\n\n## Arreglado\n\n- Samsung: logos.\n"
+        assertEquals("Nuevo\n• Fotos: ponlas en la web.\n• Descargas.", notesFor(b, "Android")); assertEquals(notesFor(b, "Android"), notesFor(b, "Windows")); assertEquals("Nuevo\n• Fotos: ponlas en la web.\n• Categorías.\n• Descargas.", notesFor(b, "Android TV"))
+        assertEquals("Nuevo\n• Uno\n\nArreglado\n• Dos", notesFor("## Nuevo\n- Uno\n## Vacío\n- Samsung: x\n## Arreglado\n- Dos", "Android")); assertEquals("", notesFor("**Full Changelog**: https://x", "Android")); assertEquals("", notesFor("## Nuevo\n- Samsung: x", "Windows")) }
 
     @Test fun descarga() = serve(sha(file)) { api -> val u = up(api); var got: Release? = null; u.check { got = it }; wait(u, Update.S.NEW, Update.S.ERROR); assertEquals("2.5.0", got?.v)
         u.install(); wait(u, Update.S.READY, Update.S.ERROR); assertEquals("", u.error); assertEquals(Update.S.READY, u.state); assertArrayEquals(file, File(app.cacheDir, "actualizacion/VINIPTV-2.5.0.apk").readBytes()) }

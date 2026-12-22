@@ -31,7 +31,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 
-@Serializable data class Seat(val token: String = "", val mail: String = "", val off: Long = 0)
+@Serializable data class Seat(val token: String = "", val mail: String = "", val off: Long = 0, /** 2: ya sabe recibir las fotos de perfil */ val v: Int = 0)
 @Serializable data class Mark(val h: Long, val t: Long)
 @Serializable data class Shadow(val rev: Long = 0, val m: Map<String, Mark> = emptyMap(), val p: Set<String> = emptySet())
 @Serializable data class Change(val k: String, val v: JsonElement = JsonNull, val t: Long)
@@ -60,7 +60,9 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     var err by mutableStateOf(""); private set
     var at by mutableStateOf(0L); private set
     private val kick = Queue<Unit>(Queue.CONFLATED); private var job: Job? = null; private var soon: Job? = null; private var awake = false
-    init { store.dirty = ::touched }
+    init { store.dirty = ::touched
+        // Las versiones sin fotos daban por recibidas las que llegaban: se piden otra vez, una sola.
+        if (on && seat.v < 2) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { !it.startsWith("foto/") })); keepSeat(seat.copy(v = 2)) } }
 
     private fun now() = System.currentTimeMillis() + seat.off
     private fun keep(s: Shadow) { if (s != sh) { sh = s; store.save("sombra", Shadow.serializer(), s) } }
@@ -72,7 +74,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         s("id", x.id); s("n", x.n); s("i", x.i); s("l", x.l); if (x.r > 0f) put("r", x.r); s("x", x.x); s("y", x.y); s("u", x.u); s("ua", x.ua); s("ck", x.ck) }
     internal fun flat(all: Boolean): Map<String, JsonElement> {
         val o = LinkedHashMap<String, JsonElement>(); val s = store.settings; fun out(k: String, v: JsonElement?) { if (k.length <= MAX && v != null) o[k] = v }; val one = JsonPrimitive(1)
-        s.profs.forEach { out("perfil/${it.id}", buildJsonObject { put("n", it.n); put("c", it.c) }) }
+        s.profs.forEach { out("perfil/${it.id}", buildJsonObject { put("n", it.n); put("c", it.c) }); out("foto/${it.id}", store.photos[it.id]?.let(::JsonPrimitive)) }
         s.playlists.forEach { p -> out("lista/${p.id}", buildJsonObject { LISTA.forEach { (k, get) -> get(p).let { v -> if (v.isNotEmpty()) put(k, v) } } }) }
         HOUSE.forEach { out("aj/$it", s.aj(it)) }
         s.profs.forEach { p -> if (all || p.id == s.pid) {
@@ -96,11 +98,12 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     }
 
     internal fun apply(l: List<Change>): Did {
-        var s = store.settings; val cur = src.playlist?.id; var open = false; var epg = false; var all = false; val users = LinkedHashMap<String, UserData>(); val fo = HashMap<String, JsonElement>(); val vo = HashMap<String, JsonElement>(); val gone = ArrayList<String>(); val stale = ArrayList<String>()
+        var s = store.settings; val cur = src.playlist?.id; var open = false; var epg = false; var all = false; val users = LinkedHashMap<String, UserData>(); val fo = HashMap<String, JsonElement>(); val vo = HashMap<String, JsonElement>(); val gone = ArrayList<String>(); val stale = ArrayList<String>(); val pics = LinkedHashMap<String, String>()
         fun one(k: String, v: JsonElement?) { val a = k.split('/')
             when {
                 a[0] == "perfil" -> if (v != null) { val p = Profile(a[1], v.str("n"), v.int("c")); s = s.copy(profs = if (s.profs.any { it.id == p.id }) s.profs.map { if (it.id == p.id) p else it } else s.profs + p) }
                     else if (s.profs.size > 1 && s.profs.any { it.id == a[1] }) { if (s.pid == a[1]) { s = s.swap(s.profs.first { it.id != a[1] }.id); open = true }; s.playlists.forEach { gone += ukey(it.id, a[1]) }; s = s.copy(profs = s.profs.filter { it.id != a[1] }, perf = s.perf - a[1]) }
+                a[0] == "foto" -> if (s.profs.any { it.id == a[1] }) pics[a[1]] = (v as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("/9j/") }.orEmpty()
                 a[0] == "lista" -> { val was = s.playlists.firstOrNull { it.id == a[1] }
                     if (v == null) { if (was != null) { s = s.copy(playlists = s.playlists - was, active = if (s.active == was.id) s.playlists.firstOrNull { it.id != was.id }?.id.orEmpty() else s.active); s.profs.forEach { gone += ukey(was.id, it.id) }; stale += was.id; if (cur == was.id) open = true } }
                     else { val n = (was ?: Playlist(a[1], "xtream")).copy(type = v.str("type").ifEmpty { "xtream" }, name = v.str("name"), server = v.str("server"), user = v.str("user"), pass = v.str("pass"), url = v.str("url"), epgUrl = v.str("epgUrl"), ua = v.str("ua"), fmt = v.str("fmt"), alt = v.str("alt"))
@@ -129,6 +132,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         fun <T> List<T>.by(o: JsonElement?, id: (T) -> String): List<T> { val ix = o.strs().withIndex().associate { (i, k) -> k to i }; return sortedBy { ix[id(it)] ?: Int.MAX_VALUE } }
         users.keys.toList().forEach { k -> var u = users[k]!!; fo[k]?.let { o -> u = u.copy(fav = u.fav.by(o) { it }) }; vo[k]?.let { o -> u = u.copy(vfav = u.vfav.by(o) { "${it.kind}/${it.it.id}" }) }; users[k] = u }
         store.commit(s.copy(lastCh = s.lastCh - gone.toSet()), users - gone.toSet(), gone, stale)
+        pics.forEach(store::savePhoto); store.photos.keys.filter { k -> s.profs.none { it.id == k } }.forEach { store.savePhoto(it, "") }
         src.playlist?.let { p -> store.playlist(p.id)?.let { if (it != p && !open) src.touch(it) } }
         val f = flat(all); val m = HashMap(sh.m); l.forEach { m[it.k] = Mark(f[it.k]?.let(::hash) ?: 0, it.t) }
         keep(sh.copy(m = m, p = sh.p - l.mapTo(HashSet()) { it.k }))
@@ -182,7 +186,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
 
     /** Primer enlace: manda lo que ya haya en la cuenta y lo de este dispositivo se suma. */
     suspend fun join(token: String, mail: String) {
-        job?.cancel(); seat = Seat(token, mail); sh = Shadow()
+        job?.cancel(); seat = Seat(token, mail, v = 2); sh = Shadow()
         val r = try { sync(Push(0, emptyList(), System.currentTimeMillis(), equipo = device)) } catch (e: Exception) { seat = Seat(); throw e }
         clock(r); val had = r.cambios.associate { it.k to it.v }
         store.settings.playlists.forEach { p -> if (had["lista/${p.id}"].let { it == null || it == JsonNull }) had.entries.firstOrNull { (k, v) -> k.startsWith("lista/") && v is JsonObject && store.playlist(k.substring(6)) == null && same(p, Playlist("", v.str("type"), server = v.str("server"), user = v.str("user"), pass = v.str("pass"), url = v.str("url"))) }?.let { if ("lista/${p.id}" !in had) store.renamePlaylist(p.id, it.key.substring(6)) } }

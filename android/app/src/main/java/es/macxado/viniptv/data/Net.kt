@@ -62,8 +62,8 @@ class HttpNet(client: OkHttpClient) : Net {
             }
         } catch (e: NetError) { throw e
         } catch (e: java.net.SocketTimeoutException) { throw NetError("El servidor no respondió a tiempo", -1)
-        } catch (e: java.net.UnknownHostException) { throw NetError("Servidor no encontrado. Compruebe la dirección y la conexión")
-        } catch (e: javax.net.ssl.SSLException) { throw NetError("El certificado del servidor no es válido. Pruebe con http://")
+        } catch (e: java.net.UnknownHostException) { throw NetError("Servidor no encontrado. Comprueba la dirección y la conexión")
+        } catch (e: javax.net.ssl.SSLException) { throw NetError("El certificado del servidor no es válido. Prueba con http://")
         } catch (e: InterruptedIOException) { throw e
         } catch (e: java.net.SocketException) { throw NetError("No se pudo conectar con el servidor") }
     }

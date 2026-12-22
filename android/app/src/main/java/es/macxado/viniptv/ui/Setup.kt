@@ -80,7 +80,7 @@ internal fun blank(type: String) = Playlist("p" + java.lang.Long.toString(System
             val on = m.sync.on
             Text(if (on) "Cuenta conectada" else "Empezar", style = type.displaySmallEmphasized)
             if (on) Line(m.sync.mail, type.titleMedium, color.secondary, Modifier.padding(top = 12.dp))
-            Text(if (on) "Aún no tiene listas: añada la de su proveedor aquí o en la web de la cuenta." else "Inicie sesión para recuperar sus listas o añada la de su proveedor.", Modifier.padding(top = 12.dp, bottom = 28.dp), color.onSurfaceVariant, style = type.bodyLarge)
+            Text(if (on) "Aún no tienes listas: añade la de tu proveedor aquí o en la web de la cuenta." else "Inicia sesión para recuperar tus listas o añade la de tu proveedor.", Modifier.padding(top = 12.dp, bottom = 28.dp), color.onSurfaceVariant, style = type.bodyLarge)
             @Composable fun way(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, first: Boolean = false, go: () -> Unit) = Act(text, Modifier.padding(top = if (first) 0.dp else 10.dp).fillMaxWidth(), icon, big = true, soft = !first, left = true, click = go)
             // En la tele se inicia sesión con un código QR; en el móvil, en el navegador.
             if (!on) way("Iniciar sesión", if (tv) Icons.Rounded.QrCode2 else Icons.Rounded.AccountCircle, true) { m.pages += Page.Link }
@@ -98,7 +98,7 @@ internal var LocalClockStill = false
     var p by remember(pg) { mutableStateOf(pg.list) }; var err by remember { mutableStateOf("") }; var busy by remember { mutableStateOf<String?>(null) }; var show by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(!pg.isNew && (pg.list.epgUrl.isNotEmpty() || pg.list.alt.isNotEmpty())) }; var ask by remember { mutableStateOf(false) }
     val x = p.xtream; val general = m.store.settings.ua
-    fun send() { err = ""; busy = "Conectando…"; m.save(p, { busy = it }) { e, code -> busy = null; if (e != null) err = e + if (code == 401 || code == 403) ". Pruebe con otro User-Agent." else "." } }
+    fun send() { err = ""; busy = "Conectando…"; m.save(p, { busy = it }) { e, code -> busy = null; if (e != null) err = e + if (code == 401 || code == 403) ". Prueba con otro User-Agent." else "." } }
     fun go() {
         p = try { Source.check(p.copy(server = p.server.trim(), user = p.user.trim(), pass = p.pass.trim(), url = p.url.trim(), epgUrl = p.epgUrl.trim(), name = p.name.trim())) } catch (e: IllegalArgumentException) { err = e.message + "."; return }
         val alt = if (!p.xtream && pg.isNew) Source.xtreamFromUrl(p.url) else null
@@ -110,7 +110,7 @@ internal var LocalClockStill = false
         if (busy != null) return@Column Loading(Modifier.fillMaxSize(), busy)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).widthIn(max = 560.dp), Arrangement.spacedBy(14.dp)) {
             Text(if (pg.isNew) (if (x) "Xtream Codes" else "Lista M3U") else "Editar lista", style = type.headlineLargeEmphasized)
-            Text(if (x) "Introduzca los datos de su proveedor. El campo Servidor admite la dirección completa con get.php." else "Introduzca la dirección completa de la lista.", color = color.onSurfaceVariant, style = type.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
+            Text(if (x) "Escribe los datos de tu proveedor. El campo Servidor admite la dirección completa con get.php." else "Escribe la dirección completa de la lista.", color = color.onSurfaceVariant, style = type.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
             if (x) {
                 Field("Servidor", p.server, "http://servidor:puerto", KeyboardType.Uri) { v -> val f = Source.xtreamFromUrl(v); p = if (f != null) p.copy(server = f.first, user = f.second, pass = f.third) else p.copy(server = v) }
                 Field("Usuario", p.user, type_ = KeyboardType.Ascii, fill = ContentType.Username) { p = p.copy(user = it) }

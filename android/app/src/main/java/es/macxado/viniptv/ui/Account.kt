@@ -47,8 +47,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Los mismos tonos apagados y en el mismo orden que en la tele Samsung (ui.TINTS). */
 val TINTS = listOf("Arcilla" to Color(0xFF8F5A48), "Salvia" to Color(0xFF5F7360), "Pizarra" to Color(0xFF4D6475), "Arena" to Color(0xFF8A744E), "Vino" to Color(0xFF7A434C), "Ceniza" to Color(0xFF625D56))
 
-@Composable fun Face(p: Profile, size: Dp) = Box(Modifier.size(size).clip(CircleShape).background(TINTS.getOrElse(p.c) { TINTS[0] }.second).clearAndSetSemantics {}, Alignment.Center) {
+/** Foto del perfil sobre su inicial; si no hay o no se puede leer, se ve la inicial. */
+@Composable private fun BoxScope.Photo(b64: String?) { if (b64 == null) return
+    val c = coil3.compose.LocalPlatformContext.current; val r = remember(b64) { coil3.request.ImageRequest.Builder(c).data(runCatching { java.util.Base64.getDecoder().decode(b64) }.getOrDefault(ByteArray(0))).memoryCacheKey("foto-" + b64.hashCode()).build() }
+    coil3.compose.AsyncImage(r, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
+@Composable fun Face(p: Profile, size: Dp, photo: String? = null) = Box(Modifier.size(size).clip(CircleShape).background(TINTS.getOrElse(p.c) { TINTS[0] }.second).clearAndSetSemantics {}, Alignment.Center) {
     Text(initials(p.n).take(1), color = Color(0xFFEFE9DF), style = type.titleMediumEmphasized.copy(fontSize = with(LocalDensity.current) { (size * .44f).toSp() }, lineHeight = with(LocalDensity.current) { (size * .5f).toSp() }), maxLines = 1)
+    Photo(photo)
 }
 
 /** «¿Quién está viendo?» */
@@ -61,9 +66,9 @@ val TINTS = listOf("Arcilla" to Color(0xFF8F5A48), "Salvia" to Color(0xFF5F7360)
         Column((if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().widthIn(max = 460.dp)).clip(sh).background(if (b.glass) b.cell else color.surfaceContainer).border(1.dp, if (b.glass) Color.White.copy(alpha = if (b.dark) .16f else .7f) else b.hair, sh).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = if (tv) (if (many) 20.dp else 30.dp) else 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             ViniPtvLogo(LogoVariant.Icon, Modifier.clearAndSetSemantics {}, 40.dp)
             Text("¿Quién está viendo?", Modifier.padding(top = 6.dp), style = if (tv || !wide) type.headlineLargeEmphasized else type.displaySmallEmphasized, textAlign = TextAlign.Center)
-            Text("Seleccione un perfil.", Modifier.padding(top = 6.dp, bottom = if (tv) (if (many) 14.dp else 26.dp) else 32.dp), color.onSurfaceVariant, style = type.bodyLarge, textAlign = TextAlign.Center)
+            Text("Elige un perfil.", Modifier.padding(top = 6.dp, bottom = if (tv) (if (many) 14.dp else 26.dp) else 32.dp), color.onSurfaceVariant, style = type.bodyLarge, textAlign = TextAlign.Center)
             FlowRow(Modifier.widthIn(max = if (many && wide) 640.dp else 1200.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(if (tv) 6.dp else 14.dp)) {
-                s.profs.forEach { p -> ProfileCard(p.n, w, if (p.id == s.pid) Modifier.focusRequester(fr) else Modifier, p) { m.profile(p.id) } }
+                s.profs.forEach { p -> ProfileCard(p.n, w, if (p.id == s.pid) Modifier.focusRequester(fr) else Modifier, p, m.store.photos[p.id]) { m.profile(p.id) } }
                 if (s.profs.size < 8) ProfileCard("Añadir", w, Modifier, null) { ask = true }
             }
         }
@@ -72,13 +77,14 @@ val TINTS = listOf("Arcilla" to Color(0xFF8F5A48), "Salvia" to Color(0xFF5F7360)
 }
 /** Su tono, más vivo arriba y casi apagado abajo. Mismas cuentas que ui.pcard en la tele Samsung. */
 private fun cardBrush(c: Color): Brush { val t = Tones.of(c); return Brush.linearGradient(listOf(Tones.color(t[0] + 9, t[1] * 1.7, t[2]), Tones.color(t[0] - 21, t[1] * 1.1, t[2]))) }
-@Composable private fun ProfileCard(name: String, w: Dp, modifier: Modifier, p: Profile?, click: () -> Unit) {
+@Composable private fun ProfileCard(name: String, w: Dp, modifier: Modifier, p: Profile?, photo: String? = null, click: () -> Unit) {
     val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val down by src.collectIsPressedAsState(); val lit = LocalTv.current && foc; val k by animateFloatAsState(if (down) .95f else 1f, motion.fastSpatialSpec(), label = "perfil")
     val ring by animateColorAsState(if (lit) color.primary else Color.Transparent, motion.fastEffectsSpec(), label = "anillo"); val r = w * .15f
     Column(modifier.scale(k).clickable(src, null, role = Role.Button, onClick = click), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.border(2.5.dp, ring, RoundedCornerShape(r + 5.dp)).padding(5.dp).size(w, w * 1.27f).clip(RoundedCornerShape(r)).then(if (p != null) Modifier.background(remember(p.c) { cardBrush(TINTS.getOrElse(p.c) { TINTS[0] }.second) }) else Modifier.background(color.surfaceContainerHighest)), Alignment.Center) {
             if (p != null) Text(initials(p.n).take(1), Modifier.clearAndSetSemantics {}, Color(0xFFEFE9DF), style = type.displaySmallEmphasized.copy(fontSize = with(LocalDensity.current) { (w * .46f).toSp() }, lineHeight = with(LocalDensity.current) { (w * .5f).toSp() }), maxLines = 1)
             else Icon(Icons.Rounded.Add, null, Modifier.size(w * .3f), tint = color.onSurfaceVariant)
+            Photo(photo)
         }
         Text(name, Modifier.width(w + 10.dp).padding(top = 6.dp), if (lit) color.onSurface else color.secondary, style = if (lit) type.titleMediumEmphasized else type.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
@@ -101,11 +107,11 @@ private fun cardBrush(c: Color): Brush { val t = Tones.of(c); return Brush.linea
                 m.keepLink(null); if (r.estado != "ok") { code = null; bad = true; say = "El código ha caducado o ha sido rechazado."; break }
                 say = "Cuenta conectada. Sincronizando…"
                 // Fuera de esta pantalla: si se cierra a medias, el enlace se completa igual.
-                m.scope.launch { try { m.sync.join(r.token, r.correo); m.joined(r.correo) } catch (e: NetError) { m.say("${e.message}. Inténtelo de nuevo."); turn++ } }; break
+                m.scope.launch { try { m.sync.join(r.token, r.correo); m.joined(r.correo) } catch (e: NetError) { m.say("${e.message}. Inténtalo de nuevo."); turn++ } }; break
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Conectar la cuenta", e); code = null; bad = true; say = (e.message ?: "No se pudo conectar") + "." }
     }
-    val steps = if (tv) listOf("Escanee el código con el móvil.", "Inicie sesión en su cuenta de VINIPTV.", "Compruebe el código y pulse «Conectar».") else listOf("Abra la web e inicie sesión.", "Compruebe el código y pulse «Conectar».", "Vuelva a la aplicación.")
+    val steps = if (tv) listOf("Escanea el código con el móvil.", "Inicia sesión en tu cuenta de VINIPTV.", "Comprueba el código y pulsa «Conectar».") else listOf("Abre la web e inicia sesión.", "Comprueba el código y pulsa «Conectar».", "Vuelve a la app.")
     val body: @Composable ColumnScope.() -> Unit = {
         Text("Conectar la cuenta", style = type.displaySmallEmphasized)
         steps.forEachIndexed { i, t -> Row(Modifier.padding(top = if (i == 0) 22.dp else 10.dp)) { Text("${i + 1}", Modifier.width(26.dp), color.onSurfaceVariant, style = type.bodyLargeEmphasized); Text(t, color = color.secondary, style = type.bodyLarge) } }

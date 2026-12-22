@@ -67,7 +67,7 @@ class WideShots : Shots() {
     @Test fun tabletFicha() = shot("21-tablet-ficha", demoModel(app), TABLET) { halfway(); pages += Page.Info(SERIES, kotlinx.coroutines.runBlocking { src.vodItems(SERIES, "50") }[0]) }
     @Test fun reproductor() = shot("22-reproductor", demoModel(app), LAND, ticks = 22) { watch(0, true) }
     @Test fun reproductorPeli() = shot("23-reproductor-peli", demoModel(app), LAND, ticks = 22) { val x = kotlinx.coroutines.runBlocking { src.vodItems(MOVIE, "30") }[0]; pb.fake(Play(Mode.VOD, src.playlist!!, x.n, x.l, listOf(Attempt("u")), "", vod = VodPlay(x.id, x.n, "2024 · Drama", MOVIE, x)), PState.PAUSED, 2_520_000, 6_840_000); full = true }
-    @Test fun reproductorError() = shot("24-reproductor-error", demoModel(app), LAND, ticks = 22) { watch(0, true, PState.ERROR, "El servidor rechaza la reproducción (HTTP 403). Compruebe el límite de conexiones y el User-Agent") }
+    @Test fun reproductorError() = shot("24-reproductor-error", demoModel(app), LAND, ticks = 22) { watch(0, true, PState.ERROR, "El servidor rechaza la reproducción (HTTP 403). Comprueba el límite de conexiones y el User-Agent") }
     @Test fun bienvenidaApaisada() = shot("25-bienvenida-tablet", demoModel(app, list = null), TABLET)
 }
 class LibraryShots : Shots() {
@@ -149,6 +149,10 @@ class SetupShots : Shots() {
     @Test fun peliculasLista() = shot("93-peliculas-lista", demoModel(app)) { store.update { it.copy(vvod = "list") }; tab = Tab.MOVIES }
     @Test fun ajustes() = shot("14-ajustes", demoModel(app)) { tab = Tab.SETTINGS }
     @Test fun ajustesCristal() = shot("15-ajustes-cristal", demoModel(app), glass = true) { tab = Tab.SETTINGS }
+    @Test fun privacidad() = shot("22-privacidad", demoModel(app)) { sheet = Sheet("Privacidad", body = es.macxado.viniptv.ui.PRIVACY) }
+    @Test fun novedades() = shot("21-novedades", demoModel(app)) { offer(release("Android")) }
+    @Test fun novedadesTablet() = shot("21-novedades-tablet", demoModel(app), TABLET, glass = true) { offer(release("Android")) }
+    @Test fun perfilesFoto() = shot("19-perfiles-foto", demoModel(app)) { family(); store.savePhoto(store.settings.profs[1].id, FOTO); choosing = true }
     @Test fun perfiles() = shot("19-perfiles", demoModel(app)) { family(); choosing = true }
     @Test fun ajustesPerfiles() = shot("19b-ajustes-perfiles", demoModel(app), "w411dp-h1700dp-xhdpi") { family(); tab = Tab.SETTINGS }
     @Test fun problema() = shot("16-problema", demoModel(app, DemoNet(403)))

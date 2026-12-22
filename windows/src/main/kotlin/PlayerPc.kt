@@ -134,7 +134,7 @@ private fun loudIcon(pb: Playback) = if (pb.mute || pb.volume == 0f) Icons.AutoM
             Text(time(now), Modifier.padding(horizontal = 14.dp), soft, style = type.titleMedium.copy(fontFeatureSettings = TNUM))
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().pointerInput(Unit) { awaitPointerEventScope { while (true) when (awaitPointerEvent(PointerEventPass.Initial).type) { PointerEventType.Enter -> over(true); PointerEventType.Exit -> over(false) } } }.padding(start = 24.dp, end = 24.dp, bottom = 14.dp)) {
-            Line(when { p.vod != null -> p.vod.sub; p.mode == Mode.ARCHIVE -> "${p.name} · ${dayName(p.prog!!.start)} a las ${time(p.prog.start)}"; pr != null -> "${p.channel!!.num} · ${p.name}"; else -> "" }, type.bodyMedium, soft)
+            Line(when { p.vod != null -> p.vod.sub; p.mode == Mode.ARCHIVE -> "${p.name} · ${dayName(p.prog!!.start)} a las ${time(p.prog.start)}"; pr != null -> p.name; else -> "" }, type.bodyMedium, soft)
             Line(p.vod?.title ?: pr?.title ?: p.name, type.headlineSmallEmphasized, white, Modifier.padding(top = 2.dp, bottom = 6.dp))
             if (live) { if (pr != null) Row(Modifier.fillMaxWidth().height(32.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Text(time(pr.start), color = soft, style = num); PlayingWave((now - pr.start).toFloat() / (pr.end - pr.start), pb.state == PState.PLAYING, Modifier.weight(1f)); Text(time(pr.end), color = soft, style = num) }

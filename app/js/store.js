@@ -63,11 +63,15 @@
     var ks = store.PERF.concat(store.OWN); ks.forEach(function (k) { was[k] = s[k]; }); s.perf[s.pid] = was; n = s.perf[pid] || {}; delete s.perf[pid];
     s.pid = pid; ks.forEach(function (k) { if (n[k] !== undefined) s[k] = n[k]; }); store.set({});
   };
+  /* Foto de cada perfil: JPEG en base64. Se pone en la web de la cuenta y va aparte de los ajustes, que se escriben a menudo */
+  var fotos = null;
+  store.photo = function (pid) { if (!fotos) fotos = read('fotos', {}); return fotos[pid] || ''; };
+  store.savePhoto = function (pid, v) { if (store.photo(pid) === (v || '')) return; if (v) fotos[pid] = v; else delete fotos[pid]; write('fotos', fotos); F.emit('dirty'); };
   store.addProfile = function (n, c) { var p = { id: 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), n: n, c: c }; store.set().profs.push(p); store.set({}); return p; };
   store.dropProfile = function (pid) {
     var s = store.set(); if (s.profs.length < 2) return;
     if (s.pid === pid) store.useProfile(s.profs.filter(function (p) { return p.id !== pid; })[0].id);
-    s.playlists.forEach(function (l) { forget(store.ukey(l.id, pid)); }); delete s.perf[pid];
+    s.playlists.forEach(function (l) { forget(store.ukey(l.id, pid)); }); delete s.perf[pid]; store.savePhoto(pid, '');
     store.set({ profs: s.profs.filter(function (p) { return p.id !== pid; }) });
   };
   /* La misma lista ya estaba en la cuenta con otro identificador: se adopta aquel sin perder lo de aquí. */

@@ -84,7 +84,7 @@ class Host(val app: Application) {
     fun install(f: File): String? {
         if (!app.packageManager.canRequestPackageInstalls()) { waiting = f
             val ask = listOf(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName)), Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES), Intent(Settings.ACTION_SECURITY_SETTINGS))
-            return if (ask.any { runCatching { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }) null else "Permita a VINIPTV instalar aplicaciones en los ajustes del dispositivo" }
+            return if (ask.any { runCatching { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }) null else "Permite a VINIPTV instalar apps en los ajustes del dispositivo" }
         waiting = null; val u = FileProvider.getUriForFile(app, app.packageName + ".archivos", f)
         return runCatching { app.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.exceptionOrNull()?.let { "Este dispositivo no permite instalar aplicaciones descargadas" }
     }

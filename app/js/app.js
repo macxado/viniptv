@@ -21,7 +21,7 @@
   app.askExit = function () { F.ui.choose('¿Salir de VINIPTV?', [{ n: 'Salir', act: app.exit }, { n: 'Cancelar' }]); };
   app.exit = function () {
     try { F.player.stop(); } catch (e) { F.log('Salir', e); }          /* un fallo del vídeo no debe impedir el cierre */
-    try { tizen.application.getCurrentApplication().exit(); } catch (e) { F.ui.toast('Cierre la pestaña para salir'); }
+    try { tizen.application.getCurrentApplication().exit(); } catch (e) { F.ui.toast('Cierra la pestaña para salir'); }
   };
   app.profile = function (pid) { F.store.useProfile(pid); F.ui.fx(); F.ui.rail.refresh(); return app.start(); };
   app.loading = function (t) { F.show(ld, !!t); ld.firstChild.textContent = t || ''; };

@@ -24,9 +24,9 @@
     if (p.type === 'xtream') {
       var x = src.xtreamFromUrl(p.server || ''); if (x) { p.server = x.server; p.user = x.user; p.pass = x.pass; }
       p.server = src.parseServer(p.server);
-      if (!p.server || !p.user || !p.pass) return 'Introduzca servidor, usuario y contraseña.';
+      if (!p.server || !p.user || !p.pass) return 'Escribe el servidor, el usuario y la contraseña.';
     } else {
-      if (!p.url) return 'Introduzca la dirección de la lista.';
+      if (!p.url) return 'Escribe la dirección de la lista.';
       if (!/^https?:\/\//i.test(p.url)) p.url = 'http://' + p.url;
     }
     var seen = {}; seen[p.type === 'xtream' ? p.server : p.url] = 1;

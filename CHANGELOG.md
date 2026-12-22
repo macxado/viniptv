@@ -1,0 +1,77 @@
+# Novedades
+
+De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
+
+## 2.8.0
+
+### Nuevo
+
+- TV: en Películas y Series, pulsa izquierda para abrir las categorías, como en Directo.
+- Cuadrícula de canales nueva, con los logos en grande.
+- Foto de perfil: ponla en viniptv.macxado.wtf y se verá en todos tus dispositivos.
+- Crea, edita y elimina perfiles desde la web.
+- El aviso de una versión nueva cuenta qué trae.
+- Privacidad: qué datos se usan y cómo se protegen, en Ajustes, Acerca de.
+
+### Cambios
+
+- Los canales ya no llevan número.
+- TV: puedes seguir marcando el número de un canal con el mando.
+- Textos más claros y directos.
+
+### Arreglado
+
+- Samsung: en modo claro, el nombre del canal se lee al marcar su número.
+
+## 2.7.1
+
+### Nuevo
+
+- TV: la pantalla indica qué hace mantener pulsado OK.
+- El canal elegido se marca con el color del tema.
+
+### Arreglado
+
+- Samsung: la ficha de una película o serie ya no se queda a oscuras.
+- Samsung: las iniciales ya no se ven debajo del logo del canal.
+- TV: los menús aparecen al instante y el desenfoque es más suave.
+- Android TV: mantener pulsado OK abre el menú sin elegir nada al soltarlo.
+
+## 2.7.0
+
+### Nuevo
+
+- TV a la carta con su propia pantalla: categorías, canales y programas por día.
+- Logos de canal sin fondo, adaptados al modo claro y al oscuro.
+
+### Arreglado
+
+- Samsung: el día «Hoy» vuelve a verse en los programas anteriores.
+- Android y Windows: eliminar una descarga recién empezada ya no deja archivos.
+
+## 2.6.0
+
+### Nuevo
+
+- Programas anteriores en todas las apps, si tu proveedor los guarda.
+- Android y Windows: descargas de películas y series para verlas sin conexión.
+- Las apps buscan versiones nuevas al abrirse.
+- Da de alta tu lista desde la web al iniciar sesión.
+
+### Arreglado
+
+- Reinstalar la app ya no duplica el dispositivo en tu cuenta.
+- Windows: con un panel abierto, el teclado ya no actúa en lo de detrás.
+
+## 2.5.0
+
+### Nuevo
+
+- App para Windows.
+- Android y Windows: transmite a un Chromecast.
+- Android y Windows: actualízate desde la propia app.
+
+### Arreglado
+
+- Samsung: los menús se desenfocan sin parones.
+- Samsung: los fps se miden también con proveedores de una sola conexión.

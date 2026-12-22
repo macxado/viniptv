@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.7.1.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.7.1.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.7.1-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.8.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.8.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.8.0-windows.exe` |
 
 ## Características
 
@@ -33,7 +33,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 ### Directo y guía
 
-- Tres vistas: guía por horas, lista y cuadrícula, con vista previa del canal.
+- Tres vistas: guía por horas, lista y cuadrícula con los logos en grande, con vista previa del canal.
 - **TV a la carta:** si el proveedor guarda la emisión, una sección con los canales por categorías, en lista o en cuadrícula, y los programas de cada día con su horario. También el actual desde el principio. Al terminar uno, sigue el siguiente.
 - Ficha de cada programa.
 - Resolución y fotogramas por segundo a la vista.
@@ -45,7 +45,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Ficha con sinopsis, reparto, tráiler y calidad: resolución, HDR, códec, audio y subtítulos.
 - «Continuar viendo», episodios encadenados y sinopsis de cada episodio.
 - **Descargas** de películas, episodios y temporadas en Android y Windows, para verlas sin conexión. Se pausan, se retoman donde quedaron y se eliminan desde la app.
-- Carátulas grandes, pequeñas o en lista.
+- Carátulas grandes, pequeñas o en lista. En la TV, las categorías se abren a la izquierda, como los grupos de Directo.
 - Búsqueda en todo el catálogo o solo en canales, películas o series; también por voz en Android y con el teclado de la TV.
 
 ### Reproducción
@@ -59,7 +59,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 ### Perfiles y cuenta
 
-- Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto.
+- Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto. Con foto, que se pone desde la web de la cuenta.
 - Cuenta opcional, en un servidor propio, para tener lo mismo en todos los dispositivos.
 
 ### Aspecto
@@ -125,7 +125,7 @@ Abrir el `.exe`. No pide permisos de administrador. No lleva firma de editor, as
 
 ## Cuenta y sincronización
 
-`servidor/` es un servicio pequeño en Python, con Docker, que guarda listas, perfiles, favoritos y progreso. Solo se entra por invitación, con correo y contraseña o con Google. Los dispositivos se conectan con un código y nunca ven la contraseña.
+`servidor/` es un servicio pequeño en Python, con Docker, que guarda listas, perfiles, favoritos y progreso. Solo se entra por invitación, con correo y contraseña o con Google. Los dispositivos se conectan con un código y nunca ven la contraseña. Listas, perfiles y progreso se guardan cifrados (AES-256); qué datos se usan y para qué se explica en `/privacidad`.
 
 1. Crear la clave de cifrado y arrancar: ver `servidor/docker-compose.yml`. Necesita HTTPS por delante.
 2. Invitar: `docker exec viniptv-cuenta python cuenta.py invitar correo@ejemplo.com --admin`.

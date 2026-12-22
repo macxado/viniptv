@@ -251,5 +251,5 @@ class Downloads(private val host: Host, private val store: Store, private val sr
         return finish(d, f, got)
     }
     private fun join(b: String, u: String) = okhttp3.HttpUrl.run { b.toHttpUrlOrNull()?.resolve(u)?.toString() } ?: u
-    companion object { const val PART = ".parte"; private const val CUT = "La conexión se interrumpe. Inténtelo de nuevo"; private const val NOWIFI = "En espera de una red Wi-Fi"; private const val SPARE = 500_000_000L }
+    companion object { const val PART = ".parte"; private const val CUT = "La conexión se interrumpe. Inténtalo de nuevo"; private const val NOWIFI = "En espera de una red Wi-Fi"; private const val SPARE = 500_000_000L }
 }

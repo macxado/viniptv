@@ -36,7 +36,7 @@ Geist 500 y 600, cortes fijos en `app/fonts` (Chromium 47 no lee fuentes variabl
 
 - **Todo son tarjetas redondeadas**, sin filetes: programas, canales, episodios y ajustes. La que está en emisión es un tono más clara; la pasada, más oscura.
 - **El foco de filas y tarjetas** es el color del tema, apagado (`P.fill`, `Brand.fill`), con un filete vivo de 3 px (2 dp) del color de «ahora». El texto y los logos no cambian de color. **Los botones** se llenan del color más claro (o más oscuro, en claro) y se elevan; la carátula lleva un anillo.
-- **Mantener pulsado OK** se anuncia en cada pantalla donde sirve: tecla «OK» y «Mantenga pulsado para…» (`ui.tip`, `HoldHint`).
+- **Mantener pulsado OK** se anuncia en cada pantalla donde sirve: tecla «OK» y «Mantén pulsado para…» (`ui.tip`, `HoldHint`).
 - **Lo que flota:** menú de la TV (cápsula con iconos en círculos; abierto, panel alto), barra inferior del móvil, paneles, diálogos y avisos. Siempre separado de los bordes.
 - **Hora actual:** la etiqueta de la hora y la barra de progreso de cada programa.
 - **Progreso:** barras de 2–4 px en latón sobre `#2a2622`.
@@ -48,8 +48,8 @@ Geist 500 y 600, cortes fijos en `app/fonts` (Chromium 47 no lee fuentes variabl
 
 ## Vistas y perfiles
 
-- **Canales:** guía por horas, lista (6 filas) o cuadrícula (6 × 3 en Samsung, 5 × 3 en Android TV). **Películas y series:** carátulas, carátulas pequeñas o lista. Son de cada dispositivo: no se sincronizan.
-- **«¿Quién está viendo?»:** un panel centrado con tarjetas verticales (216 × 276, radio 28). Cada una lleva su tono de `TINTS`, más vivo arriba y casi apagado abajo. El foco es un anillo separado 7 px de la tarjeta, una excepción al bloque relleno. Con más de cinco perfiles, dos filas más pequeñas.
+- **Canales:** guía por horas, lista (6 filas) o cuadrícula (5 × 3 en la TV). En cuadrícula, igual en todas las apps: el logo manda, grande y centrado; debajo, nombre y programa centrados, y el progreso al pie. Las marcas (favorito, TV a la carta, sonando) van en las esquinas. Sin número de canal. **Películas y series:** carátulas, carátulas pequeñas o lista. Son de cada dispositivo: no se sincronizan.
+- **«¿Quién está viendo?»:** un panel centrado con tarjetas verticales (216 × 276, radio 28). Cada una lleva su tono de `TINTS`, más vivo arriba y casi apagado abajo, o su foto, que la llena entera. El foco es un anillo separado 7 px de la tarjeta, una excepción al bloque relleno. Con más de cinco perfiles, dos filas más pequeñas.
 - **Datos técnicos:** resolución y fps siempre juntos («1080p • 50 fps»). Si no se saben, se dice («midiendo fps…», «fps sin medir»). Si se ve una emisión alternativa, va delante.
 
 ## Cómo está en el CSS de la TV

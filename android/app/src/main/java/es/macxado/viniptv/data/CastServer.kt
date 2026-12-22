@@ -104,7 +104,7 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
         val r = try { c.execute() } catch (e: IOException) { calls -= c; if (c.isCanceled()) throw e; throw fail(if (e is SocketTimeoutException) "El servidor tarda demasiado en responder" else "No hay conexión con el servidor") }
         if (r.isSuccessful) return c to r
         r.close(); calls -= c
-        throw fail(when (r.code) { 404 -> "El servidor no encuentra esta emisión"; 401, 403 -> "El servidor rechaza la reproducción (HTTP ${r.code}). Compruebe el límite de conexiones y el User-Agent"; else -> "El servidor respondió HTTP ${r.code}" })
+        throw fail(when (r.code) { 404 -> "El servidor no encuentra esta emisión"; 401, 403 -> "El servidor rechaza la reproducción (HTTP ${r.code}). Comprueba el límite de conexiones y el User-Agent"; else -> "El servidor respondió HTTP ${r.code}" })
     }
     private fun disk(f: File, q: Request): Response {
         val all = f.length(); val m = q.header("Range")?.let { Regex("bytes=(\\d+)-(\\d*)").find(it) }; val a = m?.groupValues?.get(1)?.toLongOrNull() ?: 0; val b = (m?.groupValues?.get(2)?.toLongOrNull() ?: (all - 1)).coerceAtMost(all - 1)

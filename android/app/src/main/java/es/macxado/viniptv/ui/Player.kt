@@ -49,7 +49,7 @@ val ASPECTS = listOf("fit" to "Original", "zoom" to "Ampliar sin deformar", "fil
     Column(modifier.padding(24.dp).widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (s == PState.OPENING || s == PState.BUFFERING || s == PState.RETRY) LoadingIndicator(Modifier.size(52.dp), color = Color.White)
         if (s == PState.RETRY) Text("${m.pb.error}. Reintento ${m.pb.tries} de ${m.pb.maxTries - 1}", Modifier.padding(top = 8.dp), Color.White, style = type.bodyMedium, textAlign = TextAlign.Center)
-        if (s == PState.ERROR) { Text(m.pb.error, color = Color.White, style = type.titleMedium, textAlign = TextAlign.Center); Spacer(Modifier.height(14.dp)); if (LocalTv.current) Text("Pulse OK para reintentar", color = Color.White.copy(alpha = .78f), style = type.bodyMedium) else Act("Reintentar") { m.pb.again() } }
+        if (s == PState.ERROR) { Text(m.pb.error, color = Color.White, style = type.titleMedium, textAlign = TextAlign.Center); Spacer(Modifier.height(14.dp)); if (LocalTv.current) Text("Pulsa OK para reintentar", color = Color.White.copy(alpha = .78f), style = type.bodyMedium) else Act("Reintentar") { m.pb.again() } }
     }
 }
 

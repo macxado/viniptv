@@ -140,10 +140,10 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
             val groups = seen == Panel.GROUPS; val w by androidx.compose.animation.core.animateDpAsState(if (groups) 272.dp else 380.dp, motion.defaultSpatialSpec(), label = "ancho")
             InPane { Box(Modifier.fillMaxHeight().padding(start = 28.dp, top = 24.dp, bottom = 24.dp), Alignment.CenterStart) { Column(Modifier.width(w).pane(RoundedCornerShape(26.dp)) { .84f }.animateContentSize(motion.defaultSpatialSpec()).padding(12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(start = 13.dp, end = 13.dp, top = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) { Line(if (groups) m.src.playlist?.name.orEmpty() else groupName(m), type.titleLargeEmphasized, modifier = Modifier.weight(1f)); Text(if (groups) "${gi + 1} de ${rows.size}" else "${li + 1} de ${num(chans.size)}", color = brand.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM)) }
-                if (groups) TvList(rows, gi, Modifier.fillMaxWidth().heightIn(max = MENU_ROW * MENU_ROWS), { it.id }, { gi = it; key(Press(K.OK)) }, menu = true) { GroupLine(m, it) }
+                if (groups) TvList(rows, gi, Modifier.fillMaxWidth().heightIn(max = MENU_ROW * MENU_ROWS), { it.id }, { gi = it; key(Press(K.OK)) }, menu = true) { GroupLine(m.gid, it) }
                 else TvList(chans, li, Modifier.fillMaxWidth(), { it.k }, { li = it; key(Press(K.OK)) }) { c ->
                     LaunchedEffect(c.k) { m.epg.want(c) }; m.epg.version; val q = m.epg.at(c, now); val on = c.k == p.channel?.k
-                    Text("${c.num}", Modifier.width(34.dp), brand.past, style = type.labelLarge.copy(fontFeatureSettings = TNUM)); ChannelLogo(c.l, c.n, Modifier.size(38.dp))
+                    ChannelLogo(c.l, c.n, Modifier.size(52.dp, 38.dp))
                     Column(Modifier.weight(1f)) { Line(c.n, type.titleSmallEmphasized); if (q != null) { Line(q.title, type.bodySmall, color.onSurfaceVariant); Meter((now - q.start).toFloat() / (q.end - q.start), Modifier.padding(top = 4.dp).fillMaxWidth(), if (on) brand.now else color.onSurfaceVariant, 2.dp) } }
                     if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(14.dp), tint = color.onSurfaceVariant)
                 }
@@ -166,7 +166,7 @@ private fun toGuide(m: AppModel) { if (m.pb.play?.mode != Mode.LIVE) m.pb.stop()
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (ch != null) ChannelLogo(ch.l, ch.n, Modifier.size(64.dp))
             Column(Modifier.padding(start = if (ch != null) 20.dp else 0.dp).weight(1f)) {
-                if (ch != null) Row(verticalAlignment = Alignment.CenterVertically) { if (live && !pb.lagging && pb.state == PState.PLAYING) { Box(Modifier.size(7.dp).background(brand.now, CircleShape)); Spacer(Modifier.width(9.dp)) }; Line("${ch.num}  ${ch.n}", type.titleMedium.copy(fontFeatureSettings = TNUM), soft) } else Line(p.vod?.sub.orEmpty(), type.titleMedium, soft)
+                if (ch != null) Row(verticalAlignment = Alignment.CenterVertically) { if (live && !pb.lagging && pb.state == PState.PLAYING) { Box(Modifier.size(7.dp).background(brand.now, CircleShape)); Spacer(Modifier.width(9.dp)) }; Line(ch.n, type.titleMedium.copy(fontFeatureSettings = TNUM), soft) } else Line(p.vod?.sub.orEmpty(), type.titleMedium, soft)
                 Text(p.vod?.title ?: pr?.title ?: "Sin información del programa", Modifier.padding(top = 2.dp), white, style = type.headlineMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val nx = if (live) ch?.let { m.epg.next(it, now) } else null
                 val line = if (nx != null) "Después, a las ${time(nx.start)}: ${nx.title}" else if (p.mode == Mode.ARCHIVE && p.prog != null) "Emitido ${dayName(p.prog.start).lowercase()} a las ${time(p.prog.start)}" else ""

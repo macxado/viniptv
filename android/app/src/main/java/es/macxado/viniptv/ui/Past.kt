@@ -69,7 +69,7 @@ import es.macxado.viniptv.sys.*
     LaunchedEffect(rows) { if (was != rows) { was = rows; var i = 0; parts.forEach { (_, l) -> if (parts.size > 1) i++; val j = l.indexOfFirst { it.k == aim }; if (j >= 0) { pg.grid.scrollToItem((i + j - if (rows) 2 else 0).coerceAtLeast(0)); if (tv) { withFrameNanos {}; runCatching { enter.requestFocus() } }; return@LaunchedEffect }; i += l.size } } }
     if (tv && pg.back) LaunchedEffect(Unit) { pg.back = false; withFrameNanos {}; runCatching { enter.requestFocus() } }
 
-    @Composable fun tiles(modifier: Modifier) = if (all.isEmpty()) Blank("Sin canales", "Los grupos con programas anteriores están ocultos. Puede mostrarlos en Ajustes.", modifier) else
+    @Composable fun tiles(modifier: Modifier) = if (all.isEmpty()) Blank("Sin canales", "Los grupos con programas anteriores están ocultos. Puedes mostrarlos en Ajustes.", modifier) else
         LazyVerticalGrid(if (rows) GridCells.Fixed(1) else GridCells.Adaptive(if (tv) 118.dp else if (split) 132.dp else 104.dp), modifier.then(if (tv) Modifier.focusProperties { onEnter = { runCatching { enter.requestFocus() } } }.focusGroup() else Modifier).bar(pg.grid), pg.grid, PaddingValues(start = if (rows && !tv) 0.dp else if (split) 12.dp else 20.dp, end = if (tv) 40.dp else if (rows) 0.dp else 20.dp, top = if (split) 20.dp else 4.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else 10.dp)) {
             parts.forEachIndexed { i, (n, l) ->
                 if (parts.size > 1) item("t$i", { GridItemSpan(maxLineSpan) }, "título") { Line(n, type.titleMediumEmphasized, modifier = Modifier.padding(start = if (!rows) 0.dp else if (tv) 14.dp else 20.dp, top = if (i == 0) 2.dp else 14.dp, bottom = if (rows) 6.dp else 2.dp)) }
@@ -89,7 +89,7 @@ import es.macxado.viniptv.sys.*
     else Row(Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") { m.back() }; Line(title, type.headlineSmallEmphasized, modifier = Modifier.weight(1f))
         RoundIcon(if (m.caView(false) == "grid") Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, "Cambiar la vista", solid = true) { m.chooseCaView() } }
 
-/** En cuadrícula, el logo manda y debajo va el nombre en una o dos líneas; en lista, una fila con los días disponibles. */
+/** En cuadrícula, el logo manda y debajo va el nombre; en lista, una fila con los días disponibles. */
 @Composable private fun CartaItem(m: AppModel, c: Channel, row: Boolean, modifier: Modifier, click: () -> Unit) {
     val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc; val fav = m.isFav(c)
     val more = { m.sheet = Sheet(c.n, listOf(Option("Programas anteriores", m.daysText(c), main = true, act = click), Option("Ver en directo") { m.watchLive(c) }, Option(if (fav) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(c) }, Option("Cambiar la vista", CA_VIEWS.first { it.first == m.store.settings.vca }.second) { m.chooseCaView() })) }
@@ -98,10 +98,7 @@ import es.macxado.viniptv.sys.*
         Column(Modifier.weight(1f)) { Line(c.n, type.titleMediumEmphasized); Line(m.daysText(c), type.bodyMedium, color.onSurfaceVariant, Modifier.padding(top = 1.dp)) }
         if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(16.dp), tint = color.onSurfaceVariant)
     }
-    Lit(lit) { Column(modifier.fillMaxWidth().picked(lit, MaterialTheme.shapes.large, brand.cell).menu(more).combinedClickable(src, if (tv) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = more, onClick = click).padding(8.dp)) {
-        Box { ChannelLogo(c.l, c.n, Modifier.fillMaxWidth().height(if (tv) 58.dp else 66.dp)); if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.align(Alignment.TopEnd).size(13.dp), tint = color.onSurfaceVariant) }
-        Text(c.n, Modifier.padding(start = 3.dp, end = 3.dp, top = 7.dp, bottom = 1.dp), style = if (tv) type.bodyMediumEmphasized else type.titleSmallEmphasized, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    } }
+    Lit(lit) { ChannelFace(c, fav, modifier.fillMaxWidth().height(if (tv) 96.dp else if (PC) 124.dp else 112.dp).picked(lit, MaterialTheme.shapes.large, brand.cell).menu(more).combinedClickable(src, if (tv) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = more, onClick = click)) }
 }
 
 /** Parte del día en que empieza un programa. */

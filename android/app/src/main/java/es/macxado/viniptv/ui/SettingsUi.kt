@@ -39,7 +39,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
     val ls = androidx.compose.foundation.lazy.rememberLazyListState()
     BoxWithConstraints { val side = if (PC && !tv) ((maxWidth - 900.dp) / 2).coerceAtLeast(0.dp) else 0.dp      // en una ventana ancha, columna centrada
     LazyColumn(Modifier.fillMaxSize().topPadding().bar(ls), ls, contentPadding = PaddingValues(start = side, end = side, top = if (tv) 27.dp else if (PC) 12.dp else 0.dp, bottom = bottom + 24.dp)) {
-        if (!tv) item { Row(verticalAlignment = Alignment.CenterVertically) { Head("Ajustes", Modifier.weight(1f)); if (s.profs.size > 1) Box(Modifier.padding(end = 12.dp).clip(CircleShape).clickable(onClickLabel = "Cambiar de perfil") { m.pb.stop(); m.choosing = true }.padding(6.dp)) { Face(s.profile, 36.dp) } } }
+        if (!tv) item { Row(verticalAlignment = Alignment.CenterVertically) { Head("Ajustes", Modifier.weight(1f)); if (s.profs.size > 1) Box(Modifier.padding(end = 12.dp).clip(CircleShape).clickable(onClickLabel = "Cambiar de perfil") { m.pb.stop(); m.choosing = true }.padding(6.dp)) { Face(s.profile, 36.dp, m.store.photos[s.pid]) } } }
         items(s.playlists, { it.id }) { p -> ListCard(m, p) }
         item { Row(Modifier.padding(horizontal = if (tv) 0.dp else 20.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
             if (tv) Act("Con el móvil", Modifier.weight(1.1f), Icons.Rounded.QrCode2) { m.pages += Page.Pair(null) }
@@ -59,9 +59,10 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
         items(s.profs, { "perfil" + it.id }) { p -> ItemRow(click = { m.sheet = Sheet(p.n, buildList {
             if (p.id != s.pid) add(Option("Usar este perfil", main = true) { m.profile(p.id) }); add(Option("Cambiar el nombre") { name = p.id })
             add(Option("Cambiar el color") { m.sheet = Sheet("Color", TINTS.mapIndexed { i, (n, _) -> Option(n, on = i == p.c) { set { x -> x.copy(profs = x.profs.map { if (it.id == p.id) it.copy(c = i) else it }) } } }) })
+            if (p.id in m.store.photos) add(Option("Quitar la foto") { m.store.savePhoto(p.id, "") })
             if (s.profs.size > 1) add(Option("Eliminar", danger = true) { m.sheet = Sheet("¿Eliminar el perfil «${p.n}»?", listOf(Option("Eliminar", danger = true) { m.dropProfile(p.id) }, Option("Cancelar")), body = "Se eliminarán sus favoritos y su progreso" + everywhere(m)) })
-        }) }) { Face(p, 36.dp); Line(p.n, type.titleMedium, modifier = Modifier.weight(1f)); if (p.id == s.pid) Text("En uso", color = color.secondary, style = type.bodyMedium) } }
-        if (s.profs.size < 8) item { Row_("Añadir perfil", "", "Cada perfil guarda sus favoritos, progreso, grupos, vistas y aspecto. Las listas y los ajustes técnicos son comunes.") { name = "" } }
+        }) }) { Face(p, 36.dp, m.store.photos[p.id]); Line(p.n, type.titleMedium, modifier = Modifier.weight(1f)); if (p.id == s.pid) Text("En uso", color = color.secondary, style = type.bodyMedium) } }
+        if (s.profs.size < 8) item { Row_("Añadir perfil", "", "Cada perfil guarda sus favoritos, progreso, grupos, vistas y aspecto. Las listas y los ajustes técnicos son comunes." + if (m.sync.on) " La foto se pone en viniptv.macxado.wtf." else "") { name = "" } }
         if (s.profs.size > 1) item { Toggle("Elegir perfil al abrir", s.askWho) { v -> set { it.copy(askWho = v) } } }
 
         item { Section("Cuenta") }
@@ -105,7 +106,8 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
 
         item { Section("Acerca de") }
         item { val up = m.update; val r = up.found; Row_(if (r != null) "Versión ${r.v} disponible" else "Actualizaciones", when (up.state) { Update.S.CHECKING -> "Buscando…"; Update.S.LOADING -> "Descargando ${(up.part * 100).toInt()} %"; Update.S.READY -> "Instalar"; Update.S.NEW -> "Instalar"; else -> if (up.checked > 0) "Al día" else BuildVersion },
-            up.error.ifEmpty { if (r != null) "Los datos y los ajustes se conservan." else if (up.checked > 0) "Última comprobación a las ${time(up.checked)}." else "Pulse para buscar una versión nueva." }) { if (r != null && up.state != Update.S.CHECKING) { if (up.state == Update.S.READY) up.install() else if (up.state != Update.S.LOADING) m.offer(r) } else up.check { m.offer(it) } } }
+            up.error.ifEmpty { if (r != null) "Los datos y los ajustes se conservan." else if (up.checked > 0) "Última comprobación a las ${time(up.checked)}." else "Pulsa para buscar una versión nueva." }) { if (r != null && up.state != Update.S.CHECKING) { if (up.state == Update.S.READY) up.install() else if (up.state != Update.S.LOADING) m.offer(r) } else up.check { m.offer(it) } } }
+        item { Row_("Privacidad", "", "Qué datos se usan y cómo se protegen.") { m.sheet = Sheet("Privacidad", if (m.tv) listOf(Option("Cerrar", main = true) {}) else emptyList(), body = PRIVACY) } }
         item { Toggle("Avisar de versiones nuevas", s.autoUp) { v -> set { it.copy(autoUp = v) } } }
         item { Row_("Registro de errores", "", "Información de diagnóstico, sin usuarios ni contraseñas.") { val l = Log.all(); m.sheet = Sheet("Registro de errores", body = if (l.isEmpty()) "Sin errores." else l.joinToString("\n\n")) } }
         item { ViniPtvLogo(LogoVariant.Wordmark, Modifier.padding(start = 20.dp, top = 24.dp), 13.dp) }
@@ -146,3 +148,5 @@ val BuildVersion = BuildConfig.VERSION_NAME
         if (i != null) Text((if (i.exp > 0) "Caduca el ${date(i.exp * 1000)}" else "Sin fecha de caducidad") + if (i.max > 0) " · ${i.act} de ${i.max} conexiones en uso" else "", Modifier.padding(top = 2.dp), color.onSurfaceVariant, style = type.bodySmall)
     }
 }}
+/** Resumen de `servidor/cuenta.py` (`p_privacidad`). El mismo texto que `F.PRIV` en `settings.js`. */
+const val PRIVACY = "Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos y tu progreso. Todo viaja cifrado, y tus listas, perfiles y progreso se guardan cifrados.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad"

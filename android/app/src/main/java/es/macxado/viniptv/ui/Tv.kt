@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Replay
@@ -164,11 +165,15 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
 @Composable private fun TvMain(m: AppModel, s: TvState, preview: Boolean) {
     val quit = rememberQuit(); val rail = remember { FocusRequester() }; val body = remember { FocusRequester() }; var onRail by remember { mutableStateOf(false) }; var onBody by remember { mutableStateOf(false) }
     val kinds = m.src.live; val tabs = Tab.entries.filter { (it != Tab.MOVIES || kinds?.movie != false) && (it != Tab.SERIES || kinds?.series != false) }; val ready = kinds != null && m.busy == null
-    // Al cambiar de sección el foco pasa a ella en cuanto tenga algo que enfocar.
-    LaunchedEffect(m.tab, ready, m.problem) { repeat(40) { withFrameNanos {}; if (onBody || runCatching { body.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; delay(120) } }
-    OnBack { if (onRail) askExit(m) { quit() } else rail.requestFocus() }
+    val kind = when (m.tab) { Tab.MOVIES -> MOVIE; Tab.SERIES -> SERIES; else -> "" }; val lib = s.libs[kind]?.takeIf { ready }; val nest = remember { FocusRequester() }
+    // Al cambiar de sección el foco pasa a ella en cuanto tenga algo que enfocar. Una videoteca que aún carga lo guarda en «nest» y lo suelta en el primer título.
+    LaunchedEffect(m.tab) { s.libs.values.forEach { it.back = false; it.menu = false } }
+    LaunchedEffect(m.tab, ready, m.problem) { repeat(40) { i -> withFrameNanos {}; if (onBody || runCatching { body.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; if (lib != null && i > 1) { lib.jump = true; lib.hold(nest); return@LaunchedEffect }; delay(120) } }
+    fun openCats() { val l = lib ?: return; l.mi = libRows(m, kind, l).indexOfFirst { it.id == l.cat }.coerceAtLeast(0); l.menu = true; l.hold(nest) }
+    fun toRail() { if (lib?.menu == true) { lib.back = true; lib.menu = false }; rail.requestFocus() }
+    OnBack { if (onRail) askExit(m) { quit() } else toRail() }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().padding(start = if (m.tab == Tab.LIVE && ready) 0.dp else RAIL).focusRequester(body).onFocusChanged { onBody = it.hasFocus }.focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Left) rail.requestFocus() } }.focusGroup()) {
+        Box(Modifier.fillMaxSize().padding(start = if (m.tab == Tab.LIVE && ready) 0.dp else RAIL).focusRequester(body).onFocusChanged { onBody = it.hasFocus }.focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Left) { if (lib != null) openCats() else rail.requestFocus() } } }.focusGroup()) {
             when {
                 m.busy != null -> Loading(Modifier.fillMaxSize(), m.busy, true)
                 m.tab == Tab.SETTINGS -> TvSettings(m)
@@ -180,8 +185,9 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
                 else -> SearchScreen(m, s.search, 0.dp)
             }
         }
+        if (lib != null) LibKeys(m, kind, lib, nest, ::openCats, ::toRail) { runCatching { body.requestFocus() } }
         // Menú principal y grupos comparten fondo y panel: al pasar de uno a otro el panel cambia de tamaño y lo de detrás no se mueve.
-        val list = s.guide.groups && m.tab == Tab.LIVE && ready; val open = onRail || list; val frost = rememberFrost(open); val side = remember { SideSize() }
+        val list = (s.guide.groups && m.tab == Tab.LIVE || lib?.menu == true) && ready; val open = onRail || list; val frost = rememberFrost(open); val side = remember { SideSize() }
         val show by animateFloatAsState(if (open) 1f else 0f, motion.fastEffectsSpec(), label = "panel"); val go by animateFloatAsState(if (open) 1f else 0f, motion.fastSpatialSpec(), label = "entrada")
         val inRail by animateFloatAsState(if (onRail) 1f else 0f, motion.fastEffectsSpec(), label = "menu"); val inList by animateFloatAsState(if (list) 1f else 0f, motion.fastEffectsSpec(), label = "grupos")
         if (onRail) side.now = side.rail else if (list) side.now = side.list
@@ -189,10 +195,26 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
         fun place(alpha: () -> Float) = Modifier.align(Alignment.CenterStart).padding(start = 28.dp).graphicsLayer { this.alpha = alpha(); val z = .95f + .05f * go; scaleX = z; scaleY = z; translationX = (go - 1f) * 28.dp.toPx(); transformOrigin = TransformOrigin(0f, .5f) }
         FrostLayer(frost)
         if (open || show > .01f) with(LocalDensity.current) { Box(place { show }.size(box.width.toDp(), box.height.toDp()).pane(RoundedCornerShape(26.dp), paneOver(frost))) }
-        if (list || inList > .02f) InPane { GroupsMenu(m, s.guide, place { late(inList) }.onSizeChanged { side.list = it }) }
+        if (list || inList > .02f) InPane { val at = place { late(inList) }.onSizeChanged { side.list = it }; if (lib == null) GroupsMenu(m, s.guide, at) else { val rows = libRows(m, kind, lib); GroupsMenu(if (kind == MOVIE) "Películas" else "Series", rows, lib.mi, lib.cat, at) { lib.pick(m, rows[it]) } } }
         val wide = onRail || inRail > .02f
-        Rail(m, tabs, rail, body, wide, list, if (wide) place { late(inRail) }.width(232.dp).onSizeChanged { if (it.height > 0) side.rail = it } else Modifier) { onRail = it }
+        Rail(m, tabs, rail, { if (lib?.back == true) nest else body }, body, wide, list, if (wide) place { late(inRail) }.width(232.dp).onSizeChanged { if (it.height > 0) side.rail = it } else Modifier) { onRail = it }
     }
+}
+
+/** Foco de las categorías de una videoteca. Con el panel cerrado también lo recoge mientras no hay ningún título que enfocar. */
+@Composable private fun LibKeys(m: AppModel, kind: String, l: LibState, fr: FocusRequester, open: () -> Unit, rail: () -> Unit, body: () -> Unit) {
+    fun key(e: Press): Boolean {
+        val rows = libRows(m, kind, l); val r = rows.getOrNull(l.mi)
+        if (!l.menu) { when (e.k) { K.LEFT -> open(); K.RIGHT, K.UP, K.DOWN, K.OK -> body(); else -> return false }; return true }
+        when (e.k) {
+            K.UP -> l.mi = (l.mi - 1).coerceAtLeast(0); K.DOWN -> l.mi = (l.mi + 1).coerceAtMost(rows.size - 1); K.CHUP -> l.mi = (l.mi - 7).coerceAtLeast(0); K.CHDN -> l.mi = (l.mi + 7).coerceAtMost(rows.size - 1)
+            K.OK, K.RIGHT -> if (r != null) l.pick(m, r); K.LEFT -> rail()
+            K.HOLD -> l.cats?.firstOrNull { it.id == r?.id }?.let { g -> m.sheet = Sheet(r!!.n, listOf(Option("Gestionar grupos") { l.menu = false; l.jump = true; m.pages += Page.Groups(kind) }, Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + m.src.gkey(kind, g)) }; l.mi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar"))) }
+            else -> return false
+        }
+        return true
+    }
+    Box(Modifier.size(1.dp).focusProperties { canFocus = l.ask || l.back }.focusRequester(fr).onFocusChanged { if (it.isFocused) { if (l.back) { l.back = false; l.menu = true }; l.ask = true } else if (l.ask) { l.ask = false; l.menu = false } }.remote @DontMemoize { key(it) }.focusable())
 }
 
 /** Tamaño de los dos menús de la izquierda y del panel que los contiene. */
@@ -201,7 +223,7 @@ private class SideSize { var rail by mutableStateOf(IntSize.Zero); var list by m
 private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
 
 /** Menú: iconos en reposo; al entrar con el mando se abre un panel centrado en vertical, con la pantalla desenfocada (temas translúcidos) u oscurecida. */
-@Composable private fun BoxScope.Rail(m: AppModel, tabs: List<Tab>, fr: FocusRequester, body: FocusRequester, open: Boolean, covered: Boolean, place: Modifier, on: (Boolean) -> Unit) {
+@Composable private fun BoxScope.Rail(m: AppModel, tabs: List<Tab>, fr: FocusRequester, right: () -> FocusRequester, body: FocusRequester, open: Boolean, covered: Boolean, place: Modifier, on: (Boolean) -> Unit) {
     // Al salir sigue abierto hasta que se desvanece; entonces vuelven los iconos, también con un fundido. Los grupos ocupan su sitio.
     val back by animateFloatAsState(if (open || covered) 0f else 1f, motion.fastEffectsSpec(), label = "iconos"); val cur = remember { FocusRequester() }; val who = m.store.settings.profile; val many = m.store.settings.profs.size > 1
     val item = RoundedCornerShape(if (open) 16.dp else 22.dp); val high = if (open) 46.dp else 44.dp
@@ -212,7 +234,7 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
         tabs.forEach { t ->
             val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState(); val sel = t == m.tab
             Row(Modifier.padding(vertical = if (open) 2.dp else 3.dp).fillMaxWidth().height(high).glow(f, item, if (sel) color.onSurface.copy(alpha = .09f) else Color.Transparent).then(if (sel) Modifier.focusRequester(cur) else Modifier)
-                .focusProperties { right = body; up = if (t == tabs.first()) FocusRequester.Cancel else FocusRequester.Default; down = if (t == tabs.last() && !many) FocusRequester.Cancel else FocusRequester.Default }
+                .focusProperties { this.right = right(); up = if (t == tabs.first()) FocusRequester.Cancel else FocusRequester.Default; down = if (t == tabs.last() && !many) FocusRequester.Cancel else FocusRequester.Default }
                 .semantics { selected = sel }.clickable(src, null, role = Role.Tab) { m.go(t); runCatching { body.requestFocus() } }.padding(horizontal = if (open) 14.dp else 11.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                 Icon(t.icon(), t.label, Modifier.size(22.dp), tint = if (f || sel) color.onSurface else if (open) color.secondary else color.onSurfaceVariant)
                 if (open) Text(t.label, color = if (f || sel) color.onSurface else color.secondary, style = if (sel || f) type.titleMediumEmphasized else type.titleMedium, maxLines = 1)
@@ -220,8 +242,8 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
         }
         if (many) { val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState()
             if (open) HorizontalDivider(Modifier.padding(horizontal = 14.dp).padding(top = 9.dp), color = color.onSurface.copy(alpha = .18f))
-            Row(Modifier.padding(top = if (open) 9.dp else 14.dp).fillMaxWidth().height(high).glow(f, item).focusProperties { right = body; down = FocusRequester.Cancel }.clickable(src, null, onClickLabel = "Cambiar de perfil") { m.pb.stop(); m.choosing = true }.padding(horizontal = if (open) 11.dp else 8.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
-                Face(who, 28.dp); if (open) Line(who.n, if (f) type.titleMediumEmphasized else type.titleMedium, if (f) color.onSurface else color.secondary)
+            Row(Modifier.padding(top = if (open) 9.dp else 14.dp).fillMaxWidth().height(high).glow(f, item).focusProperties { this.right = right(); down = FocusRequester.Cancel }.clickable(src, null, onClickLabel = "Cambiar de perfil") { m.pb.stop(); m.choosing = true }.padding(horizontal = if (open) 11.dp else 8.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
+                Face(who, 28.dp, m.store.photos[who.id]); if (open) Line(who.n, if (f) type.titleMediumEmphasized else type.titleMedium, if (f) color.onSurface else color.secondary)
             }
         }
         if (!open) Spacer(Modifier.weight(1.4f))
@@ -257,7 +279,7 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
         item { Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp)) {
             Text(s.title, style = type.headlineSmallEmphasized, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (s.sub.isNotEmpty()) Text(s.sub, Modifier.padding(top = 6.dp), color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM))
-            if (s.body.isNotEmpty()) Text(s.body, Modifier.padding(top = 12.dp), color.secondary, style = type.bodyMedium)
+            if (s.body.isNotEmpty()) Text(rich(s.body), Modifier.padding(top = 12.dp), color.secondary, style = type.bodyMedium)
         } }
         items(s.facts) { (k, v) -> Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp), Arrangement.spacedBy(16.dp)) { Text(k, Modifier.width(124.dp), color.onSurfaceVariant, style = type.bodyMedium); Text(v, Modifier.weight(1f), style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
         itemsIndexed(s.options) { i, o ->
@@ -281,10 +303,10 @@ val MENU_ROW = 50.dp; const val MENU_ROWS = 6
     Row((if (menu) modifier.height(MENU_ROW).padding(vertical = 2.dp) else modifier.heightIn(min = 52.dp).padding(vertical = 1.dp)).glow(on, RoundedCornerShape(if (menu) 16.dp else 12.dp)).focusProperties { canFocus = false }.clickable(remember { MutableInteractionSource() }, null, onClick = click).semantics { selected = on }.padding(horizontal = if (menu) 14.dp else 12.dp, vertical = if (menu) 0.dp else 6.dp), Arrangement.spacedBy(if (menu) 18.dp else 12.dp), Alignment.CenterVertically, content)
 }
 data class GroupRow(val id: String, val n: String, val c: Int?)
-private fun GroupRow.icon() = when (id) { Source.ALL -> Icons.Rounded.LiveTv; Source.FAV -> Icons.Rounded.Star; Source.RECENT -> Icons.Rounded.History; Source.PAST -> Icons.Rounded.Replay; else -> null }
+private fun GroupRow.icon() = when (id) { Source.ALL -> Icons.Rounded.LiveTv; Source.FAV, CATS_FAV -> Icons.Rounded.Star; CATS_DL -> Icons.Rounded.Download; Source.RECENT -> Icons.Rounded.History; Source.PAST -> Icons.Rounded.Replay; else -> null }
 fun groupRows(m: AppModel): List<GroupRow> = listOf(GroupRow(Source.ALL, "Todos los canales", m.src.live?.chans?.size), GroupRow(Source.FAV, "Favoritos", m.store.user.fav.size), GroupRow(Source.RECENT, "Recientes", null)) + (if (m.src.hasPast) listOf(GroupRow(Source.PAST, "TV a la carta", m.src.channels(Source.PAST).size)) else emptyList()) + m.src.groups.filter { it.id !in m.store.user.hidden }.map { GroupRow(it.id, it.n, it.c) }
 fun groupName(m: AppModel) = when (m.gid) { Source.ALL -> "Todos los canales"; Source.FAV -> "Favoritos"; Source.RECENT -> "Recientes"; else -> m.src.groups.firstOrNull { it.id == m.gid }?.n.orEmpty() }
-@Composable fun RowScope.GroupLine(m: AppModel, g: GroupRow) { g.icon()?.let { Icon(it, null, Modifier.size(22.dp)) }; Line(g.n, if (g.id == m.gid) type.titleMediumEmphasized else type.titleMedium, modifier = Modifier.weight(1f)); if (g.c != null) Text("${g.c}", color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) }
+@Composable fun RowScope.GroupLine(now: String, g: GroupRow) { g.icon()?.let { Icon(it, null, Modifier.size(22.dp)) }; Line(g.n, if (g.id == now) type.titleMediumEmphasized else type.titleMedium, modifier = Modifier.weight(1f)); if (g.c != null) Text("${g.c}", color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) }
 
 /** Redondea las esquinas del hueco del vídeo pintando el fondo por encima, porque el vídeo va en otro plano. */
 @Composable internal fun PreviewFrame(content: @Composable BoxScope.() -> Unit) {

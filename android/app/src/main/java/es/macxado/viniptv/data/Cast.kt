@@ -141,14 +141,14 @@ class Cast(http: OkHttpClient, private val scope: CoroutineScope, dir: File, lan
         leave(false); dev = d; joining = true; codec = ""; app = null; to = null; ready = CompletableDeferred(); val go = ready
         job = scope.launch { var tries = 0
             while (isActive) {
-                val l = try { withContext(Dispatchers.IO) { CastLink(d) } } catch (e: CancellationException) { throw e } catch (e: Exception) { if (app == null || ++tries > 6) { Log.add("Chromecast", e); drop(if (app == null) "No se puede conectar con ${d.name}. Compruebe que está encendido y en la misma red" else "Se ha perdido la conexión con ${d.name}"); return@launch }; delay(1500); continue }
+                val l = try { withContext(Dispatchers.IO) { CastLink(d) } } catch (e: CancellationException) { throw e } catch (e: Exception) { if (app == null || ++tries > 6) { Log.add("Chromecast", e); drop(if (app == null) "No se puede conectar con ${d.name}. Comprueba que está encendido y en la misma red" else "Se ha perdido la conexión con ${d.name}"); return@launch }; delay(1500); continue }
                 link = l; val beat = launch { while (true) { delay(5000); send("receiver-0", BEAT) { put("type", "PING") }; if (mid >= 0) media("GET_STATUS") } }
                 try { send("receiver-0", CONN) { put("type", "CONNECT") }
                     if (app == null) ask("receiver-0", RECV) { put("type", "LAUNCH"); put("appId", APP) } else ask("receiver-0", RECV) { put("type", "GET_STATUS") }
                     val late = if (app == null) launch { delay(30_000); if (!go.isCompleted) drop("${d.name} no responde") } else null
                     withContext(Dispatchers.IO) { while (isActive) { val m = l.read() ?: continue; scope.launch { if (link === l) { tries = 0; hear(m) } } } }; late?.cancel()
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { if (link !== l) return@launch } finally { beat.cancel(); l.close() }
-                if (app == null) { drop("No se puede conectar con ${d.name}. Compruebe que está encendido y en la misma red"); return@launch }
+                if (app == null) { drop("No se puede conectar con ${d.name}. Comprueba que está encendido y en la misma red"); return@launch }
                 to = null; delay(500)
             } }
     }
@@ -220,7 +220,7 @@ class Cast(http: OkHttpClient, private val scope: CoroutineScope, dir: File, lan
         }
     }
     private fun lost(why: String) { mid = -1; asked = -1; Log.add("Chromecast: $why, ${server.hits} peticiones"); loading?.cancel(); val d = dev?.name
-        events.failed(item?.cut?.error ?: server.trouble ?: if (server.hits == 0) if (PC) "$d no puede conectarse a este ordenador. Permita VINIPTV en el firewall de Windows" else "$d no puede conectarse a este dispositivo. Compruebe que ambos están en la misma red" else if (codec.isNotEmpty()) "$d no admite el audio $codec de esta emisión" else "$d no admite el formato de esta emisión") }
+        events.failed(item?.cut?.error ?: server.trouble ?: if (server.hits == 0) if (PC) "$d no puede conectarse a este ordenador. Permite VINIPTV en el firewall de Windows" else "$d no puede conectarse a este dispositivo. Comprueba que ambos están en la misma red" else if (codec.isNotEmpty()) "$d no admite el audio $codec de esta emisión" else "$d no admite el formato de esta emisión") }
 
     private companion object { const val APP = "CC1AD845"; const val CONN = "urn:x-cast:com.google.cast.tp.connection"; const val BEAT = "urn:x-cast:com.google.cast.tp.heartbeat"; const val RECV = "urn:x-cast:com.google.cast.receiver"; const val MEDIA = "urn:x-cast:com.google.cast.media" }
 }

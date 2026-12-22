@@ -152,7 +152,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
         if (p.mode == Mode.LIVE && p.urls.size > 1) onWorked(p.via?.list ?: p.list, p.urls[ui]) }
     private fun say(w: String): String { val c = Regex("HTTP error (\\d{3})").find(w)?.groupValues?.get(1); val t = w.lowercase(); return when {
         c == "404" -> "El servidor no encuentra esta emisión"
-        c == "401" || c == "403" -> "El servidor rechaza la reproducción (HTTP $c). Compruebe el límite de conexiones y el User-Agent"
+        c == "401" || c == "403" -> "El servidor rechaza la reproducción (HTTP $c). Comprueba el límite de conexiones y el User-Agent"
         c != null -> "El servidor respondió HTTP $c"
         "timed out" in t || "timeout" in t -> "El servidor tarda demasiado en responder"
         "resolve" in t || "refused" in t || "unreachable" in t || "i/o" in t || "loading failed" in t || "failed to open http" in t -> "No hay conexión con el servidor"

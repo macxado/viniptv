@@ -73,9 +73,18 @@ class TvLibraryTest : TvBase() {
     @Test fun vistaLista() { open { watch(); store.update { it.copy(vch = "list") } }; val i = m.pb.play!!.channel!!.num; keys(D); snap("94-tv-lista-canales"); keys(OK); assertEquals(i + 1, m.pb.play!!.channel!!.num) }
     /** Cinco columnas: abajo salta cinco canales; izquierda en la primera columna abre los grupos. */
     @Test fun vistaCuadricula() { open { store.update { it.copy(vch = "grid") } }; keys(D, R, R); snap("95-tv-cuadricula"); keys(OK); assertEquals(m.zap[7].k, m.pb.play!!.channel!!.k); keys(L, L, L); snap("96-tv-cuadricula-grupos"); keys(R, D, D, D, D, D, D); snap("97-tv-cuadricula-abajo") }
-    @Test fun peliculasLista() { open { store.update { it.copy(vvod = "list") }; tab = Tab.MOVIES }; keys(D, D, D); snap("98-tv-peliculas-lista"); keys(OK); assertTrue(m.pages.last() is Page.Info) }
-    @Test fun peliculasPequenas() { open { store.update { it.copy(vvod = "small", theme = "glass") }; tab = Tab.MOVIES }; keys(D, D); snap("99-tv-peliculas-pequenas") }
-    @Test fun peliculas() { open { halfway(); tab = Tab.MOVIES }; snap("50-tv-peliculas"); keys(D, D, D, R); snap("51-tv-peliculas-foco"); keys(OK); assertTrue(m.pages.last() is Page.Info); snap("52-tv-ficha") }
+    @Test fun peliculasLista() { open { store.update { it.copy(vvod = "list") }; tab = Tab.MOVIES }; keys(D, D); snap("98-tv-peliculas-lista"); keys(OK); assertTrue(m.pages.last() is Page.Info) }
+    @Test fun peliculasPequenas() { open { store.update { it.copy(vvod = "small", theme = "glass") }; tab = Tab.MOVIES }; keys(D); snap("99-tv-peliculas-pequenas") }
+    @Test fun peliculas() { open { halfway(); tab = Tab.MOVIES }; snap("50-tv-peliculas"); keys(D, R); snap("51-tv-peliculas-foco"); keys(OK); assertTrue(m.pages.last() is Page.Info); snap("52-tv-ficha") }
+    /** Como en Directo: izquierda abre las categorías y otra vez izquierda, el menú; al volver de él, siguen abiertas. */
+    @Test fun categorias() { open { store.update { it.copy(theme = "glass") }; tab = Tab.MOVIES }; idle(12)
+        val cats = runBlocking { m.src.vodCats(MOVIE) }; keys(L); idle(); snap("47-tv-categorias"); keys(D, OK); idle(12); assertTrue(m.pages.isEmpty()); snap("48-tv-categoria-elegida")
+        val want = runBlocking { m.src.vodItems(MOVIE, cats[1].id) }[0]; keys(OK); assertEquals("el foco pasa al primer título", want.id, (m.pages.last() as Page.Info).item.id); back(); idle(12)
+        keys(L); idle(); keys(L); idle(); snap("49-tv-categorias-menu"); keys(R); idle(); snap("49-tv-categorias-vuelta"); keys(U, U, OK); idle(); assertEquals("Descargas", Page.Downloads, m.pages.last()); back(); idle(12)
+        keys(L, U, U, U, U, OK); idle(12); keys(L); idle(); snap("49-tv-categorias-favoritos"); assertTrue(m.pages.isEmpty()); back(); idle(); back(); idle(); assertNotNull("en el menú, Atrás pregunta si salir", m.sheet) }
+    @Test fun categoriasSeries() { open { tab = Tab.SERIES }; idle(12); keys(L); idle()
+        val n = m.src.shown(SERIES, runBlocking { m.src.vodCats(SERIES) }).size; rule.onAllNodes(isRoot())[0].performKeyInput { keyDown(Key(OK)); advanceEventTime(900); keyUp(Key(OK)) }; idle(); assertNotNull(m.sheet); assertEquals("Gestionar grupos", m.sheet!!.options[0].label)
+        m.sheet!!.options[1].act(); m.sheet = null; idle(12); assertEquals(n - 1, m.src.shown(SERIES, runBlocking { m.src.vodCats(SERIES) }).size) }
     /** Una sinopsis larga se corta en la ficha y se abre entera con el mando. */
     @Test fun sinopsisLarga() { open { pages += Page.Info(MOVIE, runBlocking { src.vodItems(MOVIE, null) }.first { it.id.endsWith("5006") }) }; idle(10); snap("59-tv-sinopsis"); keys(D, OK); idle(); assertTrue(m.sheet!!.body.length > 500); snap("59-tv-sinopsis-abierta") }
     @Test fun serie() { open { halfway(); pages += Page.Info(SERIES, runBlocking { src.vodItems(SERIES, "50") }[0]) }; keys(R, D, D); snap("53-tv-serie") }
@@ -96,6 +105,9 @@ class TvSetupTest : TvBase() {
         keys(D, D, D, OK); assertEquals("User-Agent", m.sheet?.title) }
     @Test fun ajustes() { open { tab = Tab.SETTINGS }; snap("62-tv-ajustes"); keys(D, D); snap("63-tv-ajustes-foco"); keys(D, OK); assertNotNull(m.sheet); snap("64-tv-panel") }
     @Test fun ajustesCristal() { open { store.update { it.copy(theme = "glass") }; tab = Tab.SETTINGS }; keys(D, D); snap("65-tv-ajustes-cristal") }
+    @Test fun privacidad() { open { sheet = Sheet("Privacidad", listOf(Option("Cerrar", main = true) {}), body = es.macxado.viniptv.ui.PRIVACY) }; snap("70-tv-privacidad"); keys(OK); assertNull(m.sheet) }
+    @Test fun novedades() { open { offer(release("Android TV")) }; snap("69-tv-novedades") }
+    @Test fun perfilesFoto() { open { family(); store.savePhoto(store.settings.pid, FOTO); store.savePhoto(store.settings.profs[1].id, FOTO); choosing = true }; snap("67-tv-perfiles-foto"); keys(OK, L, L); snap("68-tv-menu-perfil-foto") }
     @Test fun perfiles() { open { family(); choosing = true }; snap("67-tv-perfiles"); keys(R, OK); assertEquals("Uxía", m.store.settings.profile.n); assertFalse(m.choosing); keys(L, L); snap("68-tv-menu-perfil"); keys(D, D, D, D, D, OK); idle(); assertTrue(m.choosing); back(); idle(); assertFalse(m.choosing) }
     @Test fun qr() { open(null) { pages += Page.Pair(null) }; Thread.sleep(300); snap("66-tv-qr") }
 }

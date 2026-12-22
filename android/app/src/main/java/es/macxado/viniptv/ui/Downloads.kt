@@ -26,7 +26,7 @@ import es.macxado.viniptv.sys.*
     val free = remember(all.size, all.count { it.done }) { dl.free }; val queued = going.any { it.state == DlState.QUEUED }; val stopped = going.filter { it.state != DlState.QUEUED }
     Column(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.page()).topPadding().padding(top = if (tv) 14.dp else 0.dp).padding(horizontal = if (tv) 28.dp else 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.padding(start = 8.dp)) { m.back() }; Head("Descargas", Modifier.weight(1f)) }
-        if (all.isEmpty()) return@Column Blank("Sin descargas", "Abra una película o una serie y seleccione «Descargar» para verla sin conexión.")
+        if (all.isEmpty()) return@Column Blank("Sin descargas", "Abre una película o una serie y pulsa «Descargar» para verla sin conexión.")
         Text("${bytes(dl.used)} en uso  ·  ${bytes(free)} libres", Modifier.padding(horizontal = 20.dp), color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM))
         Row(Modifier.padding(20.dp, 12.dp, 20.dp, 6.dp), Arrangement.spacedBy(8.dp)) {
             if (queued) Act("Pausar todo", icon = Icons.Rounded.Pause, soft = true) { dl.pause(going.map { it.id }) }

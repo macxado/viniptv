@@ -49,7 +49,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val dl = Downloads(host, store, src, http, scope, File(dir, "descargas"))
 
     val sync = Sync(store, src, http, scope, device = host.device) { did -> if (did.open) reopen() else if (did.epg && src.playlist != null) scope.launch { epg.restart() } }
-    val update = Update(host, http, scope)
+    val update = Update(host, http, scope, { if (PC) "Windows" else if (tv) "Android TV" else "Android" })
     /** «¿Quién está viendo?» a la vista. */
     var choosing by mutableStateOf(false)
     var tab by mutableStateOf(Tab.LIVE); val pages = mutableStateListOf<Page>()
@@ -169,7 +169,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         pb.cast.dev?.let { d -> sheet = Sheet("Transmitiendo en ${d.name}", listOf(Option(if (PC) "Continuar en este ordenador" else "Continuar en este dispositivo", main = true) { pb.castEnd(true) }, Option("Detener la transmisión", danger = true) { full = false; pb.castEnd(false) })); return }
         seek?.cancel(); val found = nearby.toMutableList(); var mine: Sheet? = null
         fun show(more: Boolean) { val s = Sheet("Transmitir a un dispositivo", found.map { d -> Option(d.name, d.model.takeIf { it != d.name }.orEmpty()) { pb.castTo(d) } } + listOf(Option("Buscar de nuevo") { scope.launch { delay(50); castMenu() } }),
-            if (more) "Buscando dispositivos…" else if (found.isEmpty()) "No se han encontrado dispositivos." else "Seleccione dónde reproducir.", if (more || found.isNotEmpty()) "" else "Compruebe que el Chromecast o la TV con Google Cast están encendidos y en la misma red."); if (mine == null || sheet === mine) { mine = s; sheet = s } }
+            if (more) "Buscando dispositivos…" else if (found.isEmpty()) "No se han encontrado dispositivos." else "Elige dónde reproducir.", if (more || found.isNotEmpty()) "" else "Comprueba que el Chromecast o la TV con Google Cast están encendidos y en la misma red."); if (mine == null || sheet === mine) { mine = s; sheet = s } }
         show(true); seek = scope.launch { val got = HashSet<String>()
             CastFinder.find(6000) { d -> scope.launch { got += d.id; val i = found.indexOfFirst { it.id == d.id }; if (i >= 0) found[i] = d else { found += d; show(true) } } }
             found.retainAll { it.id in got }; nearby = found.toList(); show(false) }
@@ -217,7 +217,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         epg.at(c, System.currentTimeMillis())?.let { p -> add(Option("Detalles del programa", p.title) { showProgramme(c, p) }) }
         if (c.a > 0) add(Option("Programas anteriores", daysText(c)) { showArchive(c) })
         add(Option("Cambiar la vista", CH_VIEWS.first { it.first == chView(tv) }.second) { chooseChView(tv) })
-        src.groups.firstOrNull { it.id == c.g }?.let { g -> add(Option("Ocultar el grupo", g.n) { store.updateUser { it.copy(hidden = it.hidden + g.id) }; if (gid == g.id) gid = Source.ALL; say("Grupo oculto. Puede mostrarlo en Ajustes") }) }
+        src.groups.firstOrNull { it.id == c.g }?.let { g -> add(Option("Ocultar el grupo", g.n) { store.updateUser { it.copy(hidden = it.hidden + g.id) }; if (gid == g.id) gid = Source.ALL; say("Grupo oculto. Puedes mostrarlo en Ajustes") }) }
     }) }
     /** Programas anteriores, por días. En la tele el directo se corta: detrás de la página no se vería. */
     fun showArchive(c: Channel) { if (tv) pb.stop(); full = false; pages.removeAll { it is Page.Past }; pages += Page.Past(c) }

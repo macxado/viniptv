@@ -1,7 +1,7 @@
 /* VINIPTV · cuenta, perfiles y sincronización con el servidor propio (carpeta servidor/).
    Todo lo que se comparte se aplana en claves; se guarda una huella con fecha de cada una y se envían las que cambian.
    Gana siempre el cambio más reciente. Android usa las mismas claves (data/Sync.kt): si cambias una, cambia la otra.
-     perfil/<perfil>                 {n, c}
+     perfil/<perfil>                 {n, c}                      foto/<perfil>          su foto, JPEG en base64
      lista/<lista>                   datos de acceso
      aj/<ajuste>                     ajustes de la casa          aj/<perfil>/<ajuste>   ajustes del perfil
      d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go orden de los grupos (solo el principio)
@@ -28,7 +28,7 @@
   function flat(all) {
     var o = {}, s = S();
     function put(k, v) { if (k.length <= MAX && v !== undefined && v !== null) o[k] = v; }
-    s.profs.forEach(function (p) { put('perfil/' + p.id, { n: p.n, c: p.c }); });
+    s.profs.forEach(function (p) { put('perfil/' + p.id, { n: p.n, c: p.c }); put('foto/' + p.id, store.photo(p.id) || null); });
     s.playlists.forEach(function (p) { var l = {}; LF.forEach(function (k) { if (p[k]) l[k] = p[k]; }); put('lista/' + p.id, l); });
     store.HOUSE.forEach(function (k) { put('aj/' + k, s[k]); });
     s.profs.forEach(function (p) {
@@ -76,6 +76,8 @@
         p = s.profs.filter(function (q) { return q.id === a[1]; })[0]; did.who = true;
         if (v) { if (p) { p.n = String(v.n); p.c = +v.c || 0; } else s.profs.push({ id: a[1], n: String(v.n), c: +v.c || 0 }); }
         else if (p && s.profs.length > 1) { if (p.id === s.pid) did.open = true; store.dropProfile(p.id); }
+      } else if (a[0] === 'foto') {
+        if (s.profs.some(function (q) { return q.id === a[1]; })) { store.savePhoto(a[1], typeof v === 'string' && /^\/9j\/[\w+\/=]+$/.test(v) ? v : ''); did.who = true; }
       } else if (a[0] === 'lista') {
         p = store.playlist(a[1]);
         if (!v) { if (p) { store.removePlaylist(a[1]); if (cur === a[1]) did.open = true; } return; }
@@ -159,11 +161,16 @@
   sy.now = function () { if (!on) return; if (poll) { poll.stop(); poll = null; } fails = 0; go(); };
   F.on('dirty', F.debounce(function () { if (!on) return; diff(); if (Object.keys(sh.p).length && !sy.busy) sy.now(); }, 900));
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sy.now(); });
-  sy.init = function () { on = !!acc.token; if (on) go(1500); };
+  /* Las versiones sin fotos daban por recibidas las que llegaban: se piden otra vez, una sola */
+  sy.init = function () {
+    on = !!acc.token; if (!on) return;
+    if (acc.v !== 2) { Object.keys(sh.m).forEach(function (k) { if (k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 2; keep(); keepAcc(); }
+    go(1500);
+  };
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail }; sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 2 }; sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });

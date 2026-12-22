@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -79,7 +80,7 @@ class GuideState {
         if (g.groups) { when (e.k) {
             K.UP -> g.gi = (g.gi - 1).coerceAtLeast(0); K.DOWN -> g.gi = (g.gi + 1).coerceAtMost(rows.size - 1); K.CHUP -> g.gi = (g.gi - 7).coerceAtLeast(0); K.CHDN -> g.gi = (g.gi + 7).coerceAtMost(rows.size - 1)
             K.OK, K.RIGHT -> pickGroup(m, g, rows); K.LEFT -> toMenu()
-            K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT, Source.PAST)) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos") { g.groups = false; m.pages += Page.Groups(LIVE) }, Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puede mostrarlo en Ajustes") }, Option("Cancelar"))) }
+            K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT, Source.PAST)) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos") { g.groups = false; m.pages += Page.Groups(LIVE) }, Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar"))) }
             else -> return false }; return true }
         val l = c?.let { m.epg.of(it) }.orEmpty()
         when (e.k) {
@@ -99,13 +100,13 @@ class GuideState {
     val say = c?.let { "${it.n}. ${pr?.let { p -> "${p.title}, de ${time(p.start)} a ${time(p.end)}" } ?: "Sin guía"}" }.orEmpty()
     Box(Modifier.fillMaxSize().onFocusChanged { if (it.isFocused && g.back) { g.back = false; g.groups = true }; foc = it.isFocused }.remote @DontMemoize { key(it) }.focusable().semantics { contentDescription = say; liveRegion = LiveRegionMode.Polite }) {
         if (preview) PreviewFrame {
-            if (m.pb.play == null) Text("Seleccione un canal", Modifier.align(Alignment.Center), Color.White.copy(alpha = .7f), style = type.bodyLarge) else StateNote(m, Modifier.align(Alignment.Center))
+            if (m.pb.play == null) Text("Elige un canal", Modifier.align(Alignment.Center), Color.White.copy(alpha = .7f), style = type.bodyLarge) else StateNote(m, Modifier.align(Alignment.Center))
         }
         Text(time(now), Modifier.align(Alignment.TopEnd).padding(top = INFO_Y, end = 36.dp), color.secondary, style = type.titleLargeEmphasized.copy(fontFeatureSettings = TNUM))
         if (c != null) TvInfo(m, c, pr, now)
         Box(Modifier.fillMaxSize()) { if (list.isEmpty()) Column(Modifier.offset(PreviewLeft, GRID_Y + 28.dp).width(520.dp)) {
             Text(when (m.gid) { Source.FAV -> "Sin favoritos"; Source.RECENT -> "Nada reciente"; else -> "Este grupo está vacío" }, style = type.titleLargeEmphasized)
-            Text(when (m.gid) { Source.FAV -> "Mantenga pulsado OK sobre un canal para añadirlo. Pulse izquierda para cambiar de grupo."; Source.RECENT -> "Aquí aparecerán los últimos canales vistos."; else -> "Pulse izquierda para cambiar de grupo." }, Modifier.padding(top = 6.dp), color.onSurfaceVariant, style = type.bodyLarge)
+            Text(when (m.gid) { Source.FAV -> "Mantén pulsado OK sobre un canal para añadirlo. Pulsa izquierda para cambiar de grupo."; Source.RECENT -> "Aquí aparecerán los últimos canales vistos."; else -> "Pulsa izquierda para cambiar de grupo." }, Modifier.padding(top = 6.dp), color.onSurfaceVariant, style = type.bodyLarge)
         } else if (!hours) Cards(m, g, list, playing, now, foc && !g.groups, view == "grid") { i -> g.i = i; tune(list[i]) } else Grid(m, g, list, playing, now, foc && !g.groups) { i, p -> g.i = i; if (p == null) { g.home(); tune(list[i]) } else { g.aim(p, now); if (p.start <= now && p.end > now) tune(list[i]) else m.showProgramme(list[i], p) } } }
     }
 }
@@ -113,13 +114,15 @@ private val PreviewLeft = 80.dp
 private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.groups = false; rows.getOrNull(g.gi)?.let { if (it.id == Source.PAST) m.openCarta() else m.gid = it.id } }
 
 /** Contenido del panel de grupos: mismas medidas que el menú principal y tan alto como haga falta, hasta seis filas. */
-@Composable fun GroupsMenu(m: AppModel, g: GuideState, modifier: Modifier) {
-    val rows = groupRows(m)
+@Composable fun GroupsMenu(m: AppModel, g: GuideState, modifier: Modifier) { val rows = groupRows(m); GroupsMenu(m.src.playlist?.name.orEmpty(), rows, g.gi, m.gid, modifier) { g.gi = it; pickGroup(m, g, rows) } }
+/** A la izquierda están los grupos. */
+@Composable internal fun LeftMark() = Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, Modifier.size(18.dp), tint = brand.past)
+@Composable fun GroupsMenu(title: String, rows: List<GroupRow>, at: Int, now: String, modifier: Modifier, pick: (Int) -> Unit) {
     Column(modifier.width(272.dp).padding(12.dp)) {
         Row(Modifier.padding(start = 13.dp, end = 13.dp, top = 16.dp, bottom = 24.dp).height(28.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Line(m.src.playlist?.name.orEmpty(), type.titleLargeEmphasized, modifier = Modifier.weight(1f)); if (rows.size > MENU_ROWS) Text("${g.gi + 1} de ${rows.size}", color = color.secondary, style = type.labelMedium.copy(fontFeatureSettings = TNUM))
+            Line(title, type.titleLargeEmphasized, modifier = Modifier.weight(1f)); if (rows.size > MENU_ROWS) Text("${at + 1} de ${rows.size}", color = color.secondary, style = type.labelMedium.copy(fontFeatureSettings = TNUM))
         }
-        TvList(rows, g.gi, Modifier.fillMaxWidth().heightIn(max = MENU_ROW * MENU_ROWS), { it.id }, { g.gi = it; pickGroup(m, g, rows) }, menu = true) { GroupLine(m, it) }
+        TvList(rows, at, Modifier.fillMaxWidth().heightIn(max = MENU_ROW * MENU_ROWS), { it.id }, pick, menu = true) { GroupLine(now, it) }
     }
 }
 
@@ -128,7 +131,7 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
     TvInfoText(m, c, p, now, Modifier.weight(1f)); HoldHint("añadir a favoritos o cambiar la vista", Modifier.padding(top = 4.dp))
 }
 @Composable private fun TvInfoText(m: AppModel, c: Channel, p: Programme?, now: Long, modifier: Modifier) = Column(modifier) {
-    Row(verticalAlignment = Alignment.CenterVertically) { val q = if (m.pb.play?.let { it.mode == Mode.LIVE && it.channel?.k == c.k } == true) m.pb.quality() else ""; Line("${c.num}  ${c.n}" + if (q.isEmpty()) "" else "  ·  $q", type.titleSmall.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.widthIn(max = 330.dp)); if (c.a > 0) Icon(Icons.Rounded.Replay, "TV a la carta", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant) }
+    Row(verticalAlignment = Alignment.CenterVertically) { val q = if (m.pb.play?.let { it.mode == Mode.LIVE && it.channel?.k == c.k } == true) m.pb.quality() else ""; Line(c.n + if (q.isEmpty()) "" else "  ·  $q", type.titleSmall.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.widthIn(max = 330.dp)); if (c.a > 0) Icon(Icons.Rounded.Replay, "TV a la carta", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant) }
     Text(p?.title ?: "Sin información del programa", Modifier.padding(top = 6.dp), style = type.headlineSmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (p == null) return@Column
     val live = p.start <= now && p.end > now
@@ -146,7 +149,7 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
     val nx = x(now); val seen = now in w0 until w0 + SPAN; val shown = minOf(ROWS, list.size - g.top)
     Box(Modifier.offset(GX, GRID_Y).size(CH_W + GRID_W, HEAD_H + ROW_H * ROWS)) {
         // Cabecera: grupo, horas y la hora actual en latón
-        Row(Modifier.width(CH_W).height(HEAD_H).padding(start = 8.dp, end = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Line(groupName(m), type.labelLargeEmphasized, modifier = Modifier.weight(1f, false)); Text("${g.i + 1} de ${num(list.size)}", color = b.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM), maxLines = 1) }
+        Row(Modifier.width(CH_W).height(HEAD_H).padding(end = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LeftMark(); Line(groupName(m), type.labelLargeEmphasized, modifier = Modifier.weight(1f, false)); Text("${g.i + 1} de ${num(list.size)}", color = b.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM), maxLines = 1) }
         var t = (w0 + HALF - 1) / HALF * HALF; val st = type.labelLarge.copy(fontFeatureSettings = TNUM); var prev = dayName(now); val h12 = m.store.settings.h12; val pre = if (h12) 98.dp else 52.dp; val post = if (h12) 48.dp else 34.dp
         while (t < w0 + SPAN - 400_000L) { val at = x(t); val d = dayName(t); if (!seen || at < nx - pre || at > nx + post) Text(if (d == prev) time(t) else if (h12) d else "$d ${time(t)}", Modifier.offset(CH_W + at).height(HEAD_H).wrapContentHeight(), if (t < now) b.past else color.secondary, style = st, maxLines = 1, softWrap = false); prev = d; t += HALF }
         if (seen) Box(Modifier.offset(CH_W + nx - 60.dp).size(120.dp, HEAD_H), Alignment.Center) { Text(time(now), Modifier.clip(CircleShape).background(b.now).padding(horizontal = 9.dp, vertical = 3.dp), color.onTertiary, style = type.labelMediumEmphasized.copy(fontFeatureSettings = TNUM), maxLines = 1) }
@@ -156,21 +159,19 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
 
 /** Lista o cuadrícula, en el mismo sitio que la guía. */
 @Composable private fun Cards(m: AppModel, g: GuideState, list: List<Channel>, playing: String?, now: Long, foc: Boolean, grid: Boolean, click: (Int) -> Unit) = Box(Modifier.offset(GX, GRID_Y).size(CH_W + GRID_W, HEAD_H + ROW_H * ROWS)) {
-    Row(Modifier.height(HEAD_H).padding(start = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Line(groupName(m), type.labelLargeEmphasized); Text("${num(g.i + 1)} de ${num(list.size)}", color = brand.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM), maxLines = 1) }
+    Row(Modifier.height(HEAD_H), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LeftMark(); Line(groupName(m), type.labelLargeEmphasized); Text("${num(g.i + 1)} de ${num(list.size)}", color = brand.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM), maxLines = 1) }
     val w = (CH_W + GRID_W) / g.cols; val h = ROW_H * ROWS / g.vis; val a = g.top * g.cols
     for (i in a until minOf(a + g.cols * g.vis, list.size)) { val c = list[i]; key(c.k) { Card(m, c, i == g.i, foc, c.k == playing, now, grid, Modifier.offset(w * ((i - a) % g.cols), HEAD_H + h * ((i - a) / g.cols)).size(w, h)) { click(i) } } }
 }
 @Composable private fun Card(m: AppModel, c: Channel, on: Boolean, foc: Boolean, sounding: Boolean, now: Long, grid: Boolean, modifier: Modifier, click: () -> Unit) {
     LaunchedEffect(c.k) { m.epg.want(c) }
     m.epg.version; val b = brand; val lit = on && foc; val p = m.epg.at(c, now); val rest = if (on) color.surfaceContainerHighest else b.cell
-    @Composable fun mark() { if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (sounding) Box(Modifier.size(7.dp).background(brand.now, CircleShape)); Text("${c.num}", color = brand.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM)) }
-    @Composable fun title() = Line(p?.title ?: if (m.epg.state.busy) "Cargando guía…" else "Sin guía", if (grid) type.bodySmall else type.bodyMedium, if (p == null) brand.past else color.secondary)
+    @Composable fun mark() { if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (sounding) Box(Modifier.size(7.dp).background(brand.now, CircleShape)) }
+    @Composable fun title() = Line(p?.title ?: if (m.epg.state.busy) "Cargando guía…" else "Sin guía", type.bodyMedium, if (p == null) brand.past else color.secondary)
     @Composable fun bar(top: androidx.compose.ui.unit.Dp) { if (p != null) Meter((now - p.start).toFloat() / (p.end - p.start), Modifier.padding(top = top).fillMaxWidth(), if (sounding) brand.now else color.onSurfaceVariant, 2.dp) }
     Lit(lit) { Box(modifier.padding(if (grid) 3.dp else 0.dp, if (grid) 3.dp else 2.dp).picked(lit, RoundedCornerShape(if (grid) 14.dp else 10.dp), rest).tap(click)) {
-        if (grid) Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { ChannelLogo(c.l, c.n, Modifier.size(34.dp)); Spacer(Modifier.weight(1f)); mark() }
-            Line(c.n, type.bodyMediumEmphasized, modifier = Modifier.padding(top = 3.dp)); title(); bar(3.dp)
-        } else Row(Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (grid) ChannelFace(c, m.isFav(c), Modifier.fillMaxSize(), p?.title ?: if (m.epg.state.busy) "Cargando guía…" else "Sin guía", p == null, p?.let { (now - it.start).toFloat() / (it.end - it.start) }, sounding, c.a > 0)
+        else Row(Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             ChannelLogo(c.l, c.n, Modifier.size(36.dp)); Line(c.n, type.bodyLargeEmphasized, modifier = Modifier.width(190.dp))
             Column(Modifier.width(280.dp)) { title(); bar(4.dp) }
             val x = m.epg.next(c, now); Line(x?.let { "${time(it.start)}  ${it.title}" }.orEmpty(), type.bodyMedium.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.weight(1f)); mark()
@@ -186,7 +187,6 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
             ChannelLogo(c.l, c.n, Modifier.size(36.dp))
             Text(c.n, Modifier.weight(1f), style = type.bodyMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sounding) Box(Modifier.size(7.dp).background(b.now, CircleShape))
-            Text("${c.num}", color = brand.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM))
         } }
         Box(Modifier.offset(x = CH_W).size(GRID_W, ROW_H)) {
             val vis = l.filter { it.end > w0 && it.start < w0 + SPAN }
