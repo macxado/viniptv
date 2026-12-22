@@ -29,17 +29,27 @@ object Win {
         val u = User32.INSTANCE; val h = hwnd(w); val style = u.GetWindowLong(h, WinUser.GWL_STYLE); val redo = WinUser.SWP_FRAMECHANGED or WinUser.SWP_NOOWNERZORDER or WinUser.SWP_NOZORDER
         if (on && before == null) {
             val p = WinUser.WINDOWPLACEMENT(); val i = WinUser.MONITORINFO(); if (!u.GetWindowPlacement(h, p).booleanValue() || !u.GetMonitorInfo(u.MonitorFromWindow(h, WinUser.MONITOR_DEFAULTTONEAREST), i).booleanValue()) return
-            before = p; u.SetWindowLong(h, WinUser.GWL_STYLE, style and FRAME.inv()); val r = i.rcMonitor; u.SetWindowPos(h, null, r.left, r.top, r.right - r.left, r.bottom - r.top, redo)
-        } else if (!on) before?.let { before = null; after = it; u.SetWindowLong(h, WinUser.GWL_STYLE, style or FRAME); u.SetWindowPlacement(h, it); u.SetWindowPos(h, null, 0, 0, 0, 0, redo or WinUser.SWP_NOMOVE or WinUser.SWP_NOSIZE) }
+            before = p; val r = i.rcMonitor; still(h, true)
+            // Maximizada no vale: Windows no cambiaría su tamaño al salir y volver a entrar, y Java no volvería a medir el dibujo (barras blancas). Pasa a normal, ya con el tamaño de la pantalla.
+            if (p.showCmd == WinUser.SW_SHOWMAXIMIZED) { val q = WinUser.WINDOWPLACEMENT(); u.GetWindowPlacement(h, q); q.showCmd = WinUser.SW_SHOWNORMAL; q.rcNormalPosition = r; u.SetWindowPlacement(h, q) }
+            u.SetWindowLong(h, WinUser.GWL_STYLE, u.GetWindowLong(h, WinUser.GWL_STYLE) and FRAME.inv()); u.SetWindowPos(h, null, r.left, r.top, r.right - r.left, r.bottom - r.top, redo); still(h, false)
+        } else if (!on) before?.let { before = null; after = it; still(h, true); u.SetWindowLong(h, WinUser.GWL_STYLE, style or FRAME); u.SetWindowPlacement(h, it); u.SetWindowPos(h, null, 0, 0, 0, 0, redo or WinUser.SWP_NOMOVE or WinUser.SWP_NOSIZE); still(h, false) }
     }.onFailure { Log.add("Pantalla completa", it) } }
+    /** Sin la animación de Windows al maximizar o restaurar: se vería la ventana encoger y crecer. */
+    private fun still(h: WinDef.HWND, on: Boolean) { runCatching { dwm?.DwmSetWindowAttribute(h.pointer, 3, IntByReference(if (on) 1 else 0), 4) } }
     /** Un instante después de salir: el cambio de marco puede llegar tarde y dejar la ventana con el tamaño de la pantalla. */
-    fun settle(w: java.awt.Window) { runCatching { after?.let { after = null; if (before == null) User32.INSTANCE.SetWindowPlacement(hwnd(w), it) } } }
-    /** Al pasar a una pantalla con otra escala, Java cambia el tamaño de la ventana pero no el del dibujo de dentro (JDK-8296633): sobra un borde o falta un trozo. Si no coinciden, se le obliga a medirlo otra vez. */
+    fun settle(w: java.awt.Window) { runCatching { after?.let { after = null; val now = WinUser.WINDOWPLACEMENT(); User32.INSTANCE.GetWindowPlacement(hwnd(w), now); if (before == null && !(it.showCmd == WinUser.SW_SHOWMAXIMIZED && now.showCmd == it.showCmd)) User32.INSTANCE.SetWindowPlacement(hwnd(w), it) } } }
+    private var again = 0; private val seen = java.util.WeakHashMap<java.awt.Window, String>()
+    /** Pinta la ventana entera otra vez. Al cambiar de tamaño, Windows borra el fondo a veces después de que se dibuje: con la pantalla quieta se quedaría en blanco o en negro. */
+    fun paint(w: java.awt.Window) { runCatching { canvases(w).forEach { (it.parent as? org.jetbrains.skiko.SkiaLayer)?.needRedraw() } } }
+    /** Al pasar a una pantalla con otra escala, Java cambia el tamaño de la ventana pero no el del dibujo de dentro (JDK-8296633): sobra un borde o falta un trozo. Si no coinciden, se le obliga a medirlo otra vez; si ni así, se mueve un píxel el borde de la ventana, que es lo que se haría a mano. */
     fun fit(w: java.awt.Window): Boolean = runCatching {
         val u = User32.INSTANCE; val h = hwnd(w); val all = WinDef.RECT(); if (!u.GetClientRect(h, all) || all.right <= 0) return false
         val name = CharArray(32); var c = u.GetWindow(h, WinDef.DWORD(5)); var off = false
         while (c != null) { val n = u.GetClassName(c, name, 32); if (String(name, 0, n) == "SunAwtCanvas") { val r = WinDef.RECT(); u.GetClientRect(c, r); off = kotlin.math.abs(r.right - all.right) > 3 || kotlin.math.abs(r.bottom - all.bottom) > 3 }; c = u.GetWindow(c, WinDef.DWORD(2)) }
-        if (off) canvases(w).forEach { val b = it.bounds; it.setBounds(b.x, b.y, b.width + 1, b.height + 1); it.bounds = b; it.parent?.repaint() }
+        if (off && again > 0 && WinUser.WINDOWPLACEMENT().also { u.GetWindowPlacement(h, it) }.showCmd != WinUser.SW_SHOWMAXIMIZED) { val r = WinDef.RECT(); u.GetWindowRect(h, r); val keep = WinUser.SWP_NOMOVE or WinUser.SWP_NOZORDER or WinUser.SWP_NOACTIVATE; u.SetWindowPos(h, null, 0, 0, r.right - r.left, r.bottom - r.top - 1, keep); u.SetWindowPos(h, null, 0, 0, r.right - r.left, r.bottom - r.top, keep) }
+        val size = "${all.right}×${all.bottom}"; if (seen.put(w, size) != size) paint(w)
+        again = if (off) again + 1 else 0; if (off) { w.invalidate(); w.validate() }; if (off) canvases(w).forEach { val b = it.bounds; it.setBounds(b.x, b.y, b.width + 1, b.height + 1); it.bounds = b; it.parent?.repaint() }
         off
     }.getOrDefault(false)
     /** Lleva una ventana sin marco detrás del ratón. En Windows, en píxeles de verdad: así también cruza entre pantallas con distinta escala. */

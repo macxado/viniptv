@@ -85,7 +85,7 @@ private val icon by lazy { BitmapPainter(org.jetbrains.skia.Image.makeFromEncode
     Window(quit, st, visible = !m.pipMode, title = title(m), icon = icon, onPreviewKeyEvent = { e -> preview(m, e) }, onKeyEvent = { e -> keys(m, e) }) {
         LaunchedEffect(Unit) { window.minimumSize = Dimension(400, 520); window.background = java.awt.Color(0x0F0E0C); one.wake = { java.awt.EventQueue.invokeLater { m.news(true); m.pipMode = false; st.isMinimized = false; window.toFront(); window.requestFocus() } }
             window.addWindowFocusListener(object : java.awt.event.WindowAdapter() { override fun windowLostFocus(e: java.awt.event.WindowEvent?) = Keys.clear() }) }
-        if (WINDOWS) LaunchedEffect(m.host.filled) { Win.full(window, m.host.filled); if (!m.host.filled) { delay(250); Win.settle(window) } }
+        if (WINDOWS) LaunchedEffect(m.host.filled) { Win.full(window, m.host.filled); delay(250); if (!m.host.filled) Win.settle(window); Win.paint(window); delay(500); Win.paint(window) }
         if (!m.pipMode) Fits(window)
         // Al volver, el teclado va a lo mismo que lo tenía: si se le da a la ventana, las teclas no llegan a la interfaz.
         LaunchedEffect(m.pipMode) { if (m.pipMode) { floated = true; keyed[0] = window.mostRecentFocusOwner ?: keyed[0] } else if (floated) { floated = false; window.toFront(); repeat(10) { val c = keyed[0] ?: return@LaunchedEffect; if (c.isFocusOwner) return@LaunchedEffect; c.requestFocusInWindow(); delay(60) } } }

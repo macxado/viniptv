@@ -26,3 +26,11 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" publicar/* --title "VINIPTV ${GITHUB_REF_NAME#v}" --notes-file notas.md
         env:
           GH_TOKEN: ${{ github.token }}
+      # Lo que leen las apps para saber si hay versión nueva. La API solo admite 60 consultas por hora y por casa; este archivo, las que hagan falta.
+      - name: Lista de versiones para las apps
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" | jq '[.[] | select(.draft or .prerelease | not) | {tag_name, body, assets: [.assets[] | select(.name != "versiones.json") | {name, size, digest, browser_download_url}]}]' > versiones.json
+          jq -e --arg t "$GITHUB_REF_NAME" 'any(.[]; .tag_name == $t and (.assets | length > 0 and all(.[]; .digest != null)))' versiones.json
+          gh release upload "$GITHUB_REF_NAME" versiones.json
+        env:
+          GH_TOKEN: ${{ github.token }}

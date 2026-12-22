@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -306,6 +308,16 @@ data class GroupRow(val id: String, val n: String, val c: Int?)
 private fun GroupRow.icon() = when (id) { Source.ALL -> Icons.Rounded.LiveTv; Source.FAV, CATS_FAV -> Icons.Rounded.Star; CATS_DL -> Icons.Rounded.Download; Source.RECENT -> Icons.Rounded.History; Source.PAST -> Icons.Rounded.Replay; else -> null }
 fun groupRows(m: AppModel): List<GroupRow> = listOf(GroupRow(Source.ALL, "Todos los canales", m.src.live?.chans?.size), GroupRow(Source.FAV, "Favoritos", m.store.user.fav.size), GroupRow(Source.RECENT, "Recientes", null)) + (if (m.src.hasPast) listOf(GroupRow(Source.PAST, "TV a la carta", m.src.channels(Source.PAST).size)) else emptyList()) + m.src.groups.filter { it.id !in m.store.user.hidden }.map { GroupRow(it.id, it.n, it.c) }
 fun groupName(m: AppModel) = when (m.gid) { Source.ALL -> "Todos los canales"; Source.FAV -> "Favoritos"; Source.RECENT -> "Recientes"; else -> m.src.groups.firstOrNull { it.id == m.gid }?.n.orEmpty() }
+/** En el ordenador, los grupos siempre a la vista a la izquierda, con los mismos nombres y orden que el menú de la tele. */
+@Composable fun SideGroups(rows: List<GroupRow>, now: String, title: String, modifier: Modifier = Modifier, tool: @Composable () -> Unit, pick: (GroupRow) -> Unit) {
+    val st = rememberLazyListState(); LaunchedEffect(now, rows.size) { val i = rows.indexOfFirst { it.id == now }; if (i >= 0) st.reveal(i) }; val sh = RoundedCornerShape(16.dp)
+    Column(modifier.width(272.dp).fillMaxHeight().padding(start = 4.dp, top = 12.dp, bottom = 12.dp).clip(RoundedCornerShape(28.dp)).background(brand.cell)) {
+        Row(Modifier.padding(start = 22.dp, end = 10.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Line(title, type.headlineSmallEmphasized, modifier = Modifier.weight(1f)); tool() }
+        LazyColumn(Modifier.fillMaxSize().bar(st), st, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { items(rows, { it.id }) { g -> val on = g.id == now
+            CompositionLocalProvider(LocalContentColor provides if (on) color.onPrimary else color.onSurface) { Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(sh).background(if (on) color.primary else Color.Transparent).selectable(on, role = Role.Tab) { pick(g) }.padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                g.icon()?.let { Icon(it, null, Modifier.size(20.dp)) }; Line(g.n, if (on) type.titleSmallEmphasized else type.titleSmall, LocalContentColor.current, Modifier.weight(1f)); if (g.c != null) Text(num(g.c), color = if (on) color.onPrimary else color.onSurfaceVariant, style = type.bodySmall.copy(fontFeatureSettings = TNUM)) } } } }
+    }
+}
 @Composable fun RowScope.GroupLine(now: String, g: GroupRow) { g.icon()?.let { Icon(it, null, Modifier.size(22.dp)) }; Line(g.n, if (g.id == now) type.titleMediumEmphasized else type.titleMedium, modifier = Modifier.weight(1f)); if (g.c != null) Text("${g.c}", color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) }
 
 /** Redondea las esquinas del hueco del vídeo pintando el fondo por encima, porque el vídeo va en otro plano. */

@@ -42,7 +42,16 @@ fun notesFor(body: String, me: String): String { val out = ArrayList<String>()
         if (to.all { it in APPS }) { if (to.none { it == me || me == "Android TV" && (it == "TV" || it == "Android") }) continue; l = l.substringAfter(": ").replaceFirstChar { it.uppercase() } }
         out += "• $l" }
     if (out.lastOrNull()?.startsWith("•") == false) out.removeAt(out.lastIndex)
-    return out.mapIndexed { i, l -> if (i > 0 && !l.startsWith("•")) "\n$l" else l }.joinToString("\n").take(1500) }
+    return out.mapIndexed { i, l -> if (i > 0 && !l.startsWith("•")) "\n$l" else l }.joinToString("\n") }
+/** Notas de varias versiones, de la más nueva a la más antigua, reunidas por apartados. Con más de [MAX_NOTES] letras se quedan las primeras, sin cortar ninguna frase. Mismas cuentas que `N.join` en `news.js`. */
+fun joinNotes(all: List<String>): String { val parts = linkedMapOf("Nuevo" to ArrayList<String>(), "Cambios" to ArrayList(), "Arreglado" to ArrayList())
+    for (t in all) { var h = ""; for (l in t.lines()) if (l.startsWith("•")) parts.getOrPut(h) { ArrayList() }.let { if (l !in it) it += l } else if (l.isNotBlank()) h = l.trim() }
+    val out = StringBuilder(); var cut = false
+    for ((h, ls) in parts) { if (cut || ls.isEmpty()) continue; var first = true
+        for (l in ls) { val add = (if (!first || out.isEmpty()) "" else "\n") + (if (first && h.isNotEmpty()) "$h\n" else "") + l + "\n"; if (out.length + add.length > MAX_NOTES) { cut = true; break }; out.append(add); first = false } }
+    if (cut) out.append("• Y más cambios.")
+    return out.trimEnd().toString() }
+private const val MAX_NOTES = 1500
 
 /**
  * Actualizaciones sin tienda: busca en GitHub la última versión que traiga el archivo de esta app (cada publicación lleva solo las que cambian), la descarga y se la entrega al instalador del sistema.
@@ -69,16 +78,16 @@ class Update(private val host: Host, http: OkHttpClient, private val scope: Coro
     fun check(then: (Release) -> Unit = {}) { if (state == S.CHECKING || state == S.LOADING) return; job = scope.launch {
         val was = state; state = S.CHECKING; error = ""
         try {
-            val r = runInterruptible(Dispatchers.IO) { net.newCall(Request.Builder().url(api).header("User-Agent", "VINIPTV").header("Accept", "application/vnd.github+json").build()).execute().use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); read(it.body.string()) } }
+            // Primero, la lista que acompaña a cada versión; la API, solo de reserva: admite 60 consultas por hora entre todos los equipos de una casa.
+            val r = runInterruptible(Dispatchers.IO) { var bad: Exception? = null; for (u in api.split(' ')) try { return@runInterruptible ask(u) } catch (e: IOException) { bad = e } catch (e: IllegalArgumentException) { bad = e }; throw bad!! }
             checked = System.currentTimeMillis(); if (r == null) { state = S.IDLE; found = null } else { state = if (was == S.READY && found?.v == r.v) S.READY else S.NEW; found = r; then(r) }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Buscar actualizaciones", e); state = S.ERROR; error = "No se pudo comprobar. Revisa la conexión" }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Buscar actualizaciones", e); state = S.ERROR; error = if (e.message?.startsWith("HTTP") == true) "GitHub no responde ahora. Prueba más tarde" else "No se pudo comprobar. Revisa la conexión" }
     } }
-    /** [t] es la lista de versiones publicadas. Nulo si ninguna posterior trae archivo para este sistema con su suma. */
-    internal fun read(t: String): Release? { var a: Answer? = null; var v = now
-        for (x in json.decodeFromString(ListSerializer(Answer.serializer()), t)) { val n = x.tag_name.removePrefix("v"); if (!x.draft && !x.prerelease && newer(n, v) && x.assets.any { it.name.endsWith(host.packageEnd) }) { a = x; v = n } }
-        val f = (a ?: return null).assets.first { it.name.endsWith(host.packageEnd) }; val sha = f.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase() ?: return null
-        return Release(v, notes(a.body.orEmpty()), f.browser_download_url, f.size, sha) }
-    private fun notes(b: String) = notesFor(b, me())
+    /** [t] es la lista de versiones publicadas. Nulo si ninguna posterior trae archivo para este sistema con su suma. Las novedades son las de todas las que se han saltado. */
+    internal fun read(t: String): Release? { fun ver(x: Answer) = x.tag_name.removePrefix("v")
+        val next = json.decodeFromString(ListSerializer(Answer.serializer()), t).filter { x -> !x.draft && !x.prerelease && newer(ver(x), now) && x.assets.any { it.name.endsWith(host.packageEnd) } }.sortedWith { a, b -> if (newer(ver(a), ver(b))) -1 else if (newer(ver(b), ver(a))) 1 else 0 }
+        val a = next.firstOrNull() ?: return null; val v = ver(a); val f = a.assets.first { it.name.endsWith(host.packageEnd) }; val sha = f.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase() ?: return null
+        return Release(v, joinNotes(next.map { notesFor(it.body.orEmpty(), me()) }), f.browser_download_url, f.size, sha) }
 
     /** Descarga, comprueba e instala. Si ya estaba descargada, solo instala. */
     fun install() { val r = found ?: return; if (state == S.LOADING) return; file?.takeIf { state == S.READY && it.exists() }?.let { return hand(it) }
@@ -86,6 +95,7 @@ class Update(private val host: Host, http: OkHttpClient, private val scope: Coro
         job = scope.launch { try {
             val f = runInterruptible(Dispatchers.IO) { fetch(r) }; file = f; state = S.READY; hand(f)
         } catch (e: CancellationException) { state = S.NEW; throw e } catch (e: Exception) { Log.add("Descargar la actualización", e); state = S.ERROR; error = if (e is BadSum) "El archivo descargado no es correcto. No se ha instalado" else "No se pudo descargar. Inténtalo de nuevo" } } }
+    private fun ask(u: String) = net.newCall(Request.Builder().url(u).header("User-Agent", "VINIPTV").build()).execute().use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); read(it.body.string()) }
     fun cancel() { job?.cancel(); if (state == S.LOADING) state = S.NEW }
     private fun hand(f: File) { val e = host.install(f); if (e != null) { state = S.ERROR; error = e } }
     private class BadSum : IOException("La suma no coincide")

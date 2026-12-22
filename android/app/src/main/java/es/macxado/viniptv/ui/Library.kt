@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -89,15 +90,17 @@ fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = listOf(Gro
     val tv = LocalTv.current; val view = m.store.settings.vvod; val rows = view == "list"; val small = view == "small"; val gap = if (rows) 0.dp else if (tv) 18.dp else if (small) 8.dp else 12.dp
     val top = remember { FocusRequester() }
     if (tv) LaunchedEffect(s.jump, list) { if (!s.jump || list == null) return@LaunchedEffect; if (list.isNotEmpty()) { s.grid.scrollToItem(0); withFrameNanos {}; if (!runCatching { top.requestFocus() }.getOrDefault(false)) { s.grid.scrollToItem(if (going.isEmpty()) 1 else 2); withFrameNanos {}; runCatching { top.requestFocus() } } }; s.jump = false }
-    LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (PC) (if (small) 104.dp else 150.dp) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().topPadding().bar(s.grid), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
+    // [side]: en el ordenador, con las categorías en su columna, arriba solo queda el nombre de la elegida.
+    @Composable fun grid(side: Boolean, big: Dp = 150.dp) = LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (PC) (if (small) 104.dp else big) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().then(if (side) Modifier else Modifier.topPadding()).bar(s.grid), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
         val low = if (rows) 18.dp else 0.dp
-        item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp, bottom = low), verticalAlignment = Alignment.CenterVertically) { Text(if (kind == MOVIE) "Películas" else "Series", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
+        if (side) item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(2.dp)) }
+        else item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp, bottom = low), verticalAlignment = Alignment.CenterVertically) { Text(if (kind == MOVIE) "Películas" else "Series", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
             if (tv) HoldHint("añadir a favoritos o cambiar la vista") else RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } } }
         if (going.isNotEmpty()) item("seguir", { GridItemSpan(maxLineSpan) }) { Column(Modifier.padding(bottom = low)) {
             Text("Continuar viendo", style = type.titleMediumEmphasized, modifier = Modifier.padding(bottom = 10.dp))
             LazyRow(Modifier.bleed(20.dp).sideways(past), past, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(going, { it.it.id }) { p -> GoingCard(m, kind, p) } }
         } }
-        if (tv) item("grupo", { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(bottom = low / 2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LeftMark(); Line(if (s.cat == CATS_FAV) "Favoritos" else cats.firstOrNull { it.id == s.cat }?.n.orEmpty(), type.titleMediumEmphasized); if (!list.isNullOrEmpty()) Text(many(list.size, "título", "títulos"), color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
+        if (tv || side) item("grupo", { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(bottom = low / 2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (tv) LeftMark(); Line(if (s.cat == CATS_FAV) "Favoritos" else cats.firstOrNull { it.id == s.cat }?.n.orEmpty(), type.titleMediumEmphasized); if (!list.isNullOrEmpty()) Text(many(list.size, "título", "títulos"), color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
         else item("grupos", { GridItemSpan(maxLineSpan) }) { LazyRow(Modifier.padding(bottom = low / 2).bleed(20.dp).sideways(row), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Pill("Favoritos", s.cat == CATS_FAV, icon = Icons.Rounded.Star) { s.cat = CATS_FAV } }
             item("@descargas") { Pill("Descargas", false, icon = Icons.Rounded.Download, count = m.dl.all.count { it.kind == kind }.takeIf { it > 0 }) { m.pages += Page.Downloads } }
@@ -114,6 +117,12 @@ fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = listOf(Gro
             }
         }
     }
+    if (tv || !PC) return grid(false)
+    BoxWithConstraints { val side = maxWidth >= SIDE
+        if (!side) grid(false) else Row(Modifier.fillMaxSize().topPadding()) {
+            SideGroups(libRows(m, kind, s), s.cat, if (kind == MOVIE) "Películas" else "Series", tool = { RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } }) { if (it.id == CATS_DL) m.pages += Page.Downloads else s.cat = it.id }
+            Box(Modifier.weight(1f).padding(top = 12.dp)) { grid(true, ((this@BoxWithConstraints.maxWidth - 272.dp) / 11).coerceIn(150.dp, 200.dp)) }
+        } }
 }
 /** Deja que una fila horizontal llegue a los bordes de la pantalla dentro de una rejilla con margen. */
 private fun Modifier.bleed(d: Dp) = layout { ms, c ->
@@ -173,10 +182,15 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
     val tv = LocalTv.current; val first = remember { FocusRequester() }; val ico = if (tv) 46.dp else 56.dp
     val pic = d?.backdrop?.ifEmpty { null } ?: d?.l?.ifEmpty { null } ?: x.l
 
-    @Composable fun head(mod: Modifier) = Column(mod) {
+    val sheet = d?.let { t -> listOf("Género" to t.genre, "Reparto" to t.cast, "Dirección" to t.dir, "Vídeo" to tech?.picture().orEmpty(), "Audio" to tech?.sound().orEmpty(), "Subtítulos" to tech?.s.orEmpty().joinToString(", ")).filter { it.second.isNotEmpty() } }.orEmpty()
+    @Composable fun facts() = sheet.forEach { (k, v) -> Row(Modifier.padding(top = 12.dp)) { Text(k, Modifier.width(84.dp), color.onSurfaceVariant, style = type.bodyMedium); Text(v, Modifier.weight(1f), style = type.bodyMedium, maxLines = if (tv && k != "Audio") 1 else if (PC) 8 else 3, overflow = TextOverflow.Ellipsis) } }
+    /** [poster]: ancho de la carátula. [big]: ficha ancha del ordenador, con la carátula al lado de todo. [data]: los datos técnicos y el reparto, también aquí. */
+    @Composable fun head(mod: Modifier, poster: Dp = if (tv) 128.dp else if (wide) 168.dp else 108.dp, big: Boolean = false, data: Boolean = true) = Row(mod, Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
+      if (big) Poster(d?.l?.ifEmpty { null } ?: x.l, titleOf(x.n), Modifier.width(poster), MaterialTheme.shapes.large)
+      Column(Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Poster(d?.l?.ifEmpty { null } ?: x.l, titleOf(x.n), Modifier.width(if (tv) 128.dp else if (wide) 168.dp else 108.dp), MaterialTheme.shapes.large)
-            Column(Modifier.padding(start = 18.dp).weight(1f)) {
+            if (!big) Poster(d?.l?.ifEmpty { null } ?: x.l, titleOf(x.n), Modifier.width(poster), MaterialTheme.shapes.large)
+            Column(Modifier.padding(start = if (big) 0.dp else 18.dp).weight(1f)) {
                 Text(titleOf(x.n), style = if (wide && !tv) type.displaySmallEmphasized else type.headlineLargeEmphasized, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 val r = d?.r?.takeIf { it > 0 } ?: x.r
                 Text(listOf(d?.y?.ifEmpty { null } ?: x.y, d?.dur?.takeIf { it > 0 }?.let { mins(it) }.orEmpty(), if (r > 0) "★ " + rating(r) else "").filter { it.isNotEmpty() }.joinToString("  ·  "), Modifier.padding(top = 8.dp), color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM))
@@ -186,7 +200,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
         }
         val own = if (kind == MOVIE) m.dl.of(m.src.playlist?.id, MOVIE, x.id) else null; val fetch = { if (own != null) m.showDownload(own) else d?.let { if (kind == MOVIE) m.downloadMovie(x, it) else m.chooseDownload(x, it, next, it.seasons.getOrNull(sea)) }; Unit }
         val g = u.prog[x.id]; val going = kind == MOVIE && g != null && !g.done && g.t > 0
-        Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Row(Modifier.padding(top = if (big) 28.dp else 20.dp).then(if (big) Modifier.widthIn(max = 680.dp) else Modifier), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             val ready = d != null && (kind == MOVIE || eps.isNotEmpty())
             Act(when { kind == MOVIE -> if (going) "Continuar en ${clock(g.t)}" else "Reproducir"; eps.isEmpty() -> "Reproducir"; else -> eps[at.coerceAtLeast(0)].let { (if (at < 0) "Reproducir" else "Continuar") + " T${it.s} E${it.e}" } }, Modifier.weight(1f).focusRequester(first), Icons.Rounded.PlayArrow, big = true, enabled = ready) { if (kind == MOVIE) m.playMovie(x, d, if (going) g.t else 0) else play(at.coerceAtLeast(0)) }
             if (tv && ready) LaunchedEffect(Unit) { withFrameNanos {}; runCatching { first.requestFocus() } }
@@ -195,16 +209,17 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
             if ((tv || PC) && ready) RoundIcon(Icons.Rounded.SmartDisplay, "Ver el tráiler en YouTube", size = ico, solid = true) { m.trailer(x, d) }
             val fav = m.isFav(kind, x); RoundIcon(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (fav) "Quitar de favoritos" else "Añadir a favoritos", size = ico, solid = true) { m.toggleFav(kind, x) }
         }
-        if (going && g.d > 0) Meter(g.t.toFloat() / g.d, Modifier.padding(top = 14.dp).fillMaxWidth(), color.primary)
+        if (going && g.d > 0) Meter(g.t.toFloat() / g.d, Modifier.padding(top = 14.dp).then(if (big) Modifier.widthIn(max = 680.dp) else Modifier).fillMaxWidth(), color.primary)
         if (!tv && !PC && d != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { Act("Tráiler", Modifier.weight(1f), Icons.Rounded.SmartDisplay, soft = true) { m.trailer(x, d) }
             Act(if (own == null) "Descargar" else if (own.done) "Descargada" else "Descarga", Modifier.weight(1f), own.icon(), soft = true, enabled = kind == MOVIE || eps.isNotEmpty(), click = fetch) }
         DownloadLine(m, kind, x.id, Modifier.padding(top = 14.dp).fillMaxWidth())
         d?.let { t ->
             if (t.plot.isNotEmpty()) { var more by remember { mutableStateOf(false) }; var cut by remember { mutableStateOf(false) }; val st = if (tv) type.bodyMedium else type.bodyLarge
-                Text(t.plot, Modifier.padding(top = if (tv) 16.dp else 20.dp).then(if (tv) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, enabled = cut || more, onClickLabel = if (more) "Ver menos" else "Ver más") { more = !more }), color.secondary, style = st, maxLines = if (more || wide && !tv) 99 else 5, overflow = TextOverflow.Ellipsis, onTextLayout = { cut = it.hasVisualOverflow })
+                Text(t.plot, Modifier.padding(top = if (tv) 16.dp else 20.dp).then(if (big) Modifier.widthIn(max = 860.dp) else Modifier).then(if (tv) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, enabled = cut || more, onClickLabel = if (more) "Ver menos" else "Ver más") { more = !more }), color.secondary, style = st, maxLines = if (more || wide && !tv) 99 else 5, overflow = TextOverflow.Ellipsis, onTextLayout = { cut = it.hasVisualOverflow })
                 if (cut || more) Pill(if (tv) "Leer la sinopsis" else if (more) "Ver menos" else "Ver más", false, Modifier.padding(top = 8.dp)) { if (tv) m.sheet = Sheet(titleOf(x.n), listOf(Option("Cerrar")), body = t.plot) else more = !more } }
-            listOf("Género" to t.genre, "Reparto" to t.cast, "Dirección" to t.dir, "Vídeo" to tech?.picture().orEmpty(), "Audio" to tech?.sound().orEmpty(), "Subtítulos" to tech?.s.orEmpty().joinToString(", ")).filter { it.second.isNotEmpty() }.forEach { (k, v) -> Row(Modifier.padding(top = 12.dp)) { Text(k, Modifier.width(84.dp), color.onSurfaceVariant, style = type.bodyMedium); Text(v, Modifier.weight(1f), style = type.bodyMedium, maxLines = if (tv && k != "Audio") 1 else 3, overflow = TextOverflow.Ellipsis) } }
+            if (data) facts()
         }
+      }
     }
     fun LazyListScope.episodes() {
         val ss = d?.seasons.orEmpty(); if (kind != SERIES) return
@@ -225,9 +240,19 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
             } }
     }
     Box(Modifier.fillMaxSize().page()) {
-        if (pic.isNotEmpty()) Box(Modifier.fillMaxWidth().height(if (wide) 420.dp else 340.dp)) { AsyncImage(pic, null, Modifier.fillMaxSize().fadeDown(if (!brand.dark) .55f else if (wide) .3f else .42f), contentScale = ContentScale.Crop) }
-        if (wide) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 56.dp else 120.dp, bottom = 32.dp)) { item { head(Modifier.padding(start = if (tv) 48.dp else 32.dp, end = 32.dp).then(if (PC) Modifier.widthIn(max = 720.dp) else Modifier)) } }
+        val desk = PC && !tv && wide      // en el ordenador, la imagen ocupa la ventana entera
+        if (pic.isNotEmpty()) Box(Modifier.fillMaxWidth().then(if (desk) Modifier.fillMaxHeight() else Modifier.height(if (wide) 420.dp else 340.dp))) { AsyncImage(pic, null, Modifier.fillMaxSize().fadeDown(if (!brand.dark) .55f else if (wide) .3f else .42f), contentScale = ContentScale.Crop, alignment = if (desk) androidx.compose.ui.BiasAlignment(0f, -.4f) else Alignment.Center) }
+        if (desk) BoxWithConstraints(Modifier.fillMaxSize()) { val edge = ((maxWidth - (if (kind == MOVIE) 1960.dp else 2200.dp)) / 2).coerceAtLeast(40.dp); val room = maxWidth - edge * 2
+            // Centrada y de lado a lado: carátula, lo principal y, a la derecha, los datos o los episodios.
+            val more = kind == MOVIE && room >= 1080.dp && sheet.isNotEmpty(); val data = (room * .27f).coerceIn(300.dp, 520.dp); val left = if (kind == SERIES) (room - 40.dp) * .54f else if (more) room - data - 48.dp else room
+            val poster = minOf((left * .32f).coerceIn(168.dp, if (kind == MOVIE) 460.dp else 380.dp), (maxHeight - 150.dp) / 1.5f).coerceAtLeast(120.dp); val big = left >= 640.dp; val ls = rememberLazyListState(); val es = rememberLazyListState()
+            Row(Modifier.fillMaxSize().padding(horizontal = edge), Arrangement.spacedBy(if (more) 48.dp else 40.dp), Alignment.CenterVertically) {
+                LazyColumn(Modifier.width(left).fillMaxHeight().bar(ls), ls, contentPadding = PaddingValues(top = 72.dp, bottom = 40.dp, end = 12.dp), verticalArrangement = Arrangement.Center) { item { head(Modifier, if (big) poster else 168.dp, big, !more) } }
+                if (more) Column(Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).background(brand.cell).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp)) { facts() }
+                if (kind == SERIES) LazyColumn(Modifier.weight(1f).fillMaxHeight().bar(es), es, contentPadding = PaddingValues(top = 40.dp, bottom = 40.dp), verticalArrangement = Arrangement.Center) { episodes() }
+            } }
+        else if (wide) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 56.dp else 120.dp, bottom = 32.dp)) { item { head(Modifier.padding(start = if (tv) 48.dp else 32.dp, end = 32.dp)) } }
             if (kind == SERIES) LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 36.dp else 56.dp, bottom = 32.dp, end = if (tv) 40.dp else 0.dp)) { episodes() }
             else if (tv) Spacer(Modifier.weight(.5f))
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 190.dp, bottom = 48.dp)) { item { head(Modifier.padding(horizontal = 20.dp)) }; episodes() }

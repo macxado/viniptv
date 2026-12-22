@@ -43,15 +43,20 @@ import es.macxado.viniptv.data.*
 /** Hueco del vídeo. Las capturas de prueba lo sustituyen por una imagen fija. */
 val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boolean) -> Unit> { { m, mod, full -> if (m.pb.cast.on) CastFace(m, mod) else VideoBox(m, mod, full) } }
 
+/** Desde este ancho, los grupos van en una columna fija a la izquierda en vez de en píldoras. Solo en el ordenador. */
+val SIDE = 860.dp
+
 @Composable fun LiveScreen(m: AppModel, wide: Boolean, bottom: androidx.compose.ui.unit.Dp) {
     val now = rememberNow(); val live = m.pb.play?.takeIf { it.mode != Mode.VOD }
     if (wide) BoxWithConstraints { val k = ((maxWidth.value - 1200f) / 800f).coerceIn(0f, 1f) * .08f      // cuanto más ancha, más sitio para el vídeo
+      // Sin canal abierto, los canales ocupan todo. En el ordenador, los grupos van siempre a la vista y el vídeo, a la derecha: al abrirlo, la lista no se mueve.
+      val side = PC && maxWidth >= SIDE
       Row(Modifier.fillMaxSize().topPadding()) {
-        Column(Modifier.weight(.44f + k).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) {
-            if (live != null) { Preview(m, Modifier.clip(MaterialTheme.shapes.extraLarge)); NowBlock(m, now, Modifier.padding(top = 4.dp), long = true) }
-            else Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(MaterialTheme.shapes.extraLarge).background(brand.cell), Alignment.Center) { Blank("Directo", if (PC) "Elige un canal. Púlsalo otra vez para ampliarlo a toda la ventana." else "Elige un canal. Púlsalo otra vez para verlo a pantalla completa.") }
-        }
-        Column(Modifier.weight(.56f - k).fillMaxHeight()) { Filters(m, true); Channels(m, now, bottom) }
+        if (side) SideGroups(groupRows(m), m.gid, "Canales", tool = { ViewIcon(m) }) { if (it.id == Source.PAST) m.openCarta() else m.gid = it.id }
+        @Composable fun RowScope.video() { if (live != null) Column(Modifier.weight(.44f + k).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) { Preview(m, Modifier.clip(MaterialTheme.shapes.extraLarge)); NowBlock(m, now, Modifier.padding(top = 4.dp), long = true) } }
+        if (!side) video()
+        Column(Modifier.weight(.56f - k).fillMaxHeight().padding(top = if (side) 12.dp else 0.dp)) { if (!side) Filters(m, true); Channels(m, now, bottom) }
+        if (side) video()
     } } else Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(live != null, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
             Column(Modifier.background(color.surfaceContainerLowest)) { Spacer(Modifier.topPadding()); if (live != null) { Preview(m, Modifier); NowBlock(m, now) } }
@@ -144,6 +149,9 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
         return LazyVerticalGrid(GridCells.Adaptive(if (PC) 128.dp else 108.dp), Modifier.fillMaxSize().bar(gs), gs, PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottom + 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(list, { it.k }) { c -> ChannelTile(m, c, c.k == playing, now) }
         } }
+    // En el ordenador, con sitio de sobra, la lista va en dos o más columnas.
+    if (PC) { val gs = rememberLazyGridState(); LaunchedEffect(gid, data) { gs.scrollToItem(list.indexOfFirst { it.k == playing }.coerceAtLeast(0)) }
+        return LazyVerticalGrid(GridCells.Adaptive(420.dp), Modifier.fillMaxSize().bar(gs), gs, PaddingValues(top = 2.dp, bottom = bottom + 16.dp)) { items(list, { it.k }) { c -> ChannelRow(m, c, c.k == playing, now) } } }
     val st = rememberLazyListState()
     LaunchedEffect(gid, data) { val i = list.indexOfFirst { it.k == playing }; st.scrollToItem((i - 1).coerceAtLeast(0)) }
     LazyColumn(Modifier.fillMaxSize().bar(st), st, contentPadding = PaddingValues(top = 2.dp, bottom = bottom + 16.dp)) {

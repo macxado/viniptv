@@ -19,7 +19,21 @@
       if (to.length && to.every(function (x) { return APPS.indexOf(x) >= 0; })) { if (to.indexOf('Samsung') < 0 && to.indexOf('TV') < 0) return; l = l.slice(i + 2); l = l.charAt(0).toUpperCase() + l.slice(1); }
       out.push('• ' + l);
     });
-    head(); return out.map(function (l, i) { return i && l.charAt(0) !== '•' ? '\n' + l : l; }).join('\n').slice(0, 1500);
+    head(); return out.map(function (l, i) { return i && l.charAt(0) !== '•' ? '\n' + l : l; }).join('\n');
+  };
+  /* Notas de varias versiones, de la más nueva a la más antigua, reunidas por apartados. Mismas cuentas que joinNotes() en Update.kt. */
+  N.join = function (all) {
+    var names = ['Nuevo', 'Cambios', 'Arreglado'], parts = {}, out = '', cut = false;
+    names.forEach(function (h) { parts[h] = []; });
+    all.forEach(function (t) { var h = ''; t.split('\n').forEach(function (l) {
+      if (l.charAt(0) !== '•') { if (l.trim()) h = l.trim(); return; }
+      if (!parts[h]) { parts[h] = []; names.push(h); } if (parts[h].indexOf(l) < 0) parts[h].push(l);
+    }); });
+    names.forEach(function (h) { parts[h].forEach(function (l, i) {
+      if (cut) return; var add = (i || !out ? '' : '\n') + (i || !h ? '' : h + '\n') + l + '\n';
+      if (out.length + add.length > 1500) cut = true; else out += add;
+    }); });
+    return (out + (cut ? '• Y más cambios.' : '')).trim();
   };
   /* Lo nuevo y, aparte, cómo instalarla: en una TV Samsung no se puede desde la app. */
   N.show = function () {
@@ -36,9 +50,11 @@
       x.onload = function () {
         try {
           if (x.status !== 200) throw new Error('HTTP ' + x.status);
-          var v = F.VERSION, r = null;      // la última que traiga un .wgt: cada publicación lleva solo las apps que cambian
-          JSON.parse(x.responseText).forEach(function (y) { var n = String(y.tag_name || '').replace(/^v/, ''); if (!y.draft && !y.prerelease && N.newer(n, v) && (y.assets || []).some(function (a) { return /\.wgt$/.test(a.name); })) { r = y; v = n; } });
-          N.at = Date.now(); N.found = r ? v : ''; N.notes = r ? N.text(r.body) : ''; ok(N.found);
+          var ver = function (y) { return String(y.tag_name || '').replace(/^v/, ''); };
+          // Solo las que traigan un .wgt: cada publicación lleva las apps que cambian. Las novedades son las de todas las que se han saltado.
+          var next = JSON.parse(x.responseText).filter(function (y) { return !y.draft && !y.prerelease && N.newer(ver(y), F.VERSION) && (y.assets || []).some(function (a) { return /\.wgt$/.test(a.name); }); });
+          next.sort(function (a, b) { return N.newer(ver(a), ver(b)) ? -1 : N.newer(ver(b), ver(a)) ? 1 : 0; });
+          N.at = Date.now(); N.found = next.length ? ver(next[0]) : ''; N.notes = N.join(next.map(function (y) { return N.text(y.body); })); ok(N.found);
         } catch (e) { ko(e); }
       };
       x.onerror = function () { ko(new Error('Sin conexión')); }; x.ontimeout = x.onerror; x.send();

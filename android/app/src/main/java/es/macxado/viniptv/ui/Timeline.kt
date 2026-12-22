@@ -77,7 +77,7 @@ private class Track(val from: Long, val to: Long, val pxMs: Float) {
                 LazyColumn(Modifier.fillMaxSize().bar(rows), rows, contentPadding = PaddingValues(bottom = bottom + 16.dp)) { items(list, { it.k }) { c -> GuideRow(m, c, t, now, c.k == playing, left) } }
             }
         }
-        AnimatedVisibility(away, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 16.dp), enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()), exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
+        AnimatedVisibility(away, Modifier.align(Alignment.BottomEnd).padding(end = if (PC) 92.dp else 16.dp, bottom = bottom + 20.dp), enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()), exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
             Button({ scope.launch { t.scroll.animateScrollBy(t.x - home(), spec) } }, shapes = ButtonDefaults.shapes()) { Text("Ahora") }
         }
     }

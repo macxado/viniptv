@@ -139,6 +139,8 @@ fun Modifier.menu(act: (() -> Unit)?) = this
 fun Modifier.hover() = this
 fun Modifier.sideways(st: ScrollableState, wheel: Boolean = false) = this
 fun Modifier.bar(st: ScrollableState) = this
+/** En el ordenador, pone el botón de volver arriba sobre la lista que se ha bajado. */
+@Composable fun RollHost(modifier: Modifier = Modifier, up: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable () -> Unit) = androidx.compose.foundation.layout.Box(modifier) { content() }
 
 /** Hoja inferior única: elegir, confirmar, detalles del programa y datos técnicos. */
 @Composable fun SheetHost(s: Sheet?, video: Boolean = false, close: () -> Unit) {

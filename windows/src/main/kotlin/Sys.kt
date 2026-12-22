@@ -1,5 +1,24 @@
 package es.macxado.viniptv.sys
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.AnimationState
@@ -164,10 +183,34 @@ private fun barOf(s: ScrollableState): Bar? = when (s) {
     is LazyGridState -> { val l = s.layoutInfo; val v = l.visibleItemsInfo; if (v.isEmpty()) null else { val a = v.first().index.toFloat(); val b = v.last().index + 1f; if (!s.canScrollForward && !s.canScrollBackward) null else Bar(if (!s.canScrollForward) 1 - (b - a) / l.totalItemsCount else a / l.totalItemsCount, (b - a) / l.totalItemsCount) } }
     else -> null
 }?.takeIf { it.size < .985f }
+/** Una lista que se desplaza, con su sitio en la pantalla. */
+private class Roll(val st: ScrollableState) { var box by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
+    fun at() = when (st) { is LazyListState -> st.firstVisibleItemIndex; is LazyGridState -> st.firstVisibleItemIndex; is ScrollState -> st.value; else -> 0 }
+    /** Más o menos una pantalla más abajo del principio. */
+    fun far() = when (st) { is LazyListState -> st.firstVisibleItemIndex > 0 && st.firstVisibleItemIndex >= st.layoutInfo.visibleItemsInfo.size * .7f; is LazyGridState -> st.firstVisibleItemIndex > 0 && st.firstVisibleItemIndex >= st.layoutInfo.visibleItemsInfo.size * .7f; is ScrollState -> st.value > st.viewportSize * .7f && st.value > 0; else -> false }
+    /** Desde lejos salta primero cerca: recorrer miles de filas no aporta nada. */
+    suspend fun top() { when (st) { is LazyListState -> { val n = st.layoutInfo.visibleItemsInfo.size * 2; if (st.firstVisibleItemIndex > n) st.scrollToItem(n); st.animateScrollToItem(0) }; is LazyGridState -> { val n = st.layoutInfo.visibleItemsInfo.size * 2; if (st.firstVisibleItemIndex > n) st.scrollToItem(n); st.animateScrollToItem(0) }; is ScrollState -> st.animateScrollTo(0); else -> {} } }
+}
+private class Rolls { val all = mutableStateListOf<Roll>() }
+private val LocalRolls = staticCompositionLocalOf<Rolls?> { null }
+/** Pone el botón de volver arriba sobre la lista de [content] que se ha bajado. [up] deja libre lo que flota abajo. */
+@Composable fun RollHost(modifier: Modifier = Modifier, up: Dp = 0.dp, content: @Composable () -> Unit) { val me = remember { Rolls() }; val sc = rememberCoroutineScope(); var own by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
+    Box(modifier.onGloballyPositioned { own = it }) {
+        CompositionLocalProvider(LocalRolls provides me, content = content)
+        val r by remember { derivedStateOf { me.all.lastOrNull { it.far() } } }; val seen = remember { arrayOfNulls<Roll>(1) }; r?.let { seen[0] = it }
+        val o = own; val b = seen[0]?.box; if (o != null && b != null && o.isAttached && b.isAttached) { val at = o.localBoundingBoxOf(b, false); val px = 52.dp; val d = LocalDensity.current
+            AnimatedVisibility(r != null, Modifier.offset { with(d) { IntOffset((at.right - (px + 24.dp).toPx()).toInt(), (at.bottom - (px + 20.dp + up).toPx()).toInt()) } }, enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec(), .8f), exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), .8f)) {
+                FilledIconButton({ seen[0]?.let { sc.launch { it.top() } } }, Modifier.size(px), shape = CircleShape) { Icon(Icons.Rounded.KeyboardArrowUp, "Volver arriba", Modifier.size(28.dp)) } } }
+    }
+}
 /** Barra de desplazamiento a la derecha: se ve al mover la lista o al acercar el ratón, y se puede arrastrar. */
-fun Modifier.bar(st: ScrollableState) = composed { val sc = rememberCoroutineScope(); var near by remember { mutableStateOf(false) }; var held by remember { mutableStateOf(false) }; val c = color.onSurface
+fun Modifier.bar(st: ScrollableState) = composed { val sc = rememberCoroutineScope(); val host = LocalRolls.current; val roll = remember(st, host) { Roll(st) }
+    if (host != null) { DisposableEffect(roll) { host.all += roll; onDispose { host.all -= roll } }
+        // La última que se mueve es la que manda; al volver a una lista que ya estaba bajada, también.
+        LaunchedEffect(roll) { snapshotFlow { roll.at() }.collect { if (roll.far()) { host.all -= roll; host.all += roll } } } }
+    var near by remember { mutableStateOf(false) }; var held by remember { mutableStateOf(false) }; val c = color.onSurface
     val k by animateFloatAsState(if (held) .6f else if (near) .42f else if (st.isScrollInProgress) .3f else .1f, motion.defaultEffectsSpec(), label = "barra")
-    pointerInput(st) {
+    onGloballyPositioned { roll.box = it }.pointerInput(st) {
         fun jump(y: Float) { val b = barOf(st) ?: return; val at = ((y / size.height) - b.size / 2).coerceIn(0f, 1f); sc.launch { when (st) { is LazyListState -> st.scrollToItem((at * st.layoutInfo.totalItemsCount).toInt()); is LazyGridState -> st.scrollToItem((at * st.layoutInfo.totalItemsCount).toInt()) } } }
         awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val p = e.changes.first(); val over = p.position.x > size.width - 14.dp.toPx() && barOf(st) != null
             when (e.type) {

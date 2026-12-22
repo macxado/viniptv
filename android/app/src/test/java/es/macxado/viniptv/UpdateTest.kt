@@ -48,6 +48,15 @@ class UpdateTest {
         assertNull("solo para otra app", u.read1(solo)); assertEquals("la última con su archivo", "2.5.0", u.read("[$solo,${answer("v2.4.2", "sha256:$h")},${answer("v2.5.0", "sha256:$h")}]")!!.v); assertNull("ninguna", u.read("[]"))
     }
 
+    /** Al saltarse versiones, las novedades de todas, por apartados y de la más nueva a la más antigua. */
+    @Test fun saltadas() { val h = "ab".repeat(32); fun v(t: String, b: String, f: String = "VINIPTV-Android-$t.apk") = """{"tag_name":"v$t","body":"$b","assets":[{"name":"$f","digest":"sha256:$h","browser_download_url":"http://x/$t"}]}"""
+        val l = "[" + listOf(v("2.5.0", "## Nuevo\\n- Fotos\\n## Arreglado\\n- Uno\\n- Windows: otro"), v("2.6.0", "## Cambios\\n- Android: tablets\\n## Arreglado\\n- Dos\\n- Uno"), v("2.5.5", "## Nuevo\\n- Solo TV", "VINIPTV-2.5.5.wgt"), v("2.4.1", "## Nuevo\\n- Ya la tiene")).joinToString(",") + "]"
+        val r = up().read(l)!!; assertEquals("2.6.0", r.v); assertEquals("Nuevo\n• Fotos\n\nCambios\n• Tablets\n\nArreglado\n• Dos\n• Uno", r.notes)
+        val long = joinNotes(List(60) { "Nuevo\n• " + "x".repeat(40) + it }); assertTrue(long.length <= 1520 && long.endsWith("\n• Y más cambios.")); assertEquals("", joinNotes(listOf("", ""))) }
+
+    /** Si la lista que acompaña a la versión no está, se pregunta a la API. */
+    @Test fun reserva() = serve(sha(file)) { api -> val u = up("http://127.0.0.1:1/versiones.json $api"); u.check(); wait(u, Update.S.NEW, Update.S.ERROR); assertEquals("2.5.0", u.found?.v) }
+
     /** Cada app enseña lo suyo y lo común. Lo que publica GitHub sale de CHANGELOG.md. */
     @Test fun notasPorApp() { val b = "## Nuevo\r\n\r\n- Fotos: ponlas en la web.\n- TV: categorías.\n- Android y Windows: descargas.\n\n## Arreglado\n\n- Samsung: logos.\n"
         assertEquals("Nuevo\n• Fotos: ponlas en la web.\n• Descargas.", notesFor(b, "Android")); assertEquals(notesFor(b, "Android"), notesFor(b, "Windows")); assertEquals("Nuevo\n• Fotos: ponlas en la web.\n• Categorías.\n• Descargas.", notesFor(b, "Android TV"))

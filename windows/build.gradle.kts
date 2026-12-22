@@ -6,11 +6,11 @@ plugins {
 }
 
 // Cada app lleva su versión: solo sube la de la que cambia. La lee también herramientas/instalador.sh.
-val appVersion = "2.8.1"
+val appVersion = "2.9.0"
 val android = file("../android/app")
 val cuenta = (findProperty("cuenta") ?: "https://viniptv.macxado.wtf").toString()
 val receptor = (findProperty("receptor") ?: "").toString()
-val novedades = (findProperty("novedades") ?: "https://api.github.com/repos/macxado/viniptv/releases?per_page=20").toString()
+val novedades = (findProperty("novedades") ?: "https://github.com/macxado/viniptv/releases/latest/download/versiones.json https://api.github.com/repos/macxado/viniptv/releases?per_page=20").toString()
 version = appVersion
 
 val buildConfig by tasks.registering {

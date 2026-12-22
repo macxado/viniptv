@@ -2,6 +2,25 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.9.0
+
+### Nuevo
+
+- Windows: las categorías van en un menú lateral, siempre a la vista.
+- Windows: botón para volver arriba en las listas largas.
+- El aviso de una versión nueva junta las novedades de todas las que te hayas saltado.
+
+### Cambios
+
+- Windows: Directo, Películas y Series aprovechan todo el ancho de la pantalla.
+- Windows: ficha de película y serie rediseñada, centrada y a pantalla completa.
+- Android: en tablets, Directo ya no deja un hueco vacío si no hay ningún canal abierto.
+
+### Arreglado
+
+- Windows: ya no salen barras blancas al entrar varias veces en pantalla completa.
+- La búsqueda de actualizaciones ya no falla cuando GitHub limita las consultas.
+
 ## 2.8.1
 
 ### Cambios
