@@ -55,7 +55,7 @@ val TINTS = listOf("Arcilla" to Color(0xFF8F5A48), "Salvia" to Color(0xFF5F7360)
 @Composable fun WhoScreen(m: AppModel) {
     val s = m.store.settings; val tv = LocalTv.current; val b = brand; var ask by remember { mutableStateOf(false) }; val fr = remember { FocusRequester() }
     if (tv) LaunchedEffect(Unit) { repeat(20) { withFrameNanos {}; if (runCatching { fr.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
-    BoxWithConstraints(Modifier.fillMaxSize().page().systemBarsPadding().padding(if (tv) 40.dp else 16.dp), Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().page().topPadding().navigationBarsPadding().padding(if (tv) 40.dp else 16.dp), Alignment.Center) {
         val many = s.profs.size > 5; val wide = maxWidth > 600.dp; val w = if (!wide) 124.dp else if (many) 82.dp else if (tv) 108.dp else 128.dp; val sh = RoundedCornerShape(if (wide) 32.dp else 36.dp)
         Column((if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().widthIn(max = 460.dp)).clip(sh).background(if (b.glass) b.cell else color.surfaceContainer).border(1.dp, if (b.glass) Color.White.copy(alpha = if (b.dark) .16f else .7f) else b.hair, sh).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = if (tv) (if (many) 20.dp else 30.dp) else 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             ViniPtvLogo(LogoVariant.Icon, Modifier.clearAndSetSemantics {}, 40.dp)
@@ -114,7 +114,7 @@ private fun cardBrush(c: Color): Brush { val t = Tones.of(c); return Brush.linea
             Text(code?.let { "o entra en ${it.web}" }.orEmpty(), Modifier.padding(top = 14.dp), color.onSurfaceVariant, style = type.bodyMedium)
         }
         Column(Modifier.weight(1f)) { body(); Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp)) { if (bad) Act("Otro código") { turn++ }; Act("Cancelar") { m.back() } } }
-    } else Column(Modifier.fillMaxSize().page().systemBarsPadding().verticalScroll(rememberScrollState()).widthIn(max = 560.dp)) {
+    } else Column(Modifier.fillMaxSize().page().topPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).widthIn(max = 560.dp)) {
         RoundIcon(Icons.Rounded.ArrowBack, "Volver", Modifier.padding(8.dp)) { m.back() }
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) { body(); Spacer(Modifier.height(20.dp)); if (bad) Act("Otro código", Modifier.fillMaxWidth(), big = true) { turn++ } else Act("Abrir la web", Modifier.fillMaxWidth(), big = true, enabled = code != null) { web() } }
     }

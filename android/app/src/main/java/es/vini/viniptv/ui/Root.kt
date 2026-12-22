@@ -37,7 +37,7 @@ import kotlinx.coroutines.CancellationException
 
 internal fun Tab.icon(): ImageVector = when (this) { Tab.LIVE -> Icons.Rounded.LiveTv; Tab.MOVIES -> Icons.Rounded.Movie; Tab.SERIES -> Icons.Rounded.VideoLibrary; Tab.SEARCH -> Icons.Rounded.Search; Tab.SETTINGS -> Icons.Rounded.Settings }
 
-@Composable fun Root(m: AppModel) = CompositionLocalProvider(LocalTv provides m.tv) { ViniTheme(m.store.settings) {
+@Composable fun Root(m: AppModel) = CompositionLocalProvider(LocalTv provides m.tv, LocalNoBar provides (m.store.settings.noBar && !m.tv)) { ViniTheme(m.store.settings) {
     SystemLook(m)
     run { Surface(Modifier.fillMaxSize().page(), color = Color.Transparent, contentColor = color.onSurface) {
         BoxWithConstraints(Modifier.softened(!m.tv && m.sheet != null && !m.full)) {
@@ -88,7 +88,7 @@ private val backProgress = mutableFloatStateOf(0f)
 @Composable private fun Main(m: AppModel, wide: Boolean, twoPane: Boolean, libs: Map<String, LibState>, search: SearchState) {
     val kinds = m.src.live; val tabs = Tab.entries.filter { (it != Tab.MOVIES || kinds?.movie != false) && (it != Tab.SERIES || kinds?.series != false) }
     val float = !wide; val haze = rememberHaze(); val mini = m.tab != Tab.LIVE && m.pb.play?.mode.let { it == Mode.LIVE }
-    Box(Modifier.fillMaxSize()) { Row(Modifier.fillMaxSize().then(if (float) Modifier.behind(haze) else Modifier)) {
+    Box(Modifier.fillMaxSize()) { Row(Modifier.fillMaxSize().then(if (float) Modifier.behind(haze).then(if (brand.glass) Modifier.page() else Modifier) else Modifier)) {
         if (wide) NavigationRail(containerColor = if (brand.glass) Color.Transparent else color.surface, header = { Spacer(Modifier.height(4.dp)) }) { tabs.forEach { t -> NavigationRailItem(m.tab == t, { m.go(t) }, { Icon(t.icon(), null) }, label = { Text(t.label) }, colors = NavigationRailItemDefaults.colors(selectedIconColor = color.onPrimary, selectedTextColor = color.onSurface, indicatorColor = color.primary, unselectedIconColor = color.onSurfaceVariant, unselectedTextColor = color.onSurfaceVariant)) } }
         Column(Modifier.weight(1f)) {
             Box(Modifier.weight(1f)) {
@@ -96,7 +96,7 @@ private val backProgress = mutableFloatStateOf(0f)
                 when {
                     m.busy != null -> Loading(Modifier.fillMaxSize(), m.busy, true)
                     m.tab == Tab.SETTINGS -> SettingsScreen(m, nav)
-                    m.problem.isNotEmpty() && kinds == null -> Box(Modifier.statusBarsPadding()) { Blank("No se pudo abrir la lista", m.problem + ".", action = "Reintentar") { m.start() } }
+                    m.problem.isNotEmpty() && kinds == null -> Box(Modifier.topPadding()) { Blank("No se pudo abrir la lista", m.problem + ".", action = "Reintentar") { m.start() } }
                     kinds == null -> Loading(Modifier.fillMaxSize(), logo = true)
                     m.tab == Tab.LIVE -> LiveScreen(m, twoPane, nav)
                     m.tab == Tab.MOVIES -> LibraryScreen(m, MOVIE, libs[MOVIE]!!, nav)

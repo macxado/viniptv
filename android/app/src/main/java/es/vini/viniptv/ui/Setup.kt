@@ -70,7 +70,7 @@ internal fun blank(type: String) = Playlist("p" + java.lang.Long.toString(System
         if (wide) ViniPtvLogo(LogoVariant.Icon, Modifier.align(Alignment.CenterEnd).padding(end = maxWidth * .13f).clearAndSetSemantics {}
             .graphicsLayer { translationX = drop.value * 48.dp.toPx(); alpha = (1f + drop.value * 1.2f).coerceIn(0f, 1f) }, maxHeight * .4f)
         val edge = if (LocalTv.current) Modifier.padding(horizontal = 56.dp, vertical = 40.dp) else Modifier.padding(24.dp)
-        ViniPtvLogo(LogoVariant.Full, Modifier.statusBarsPadding().then(edge).padding(top = if (wide) 0.dp else 20.dp), if (wide) 34.dp else 50.dp)
+        ViniPtvLogo(LogoVariant.Full, Modifier.topPadding().then(edge).padding(top = if (wide) 0.dp else 20.dp), if (wide) 34.dp else 50.dp)
         Column(Modifier.align(Alignment.BottomStart).navigationBarsPadding().then(edge).widthIn(max = 440.dp)) {
             Text("Añadir una lista", style = type.displaySmallEmphasized)
             Text("Añada la lista de su proveedor para ver canales, películas y series.", Modifier.padding(top = 12.dp, bottom = 28.dp), color.onSurfaceVariant, style = type.bodyLarge)
@@ -128,7 +128,7 @@ fun uaSheet(now: String, first: String, other: () -> Unit, set: (String) -> Unit
 
 @Composable fun TextAsk(title: String, value: String, help: String, close: () -> Unit, label: String = "User-Agent", done: (String) -> Unit) {
     var v by remember { mutableStateOf(value) }
-    AlertDialog(close, { Act("Guardar") { done(v.replace(Regex("[\\r\\n]+"), " ").trim()); close() } }, dismissButton = { Act("Cancelar", soft = true, click = close) }, title = { Text(title) }, text = { Column { if (help.isNotEmpty()) { Text(help); Spacer(Modifier.height(16.dp)) }; Field(label, v) { v = it } } }, containerColor = brand.sheet.copy(alpha = if (brand.glass) .9f else 1f))
+    AlertDialog(close, { QuietBar(); Act("Guardar") { done(v.replace(Regex("[\\r\\n]+"), " ").trim()); close() } }, dismissButton = { Act("Cancelar", soft = true, click = close) }, title = { Text(title) }, text = { Column { if (help.isNotEmpty()) { Text(help); Spacer(Modifier.height(16.dp)) }; Field(label, v) { v = it } } }, containerColor = brand.sheet.copy(alpha = if (brand.glass) .9f else 1f))
 }
 @Composable private fun Field(label: String, value: String, hint: String = "", type_: KeyboardType = KeyboardType.Text, fill: ContentType? = null, hidden: Boolean = false, trail: (@Composable () -> Unit)? = null, set: (String) -> Unit) =
     TextField(value, set, Modifier.fillMaxWidth().tvRing(MaterialTheme.shapes.medium).then(if (fill != null) Modifier.semantics { contentType = fill } else Modifier), label = { Text(label) }, placeholder = if (hint.isEmpty()) null else ({ Text(hint, color = color.outline) }), singleLine = true, trailingIcon = trail, shape = MaterialTheme.shapes.medium,

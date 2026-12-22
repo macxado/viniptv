@@ -46,3 +46,5 @@ Identidad de `../DESIGN.md`. De serie, Medianoche oscuro: el latón solo marca �
 - `values-v31/splash.xml` lo escribe la prueba `PaletteTest.arranque` a partir de `THEMES`. Si cambia un tema, la prueba falla una vez, lo actualiza y basta con repetir.
 - El símbolo de `ic_splash.xml` mide 104 dp y va centrado: `Intro` lo recoge en ese punto exacto. Si cambia uno, cambia el otro.
 - Al salir con un vídeo en marcha (Inicio o Atrás) pasa a la ventana flotante, salvo en Android TV o si se desactiva en Ajustes. `videoAt` indica de dónde sale.
+- Hueco superior: usar `topPadding()`, no `statusBarsPadding()`. Con la barra de estado oculta sigue respetando la cámara. Un diálogo nuevo necesita `QuietBar()` dentro, porque es otra ventana.
+- En el móvil, «Cambiar la vista» va en la cabecera de cada sección; en Directo con un canal abierto, en el menú del canal. La búsqueda está solo en la barra inferior.

@@ -34,7 +34,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
     @Composable fun <T> pick(title: String, now: T, opts: List<Pair<T, String>>, help: String = "", put: (T) -> Unit) = Row_(title, opts.firstOrNull { it.first == now }?.second ?: "$now", help) { m.sheet = Sheet(title, opts.map { (k, n) -> Option(n, on = k == now) { put(k) } }, body = help) }
     fun epg(f: (Settings) -> Settings) { set(f); m.scope.launch { m.epg.restart() } }
 
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(top = if (tv) 27.dp else 0.dp, bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().topPadding(), contentPadding = PaddingValues(top = if (tv) 27.dp else 0.dp, bottom = bottom + 24.dp)) {
         if (!tv) item { Row(verticalAlignment = Alignment.CenterVertically) { Head("Ajustes", Modifier.weight(1f)); if (s.profs.size > 1) Box(Modifier.padding(end = 12.dp).clip(CircleShape).clickable(onClickLabel = "Cambiar de perfil") { m.pb.stop(); m.choosing = true }.padding(6.dp)) { Face(s.profile, 36.dp) } } }
         items(s.playlists, { it.id }) { p -> ListCard(m, p) }
         item { Row(Modifier.padding(horizontal = if (tv) 0.dp else 20.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
@@ -72,6 +72,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
         item { ColorPicker(m) }
         item { pick("Vista de los canales", m.chView(tv), CH_VIEWS) { v -> set { it.copy(vch = v) } } }
         item { pick("Vista de películas y series", s.vvod, VOD_VIEWS) { v -> set { it.copy(vvod = v) } } }
+        if (!tv) item { Toggle("Ocultar la barra de estado", s.noBar, "Se muestra al deslizar desde el borde superior.") { v -> set { it.copy(noBar = v) } } }
         item { pick("Animaciones", s.motion, listOf("auto" to "Automáticas", "full" to "Completas", "lite" to "Reducidas"), "Automáticas respeta el ajuste de accesibilidad del dispositivo.") { v -> set { it.copy(motion = v) } } }
         item { pick("Interfaz", s.tv, listOf("auto" to "Automática", "on" to "TV, con mando", "off" to "Táctil"), "Automática selecciona la adecuada para cada dispositivo.") { v -> set { it.copy(tv = v) } } }
         item { pick("Reloj", s.h12, listOf(false to "24 horas", true to "12 horas")) { v -> set { it.copy(h12 = v) } } }
@@ -97,7 +98,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
         item { Section("Acerca de") }
         item { Row_("Registro de errores", "", "Información de diagnóstico, sin usuarios ni contraseñas.") { val l = Log.all(); m.sheet = Sheet("Registro de errores", body = if (l.isEmpty()) "Sin errores." else l.joinToString("\n\n")) } }
         item { ViniPtvLogo(LogoVariant.Wordmark, Modifier.padding(start = 20.dp, top = 24.dp), 13.dp) }
-        item { Text("Versión ${BuildVersion}. Esta aplicación no incluye canales ni contenidos.\n\nTipografía Geist (OFL 1.1). Audio por software con FFmpeg, del proyecto Jellyfin (GPL-3.0).", Modifier.padding(20.dp, 12.dp, 20.dp, 20.dp), color.onSurfaceVariant, style = type.bodyMedium) }
+        item { Text("Versión ${BuildVersion}. Esta aplicación no incluye canales ni contenidos.\n\nSoftware libre con licencia GPL-3.0. Código: github.com/macxado/viniptv.\n\nTipografía Geist (OFL 1.1). Audio por software con FFmpeg, del proyecto Jellyfin (GPL-3.0).", Modifier.padding(20.dp, 12.dp, 20.dp, 20.dp), color.onSurfaceVariant, style = type.bodyMedium) }
     }
     name?.let { id -> TextAsk(if (id.isEmpty()) "Perfil nuevo" else "Nombre del perfil", s.profs.firstOrNull { it.id == id }?.n.orEmpty(), "", { name = null }, "Nombre") { v -> if (v.isNotEmpty()) { if (id.isEmpty()) m.store.addProfile(v) else set { x -> x.copy(profs = x.profs.map { if (it.id == id) it.copy(n = v.take(24)) else it }) } } } }
     ask?.let { id -> TextAsk("User-Agent propio", if (id.isEmpty()) s.ua else m.store.playlist(id)?.ua.orEmpty(), "Se envía al servidor sin modificar.", { ask = null }) { v -> if (id.isEmpty()) set { it.copy(ua = v) } else m.listUa(id, v) } }

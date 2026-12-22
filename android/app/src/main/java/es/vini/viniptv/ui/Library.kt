@@ -71,7 +71,7 @@ class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by muta
     val u = m.store.user; val going = remember(u.prog, kind) { m.goingOn(kind) }; val favs = remember(u.vfav, kind) { u.vfav.filter { it.kind == kind }.map { it.it } }; val favIds = remember(favs) { favs.mapTo(HashSet()) { it.id } }
     val list = if (s.cat == CATS_FAV) favs else s.items
     val tv = LocalTv.current; val view = m.store.settings.vvod; val rows = view == "list"; val small = view == "small"; val gap = if (rows) 0.dp else if (tv) 18.dp else if (small) 8.dp else 12.dp
-    LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().statusBarsPadding(), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
+    LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().topPadding(), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
         val low = if (rows) 18.dp else 0.dp
         item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp, bottom = low), verticalAlignment = Alignment.CenterVertically) { Text(if (kind == MOVIE) "Películas" else "Series", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
             if (!tv) RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } } }
@@ -187,7 +187,7 @@ private fun facts(x: VodItem) = listOf(x.y, if (x.r > 0) "★ " + rating(x.r) el
             if (kind == SERIES) LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 36.dp else 56.dp, bottom = 32.dp, end = if (tv) 40.dp else 0.dp)) { episodes() }
             else if (tv) Spacer(Modifier.weight(.5f))
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 190.dp, bottom = 48.dp)) { item { head(Modifier.padding(horizontal = 20.dp)) }; episodes() }
-        if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.statusBarsPadding().padding(8.dp), solid = true) { m.back() }
+        if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.topPadding().padding(8.dp), solid = true) { m.back() }
     }
 }
 
@@ -209,7 +209,7 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
         suspend fun vod(k: String, on: Boolean) = if (!on) emptyList() else try { val all = m.src.vodItems(k, null); withContext(Dispatchers.Default) { match(all, q, 40) { it.n } } } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Búsqueda", e); emptyList() }
         h = Hit(h.live, h.epg, vod(MOVIE, data.movie), null); s.hit = h; s.hit = Hit(h.live, h.epg, h.movies, vod(SERIES, data.series))
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = if (tv) 14.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().topPadding().padding(top = if (tv) 14.dp else 0.dp)) {
         Head("Buscar")
         TextField(s.q, { s.q = it }, Modifier.padding(horizontal = 20.dp).then(if (tv) Modifier.width(560.dp) else Modifier.fillMaxWidth()).tvRing(MaterialTheme.shapes.large), placeholder = { Text("Canales, programas, películas o series", maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = if (s.q.isEmpty() || tv) null else ({ RoundIcon(Icons.Rounded.Close, "Borrar") { s.q = "" } }), shape = MaterialTheme.shapes.large, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = !tv), keyboardActions = KeyboardActions { if (tv) fm.moveFocus(FocusDirection.Down) else fm.clearFocus() },

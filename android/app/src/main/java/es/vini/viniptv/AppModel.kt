@@ -158,7 +158,7 @@ class AppModel(app: Application, dir: File, http: OkHttpClient, net: Net = HttpN
         add(Option(if (isFav(c)) "Quitar de favoritos" else "Añadir a favoritos") { toggleFav(c) })
         epg.at(c, System.currentTimeMillis())?.let { p -> add(Option("Detalles del programa", p.title) { showProgramme(c, p) }) }
         if (c.a > 0) add(Option("Programas anteriores", "${c.a} días") { showArchive(c) })
-        if (tv) add(Option("Cambiar la vista", CH_VIEWS.first { it.first == chView(true) }.second) { chooseChView(true) })
+        add(Option("Cambiar la vista", CH_VIEWS.first { it.first == chView(tv) }.second) { chooseChView(tv) })
         src.groups.firstOrNull { it.id == c.g }?.let { g -> add(Option("Ocultar el grupo", g.n) { store.updateUser { it.copy(hidden = it.hidden + g.id) }; if (gid == g.id) gid = Source.ALL; say("Grupo oculto. Puede mostrarlo en Ajustes") }) }
     }) }
     fun showArchive(c: Channel) { scope.launch {

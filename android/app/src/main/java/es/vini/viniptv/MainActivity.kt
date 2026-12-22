@@ -37,7 +37,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             Root(m)
             val full = m.full && m.pb.play != null
-            LaunchedEffect(full) { immersive(full) }
+            val noBar = m.store.settings.noBar && !m.tv
+            LaunchedEffect(full, noBar) { immersive(full, noBar) }
             LaunchedEffect(sounding, m.videoAt, m.pb.size, m.store.settings.pip, m.tv) {
                 if (sounding) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(pip()) }
@@ -45,9 +46,9 @@ class MainActivity : ComponentActivity() {
         }
     }
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean { if (m.intro && e.keyCode in 19..23) { m.intro = false; return true }; return super.dispatchKeyEvent(e) }
-    private fun immersive(on: Boolean) {
+    private fun immersive(on: Boolean, noBar: Boolean) {
         if (!m.tv) requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        WindowCompat.getInsetsController(window, window.decorView).run { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; if (on) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars()) }
+        WindowCompat.getInsetsController(window, window.decorView).run { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; if (on) hide(WindowInsetsCompat.Type.systemBars()) else { show(WindowInsetsCompat.Type.systemBars()); if (noBar) hide(WindowInsetsCompat.Type.statusBars()) } }
         if (!on) window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
     }
     private fun pip(): PictureInPictureParams {

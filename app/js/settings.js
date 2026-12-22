@@ -175,7 +175,7 @@
         pane.appendChild(ui.mark('word', 26, 'abt')); note('Versión ' + F.VERSION + '. Esta aplicación no incluye canales ni contenidos.');
         opt('Registro de errores', '', 'Información de diagnóstico, sin usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
         note('Motor de vídeo: ' + F.player.engine + '. Tizen: ' + (F.player.tizen() || 'no detectado') + '. Identificación de la TV: ' + F.net.deviceUa);
-        note('Tipografía Geist (OFL 1.1) y pako (MIT).');
+        note('Software libre con licencia GPL-3.0. Código: github.com/macxado/viniptv. Tipografía Geist (OFL 1.1) y pako (MIT).');
       }
     };
     function draw(keep) {

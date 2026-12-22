@@ -44,18 +44,18 @@ val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boole
 
 @Composable fun LiveScreen(m: AppModel, wide: Boolean, bottom: androidx.compose.ui.unit.Dp) {
     val now = rememberNow(); val live = m.pb.play?.takeIf { it.mode != Mode.VOD }
-    if (wide) Row(Modifier.fillMaxSize().statusBarsPadding()) {
+    if (wide) Row(Modifier.fillMaxSize().topPadding()) {
         Column(Modifier.weight(.44f).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) {
             if (live != null) { Preview(m, Modifier.clip(MaterialTheme.shapes.extraLarge)); NowBlock(m, now, Modifier.padding(top = 4.dp), long = true) }
             else Blank("Directo", "Seleccione un canal. Púlselo de nuevo para verlo a pantalla completa.")
         }
-        Column(Modifier.weight(.56f).fillMaxHeight()) { Filters(m); Channels(m, now, bottom) }
+        Column(Modifier.weight(.56f).fillMaxHeight()) { Filters(m, true); Channels(m, now, bottom) }
     } else Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(live != null, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
-            Column(Modifier.background(color.surfaceContainerLowest)) { Spacer(Modifier.statusBarsPadding()); if (live != null) { Preview(m, Modifier); NowBlock(m, now) } }
+            Column(Modifier.background(color.surfaceContainerLowest)) { Spacer(Modifier.topPadding()); if (live != null) { Preview(m, Modifier); NowBlock(m, now) } }
         }
-        if (live == null) Row(Modifier.statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { ViniPtvLogo(LogoVariant.Full, height = 30.dp) }; RoundIcon(Icons.Rounded.Search, "Buscar") { m.go(Tab.SEARCH) } }
-        Filters(m); Channels(m, now, bottom)
+        if (live == null) Row(Modifier.topPadding().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { ViniPtvLogo(LogoVariant.Full, height = 30.dp) }; ViewIcon(m) }
+        Filters(m, false); Channels(m, now, bottom)
     }
 }
 
@@ -105,19 +105,22 @@ val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boole
 /** Funde el borde derecho para que se vea que la fila sigue. */
 private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); val w = 28.dp.toPx(); drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), blendMode = BlendMode.DstIn) }
 
-/** Grupos en píldoras, y a la derecha el cambio entre lista y guía por horas. */
-@Composable private fun Filters(m: AppModel) {
-    val st = rememberLazyListState(); val u = m.store.user; val gs = m.src.groups.filter { it.id !in u.hidden }; val view = m.chView(false)
-    LaunchedEffect(m.gid, gs.size) { val i = gs.indexOfFirst { it.id == m.gid }; if (i >= 0) st.animateScrollToItem(i + 3, -60) }
+/** Cambio de vista. En el móvil va en la cabecera; con un canal abierto no hay cabecera y está en su menú (showChannel). */
+@Composable private fun ViewIcon(m: AppModel, modifier: Modifier = Modifier) = RoundIcon(when (m.chView(false)) { "guide" -> Icons.Rounded.ViewTimeline; "grid" -> Icons.Rounded.GridView; else -> Icons.AutoMirrored.Rounded.ViewList }, "Cambiar la vista", modifier, solid = true) { m.chooseChView(false) }
+
+/** Grupos en píldoras, a todo el ancho. En pantallas anchas, que no tienen cabecera, llevan al lado el cambio de vista. */
+@Composable private fun Filters(m: AppModel, wide: Boolean) {
+    val st = rememberLazyListState(); val u = m.store.user; val gs = m.src.groups.filter { it.id !in u.hidden }; val many = gs.size > 6
+    LaunchedEffect(m.gid, gs.size) { val i = gs.indexOfFirst { it.id == m.gid }; if (i >= 0) st.animateScrollToItem(i + (if (many) 4 else 3), -60) }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        LazyRow(Modifier.weight(1f).fadeEnd(), st, contentPadding = PaddingValues(start = 20.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(Modifier.weight(1f).then(if (wide) Modifier.fadeEnd() else Modifier), st, contentPadding = PaddingValues(start = 20.dp, end = if (wide) 12.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item(Source.ALL) { Pill("Todos", m.gid == Source.ALL) { m.gid = Source.ALL } }
             item(Source.FAV) { Pill("Favoritos", m.gid == Source.FAV, icon = Icons.Rounded.Star) { m.gid = Source.FAV } }
             item(Source.RECENT) { Pill("Recientes", m.gid == Source.RECENT, icon = Icons.Rounded.History) { m.gid = Source.RECENT } }
+            if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.sheet = Sheet("Grupos", gs.map { g -> Option(g.n, num(g.c), g.id == m.gid) { m.gid = g.id } }) } }
             items(gs, { it.id }) { g -> Pill(g.n, m.gid == g.id, count = g.c.takeIf { m.gid == g.id }) { m.gid = g.id } }
         }
-        if (gs.size > 6) RoundIcon(Icons.Rounded.UnfoldMore, "Todos los grupos") { m.sheet = Sheet("Grupos", gs.map { g -> Option(g.n, num(g.c), g.id == m.gid) { m.gid = g.id } }) }
-        RoundIcon(when (view) { "guide" -> Icons.Rounded.ViewTimeline; "grid" -> Icons.Rounded.GridView; else -> Icons.AutoMirrored.Rounded.ViewList }, "Cambiar la vista", Modifier.padding(end = 12.dp), solid = true) { m.chooseChView(false) }
+        if (wide) ViewIcon(m, Modifier.padding(end = 12.dp))
     }
 }
 

@@ -104,7 +104,7 @@ internal fun picture(m: AppModel) { val cur = m.pb.aspect ?: m.store.settings.as
                         gauge = Triple(vol, v, System.nanoTime()) }
                 }
             })
-        gauge?.let { (vol, v, _) -> Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 20.dp).float(CircleShape, null, dense = true).padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        gauge?.let { (vol, v, _) -> Row(Modifier.align(Alignment.TopCenter).topPadding().padding(top = 20.dp).float(CircleShape, null, dense = true).padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(if (vol) Icons.AutoMirrored.Rounded.VolumeUp else Icons.Rounded.LightMode, if (vol) "Volumen" else "Brillo", Modifier.size(20.dp)); Meter(v, Modifier.width(140.dp), color.primary, 4.dp) } }
         if (jumped != 0) Text((if (jumped > 0) "+" else "−") + "${m.store.settings.seekStep} s", Modifier.align(if (jumped > 0) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 72.dp), Color.White, style = type.headlineMediumEmphasized)
 

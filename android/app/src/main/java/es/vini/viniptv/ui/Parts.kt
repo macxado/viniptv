@@ -1,5 +1,10 @@
 package es.vini.viniptv.ui
 
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -166,17 +171,26 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
         Text(body, style = type.bodyLarge, color = color.onSurfaceVariant, modifier = Modifier.widthIn(max = 420.dp))
         if (action != null) { Spacer(Modifier.height(20.dp)); Act(action, click = act) }
     }
+/** Hueco superior: la barra de estado o, si está oculta, la cámara. */
+@Composable fun Modifier.topPadding() = windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
+
 @Composable fun Loading(modifier: Modifier = Modifier, text: String? = null, logo: Boolean = false) = Column(modifier, Arrangement.Center, Alignment.CenterHorizontally) {
     if (logo) ViniPtvLogo(LogoVariant.Full, Modifier.padding(bottom = 36.dp), 44.dp)
     LoadingIndicator(Modifier.size(56.dp), color = color.primary)
     if (text != null) { Spacer(Modifier.height(16.dp)); Text(text, style = type.bodyLarge, color = color.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp)) }
 }
 
+/** Con la barra de estado oculta, los diálogos son otra ventana y hay que ocultarla también en ellos. */
+val LocalNoBar = staticCompositionLocalOf { false }
+@Composable fun QuietBar() { if (!LocalNoBar.current) return; val v = LocalView.current
+    DisposableEffect(v) { (generateSequence(v.parent) { it.parent }.firstOrNull { it is DialogWindowProvider } as? DialogWindowProvider)?.window?.let { w -> WindowCompat.getInsetsController(w, w.decorView).run { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.statusBars()) } }; onDispose {} }
+}
+
 /** Hoja inferior única: elegir, confirmar, detalles del programa y datos técnicos. */
 @Composable fun SheetHost(s: Sheet?, close: () -> Unit) {
     if (s == null) return
     val st = rememberModalBottomSheetState(skipPartiallyExpanded = s.options.size < 12)
-    ModalBottomSheet(close, sheetState = st, containerColor = brand.sheet.copy(alpha = if (!brand.glass) 1f else if (canBlur()) .66f else .96f), contentColor = color.onSurface, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) { SheetBody(s, close) }
+    ModalBottomSheet(close, sheetState = st, containerColor = brand.sheet.copy(alpha = if (!brand.glass) 1f else if (canBlur()) .66f else .96f), contentColor = color.onSurface, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) { QuietBar(); SheetBody(s, close) }
 }
 @Composable fun SheetBody(s: Sheet, close: () -> Unit) = LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item {

@@ -1,1 +1,1 @@
-{ "name": "viniptv", "version": "2.2.0", "private": true, "scripts": { "dev": "node dev/vista.js", "build": "python3 empaquetar.py" } }
+{ "name": "viniptv", "version": "2.2.1", "private": true, "scripts": { "dev": "node dev/vista.js", "build": "python3 empaquetar.py" } }

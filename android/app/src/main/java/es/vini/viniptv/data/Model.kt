@@ -90,6 +90,8 @@ data class Settings(
     val playlists: List<Playlist> = emptyList(), val active: String = "",
     val ua: String = "", val fmt: String = "auto", val buffer: Int = 0, val resumeLast: Boolean = true, val autoNext: Boolean = true,
     val seekStep: Int = 10, val aspect: String = "fit", val audioLang: String = "", val pip: Boolean = true,
+    /** Ocultar la barra de estado del móvil. Propio de cada dispositivo. */
+    val noBar: Boolean = false,
     /** Aspecto: tema (night, glass), modo (dark, light, auto) y color ("" el del tema, "system" o #rrggbb). [seed] es el color del sistema del móvil, para las teles. */
     val theme: String = "night", val mode: String = "dark", val tint: String = "", val seed: String = "", val sysSeen: String = "", val motion: String = "auto",
     val epgSource: String = "api", val epgOffset: Int = 0, val epgDays: Int = 1, val refreshHours: Int = 24, val epgHours: Int = 12, val backup: String = "all", val h12: Boolean = false,

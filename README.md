@@ -18,7 +18,7 @@ No incluye canales ni contenidos: reproduce la lista de tu propio proveedor.
 - Cuenta opcional en tu propio servidor para tener lo mismo en la TV, el móvil y Android TV.
 - Aspecto: ocho temas (Medianoche, Negro, Grafito, Bosque, Cristal, Océano, Atardecer y Burdeos), modo oscuro o claro, y color a elegir (en Android, también el del sistema).
 - Reloj de 12 o 24 horas.
-- En el móvil, el vídeo sigue en una ventana flotante al salir de la app.
+- En el móvil, el vídeo sigue en una ventana flotante al salir de la app, y se puede ocultar la barra de estado.
 
 ## Instalar en la TV
 
@@ -28,7 +28,7 @@ Actualizar encima de la versión instalada conserva las listas. Desinstalar las 
 
 ## Instalar en Android
 
-La misma `VINIPTV-Android-1.0.0.apk`, en **Releases**, vale para móvil, tablet y Android TV. Ábrela y permite instalar apps de ese origen. En una tele aparece la interfaz de mando.
+La misma `VINIPTV-Android-1.0.1.apk`, en **Releases**, vale para móvil, tablet y Android TV. Ábrela y permite instalar apps de ese origen. En una tele aparece la interfaz de mando.
 
 Sin cuenta, las listas de cada aparato son independientes.
 
