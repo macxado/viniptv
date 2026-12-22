@@ -3,7 +3,7 @@
   'use strict';
   var el = F.el, add = F.add, ui = F.ui;
   var UAS = [
-    ['El de la TV', ''],
+    ['Predeterminado', ''],
     ['VLC', 'VLC/3.0.21 LibVLC/3.0.21'],
     ['IPTV Smarters', 'IPTVSmartersPlayer'],
     ['TiviMate', 'TiviMate/5.1.6 (Android TV)'],
@@ -16,16 +16,17 @@
   function uaName(v) { if (!v) return ''; var f = UAS.filter(function (u) { return u[1] === v; })[0]; return f ? f[0] : v; }
   function pickUa(now, done, first) {
     var known = UAS.some(function (u) { return u[1] === now; });
-    ui.choose('User-Agent', UAS.map(function (u, i) { return { n: i ? u[0] : first || u[0], v: i ? u[1].slice(0, 34) : '', cur: u[1] === now, act: function () { done(u[1]); } }; }).concat([{ n: 'Escribir otro…', v: known ? '' : now.slice(0, 34), cur: !known, act: function () { ui.prompt('User-Agent personalizado', now, 'Se enviará tal cual al servidor.', function (v) { done(v.replace(/[\r\n]+/g, ' ')); }); } }]));
+    ui.choose('User-Agent', UAS.map(function (u, i) { return { n: i ? u[0] : first || u[0], v: i ? u[1].slice(0, 34) : '', cur: u[1] === now, act: function () { done(u[1]); } }; }).concat([{ n: 'Escribir otro…', v: known ? '' : now.slice(0, 34), cur: !known, act: function () { ui.prompt('User-Agent personalizado', now, 'Se envía al servidor sin modificar.', function (v) { done(v.replace(/[\r\n]+/g, ' ')); }); } }]));
   }
+  var EVERY = [[-1, 'Al abrir la app'], [1, 'Cada hora'], [3, 'Cada 3 horas'], [6, 'Cada 6 horas'], [12, 'Cada 12 horas'], [24, 'Cada día'], [72, 'Cada 3 días'], [168, 'Cada semana'], [0, 'Manual']];
   var FMT = [['auto', 'Automático'], ['m3u8', 'HLS (.m3u8)'], ['ts', 'MPEG-TS (.ts)']];
   function lab(l, v) { var f = l.filter(function (x) { return x[0] === v; })[0]; return f ? f[1] : String(v); }
 
   F.screens.welcome = function () {
-    var s = { norail: true }, e = s.el = el('div', 'screen welcome bg'), c = el('div', 'c1'), b = el('div'), fa = new ui.Focus(b), m = el('div', 'logo'), v = el('div', 'v', 'V'), w = el('div', 'mark', 'VINIPTV');
-    v.appendChild(el('i')); w.appendChild(el('i')); m.appendChild(v); e.appendChild(w);
-    add(b, F.canPair() ? ui.btn('Configurar con el móvil', function () { F.app.go('pair'); }) : null, ui.btn('Xtream Codes', function () { F.app.go('form', { type: 'xtream' }); }), ui.btn('Lista M3U', function () { F.app.go('form', { type: 'm3u' }); }));
-    add(c, el('h1', null, 'Añade tu lista'), el('p', null, 'Canales, películas y series de tu proveedor, con su guía. Los datos de acceso se quedan en esta TV.'), b); add(e, m, c);
+    var s = { norail: true }, e = s.el = el('div', 'screen welcome bg'), c = el('div', 'c1'), b = el('div'), fa = new ui.Focus(b), m = ui.mark('icon', 400, 'huge');
+    e.appendChild(ui.mark('full', 68, 'top'));
+    add(b, F.canPair() ? ui.btn('Configurar con el móvil', function () { F.app.go('pair'); }) : null, ui.btn('Xtream Codes', function () { F.app.go('form', { type: 'xtream' }); }), ui.btn('Lista M3U', function () { F.app.go('form', { type: 'm3u' }); }), ui.btn('Iniciar sesión', function () { F.app.go('link'); }));
+    add(c, el('h1', null, 'Añadir una lista'), el('p', null, 'Añada la lista de su proveedor para ver canales, películas y series.'), b); add(e, m, c);
     s.enter = function () { fa.on(); }; s.key = function (k) { if (k === 'back') return F.app.askExit(); fa.key(k); };
     return s;
   };
@@ -34,9 +35,9 @@
     var s = { norail: true }, e = s.el = el('div', 'screen frm bg'), h = el('h1'), box = el('div', 'box'), help = el('div', 'help'), fa = new ui.Focus(box, box), p, type, inputs, busy = false, er, isNew;
     add(e, h, box, help);
     var HELP = {
-      name: 'Como quieras que se llame en el menú.', server: 'Dirección y puerto que te dio tu proveedor, por ejemplo http://servidor.com:8080. También vale la URL completa con get.php.',
+      name: 'Nombre que se mostrará en el menú.', server: 'Dirección facilitada por el proveedor, por ejemplo http://servidor.com:8080. Admite la URL completa con get.php.',
       user: 'Distingue mayúsculas y minúsculas.', pass: 'Distingue mayúsculas y minúsculas.', url: 'Dirección completa de la lista. Admite http y https.',
-      epgUrl: 'Solo si tu proveedor te da una guía XMLTV aparte. Admite .xml y .xml.gz.', ua: 'Identificación que verá el servidor, tanto al descargar la lista como al reproducir. Pulsa OK para elegir uno conocido o escribir el tuyo.', fmt: 'Automático prueba HLS y, si falla, MPEG-TS.', pair: 'La TV mostrará un código QR que abre este formulario en el móvil.', go: 'VINIPTV comprobará el acceso y descargará los canales.'
+      epgUrl: 'Solo si el proveedor facilita una guía aparte. Admite .xml y .xml.gz.', ua: 'Identificación enviada al servidor al descargar la lista y al reproducir.', fmt: 'Automático prueba HLS y después MPEG-TS.', alt: 'Direcciones alternativas, separadas por comas. Se usan si la principal no responde.', pair: 'Muestra un código QR para rellenar los datos en el móvil.', go: 'Se comprobará el acceso y se descargarán los canales.'
     };
     function field(k, label, ph) {
       var f = el('div', 'fld'), w = el('div', 'in f'), i = el('input'); i.type = k === 'pass' ? 'password' : 'text'; i.value = p[k] || ''; i.placeholder = ph || ''; i.setAttribute('autocomplete', 'off'); w.k = k; inputs[k] = i; w.appendChild(i); add(f, el('label', null, label), w); box.appendChild(f);
@@ -48,12 +49,13 @@
     function hint() { help.textContent = HELP[(fa.cur && fa.cur.k) || 'go'] || ''; }
     function build() {
       F.clear(box); inputs = {}; box.scrollTop = 0;
-      if (F.canPair()) { var mv = el('div', 'phone f'), mt = el('div'); mv.k = 'pair'; mv.act = function () { F.app.go('pair', { type: type, pl: isNew ? null : p }); }; add(mt, el('b', null, 'Rellenar con el móvil'), el('small', null, 'Escanea un código QR y escribe cómodamente')); add(mv, ui.icon('phone'), mt); box.appendChild(mv); }
+      if (F.canPair()) { var mv = el('div', 'phone f'), mt = el('div'); mv.k = 'pair'; mv.act = function () { F.app.go('pair', { type: type, pl: isNew ? null : p }); }; add(mt, el('b', null, 'Rellenar con el móvil'), el('small', null, 'Mediante un código QR')); add(mv, ui.icon('phone'), mt); box.appendChild(mv); }
       h.textContent = (isNew ? 'Añadir ' : 'Editar ') + (type === 'xtream' ? 'Xtream Codes' : 'lista M3U');
       if (type === 'xtream') { field('server', 'Servidor', 'http://servidor:puerto'); field('user', 'Usuario'); field('pass', 'Contraseña'); } else field('url', 'Dirección de la lista', 'http://…/lista.m3u');
-      row('ua', 'User-Agent', function () { return p.ua ? uaName(p.ua) : F.store.set().ua ? 'El general: ' + uaName(F.store.set().ua) : 'El de la TV'; }, function (upd) { pickUa(p.ua || '', function (v) { p.ua = v; upd(); }, F.store.set().ua ? 'El general de Ajustes' : 'El de la TV'); });
+      row('ua', 'User-Agent', function () { return p.ua ? uaName(p.ua) : F.store.set().ua ? 'El general: ' + uaName(F.store.set().ua) : 'Predeterminado'; }, function (upd) { pickUa(p.ua || '', function (v) { p.ua = v; upd(); }, F.store.set().ua ? 'El general de Ajustes' : 'Predeterminado'); });
       field('name', 'Nombre (opcional)', 'Mi lista');
       if (type === 'xtream') row('fmt', 'Formato de los canales', function () { return lab(FMT, p.fmt || 'auto'); }, function (upd) { ui.choose('Formato de los canales', FMT.map(function (x) { return { n: x[1], cur: x[0] === (p.fmt || 'auto'), act: function () { p.fmt = x[0] === 'auto' ? '' : x[0]; p.okFmt = null; upd(); } }; })); });
+      field('alt', type === 'xtream' ? 'Servidores de reserva (opcional)' : 'Direcciones de reserva de la lista (opcional)', 'http://otro-servidor:puerto');
       field('epgUrl', 'Dirección de la guía XMLTV (opcional)', 'http://…/guia.xml.gz');
       er = el('div', 'err'); var a = el('div'); add(a, ui.btn(isNew ? 'Añadir lista' : 'Guardar cambios', save), ui.btn('Cancelar', function () { F.app.back(); })); add(box, er, a);
       fa.cur = null; fa.on(); hint();
@@ -64,13 +66,13 @@
       var bad = F.src.check(p); if (bad) { er.textContent = bad; return; }
       if (type === 'm3u') {
         var x = F.src.xtreamFromUrl(p.url);
-        if (x && isNew) return ui.choose('Esta lista también admite Xtream Codes', [{ n: 'Usar Xtream Codes', act: function () { type = p.type = 'xtream'; p.server = x.server; p.user = x.user; p.pass = x.pass; delete p.url; send(); } }, { n: 'Seguir con M3U', act: send }], 'Con Xtream Codes se cargan mejor la guía, las fichas de películas y las temporadas de las series.');
+        if (x && isNew) return ui.choose('Esta lista también admite Xtream Codes', [{ n: 'Usar Xtream Codes', act: function () { type = p.type = 'xtream'; p.server = x.server; p.user = x.user; p.pass = x.pass; delete p.url; send(); } }, { n: 'Seguir con M3U', act: send }], 'Xtream Codes ofrece mejor guía, fichas y temporadas.');
       }
       send();
     }
     function send() {
       busy = true; F.app.loading('Conectando…');
-      F.src.refresh(p, function (t) { F.app.loading(t); }).then(function () { busy = false; F.store.set({ active: p.id }); return F.app.start(); }, function (x) { busy = false; F.app.loading(null); er.textContent = x.message + '.' + (x.status === 403 || x.status === 401 ? ' Prueba con otro User-Agent.' : ''); box.scrollTop = 1e5; F.log('Alta de lista', x); });
+      F.src.refresh(p, function (t) { F.app.loading(t); }).then(function () { busy = false; F.store.set({ active: p.id }); return F.app.start(); }, function (x) { busy = false; F.app.loading(null); er.textContent = x.message + '.' + (x.status === 403 || x.status === 401 ? ' Pruebe con otro User-Agent.' : ''); box.scrollTop = 1e5; F.log('Alta de lista', x); });
     }
     s.enter = function (a) { if (!a.type) return; type = a.type; isNew = !a.pl; p = a.pl ? JSON.parse(JSON.stringify(a.pl)) : { id: 'p' + Date.now().toString(36), type: type }; build(); };
     s.key = function (k) { if (busy) return; if (k === 'back') return F.app.back(); fa.key(k); hint(); };
@@ -79,8 +81,8 @@
 
   F.screens.settings = function () {
     var s = { rail: 'settings' }, e = s.el = el('div', 'screen set bg'), pane = el('div', 'pane'), fa = new ui.Focus(pane, pane), zone = 'sec', S = F.store.set;
-    var SEC = [['lists', 'Listas'], ['ua', 'User-Agent'], ['play', 'Reproducción'], ['epg', 'Guía'], ['look', 'Aspecto'], ['about', 'Acerca de']];
-    var sl = new ui.VList({ x: 130, y: 130, w: 420, h: 400, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x[1]; } });
+    var SEC = [['lists', 'Listas'], ['prof', 'Perfiles'], ['acc', 'Cuenta'], ['ua', 'User-Agent'], ['play', 'Reproducción'], ['epg', 'Guía'], ['look', 'Aspecto'], ['about', 'Acerca de']];
+    var sl = new ui.VList({ x: 130, y: 130, w: 420, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x[1]; } });
     add(e, el('h1', null, 'Ajustes'), sl.el, pane);
     function opt(t, v, small, act) { var o = el('div', 'opt f'); if (v) o.appendChild(el('span', 'v cut', v)); o.appendChild(document.createTextNode(t)); if (small) o.appendChild(el('small', null, small)); o.act = act; pane.appendChild(o); }
     function note(t) { pane.appendChild(el('div', 'note', t)); }
@@ -95,46 +97,83 @@
           if (p.ua) c.appendChild(el('div', 'dim cut', 'User-Agent: ' + p.ua));
           if (!on) a.appendChild(ui.btn('Usar esta lista', function () { S({ active: p.id }); F.app.start(); }));
           add(a, ui.btn('Actualizar', function () { F.app.loading('Actualizando…'); F.src.refresh(p, F.app.loading).then(function (d) { F.app.loading(null); ui.toast('Lista actualizada: ' + F.num(d.chans.length) + ' canales'); draw(true); }, function (x) { F.app.loading(null); ui.toast(x.message); }); }), ui.btn('Editar', function () { F.app.go('form', { type: p.type, pl: p }); }),
-            ui.btn('Eliminar', function () { ui.choose('¿Eliminar «' + p.name + '»?', [{ n: 'Cancelar' }, { n: 'Eliminar', bad: true, act: function () { F.store.removePlaylist(p.id).then(function () { if (on) { F.player.stop(); F.src.pl = null; F.app.start(); } else draw(); }); } }], 'También se borran sus favoritos y lo que tengas a medias.'); }, 'bad'));
+            ui.btn('Eliminar', function () { ui.choose('¿Eliminar «' + p.name + '»?', [{ n: 'Cancelar' }, { n: 'Eliminar', bad: true, act: function () { F.store.removePlaylist(p.id).then(function () { if (on) { F.player.stop(); F.src.pl = null; F.app.start(); } else draw(); }); } }], 'Se eliminarán también sus favoritos y su progreso' + (F.sync.on() ? ', en todos los dispositivos de la cuenta.' : '.')); }, 'bad'));
           c.appendChild(a); pane.appendChild(c);
         });
         var a = el('div'); add(a, F.canPair() ? ui.btn('Añadir con el móvil', function () { F.app.go('pair'); }) : null, ui.btn('Añadir Xtream Codes', function () { F.app.go('form', { type: 'xtream' }); }), ui.btn('Añadir lista M3U', function () { F.app.go('form', { type: 'm3u' }); })); pane.appendChild(a);
         a.style.marginBottom = '24px';
-        pick('Actualizar automáticamente', 'refreshHours', [[6, 'Cada 6 horas'], [12, 'Cada 12 horas'], [24, 'Cada día'], [72, 'Cada 3 días'], [0, 'Nunca']]);
+        pick('Actualizar canales, películas y series', 'refreshHours', EVERY, 'No se actualiza durante la reproducción a pantalla completa.');
+        pick('Actualizar la guía', 'epgHours', EVERY);
+      },
+      prof: function () {
+        var s = S();
+        note('Cada perfil tiene sus favoritos, su progreso y su aspecto. Las listas son comunes.');
+        s.profs.forEach(function (p) {
+          opt(p.n, p.id === s.pid ? 'En uso' : '', '', function () {
+            var o = [{ n: 'Cambiar el nombre', act: function () { ui.prompt('Nombre del perfil', p.n, '', function (v) { if (v) { p.n = v.slice(0, 24); S({}); ui.rail.refresh(); draw(true); } }); } },
+              { n: 'Cambiar el color', act: function () { ui.choose('Color', ui.TINTS.map(function (t, i) { return { n: t[0], cur: i === p.c, act: function () { p.c = i; S({}); ui.rail.refresh(); draw(true); } }; })); } }];
+            if (p.id !== s.pid) o.unshift({ n: 'Usar este perfil', act: function () { F.app.profile(p.id); } });
+            if (s.profs.length > 1) o.push({ n: 'Eliminar', bad: true, act: function () { ui.choose('¿Eliminar el perfil «' + p.n + '»?', [{ n: 'Cancelar' }, { n: 'Eliminar', bad: true, act: function () { var on = p.id === s.pid; F.store.dropProfile(p.id); ui.rail.refresh(); if (on) { ui.fx(); F.app.start(); } else draw(true); } }], 'Se eliminarán sus favoritos y su progreso' + (F.sync.on() ? ', en todos los dispositivos de la cuenta.' : '.')); } });
+            ui.choose(p.n, o);
+          });
+        });
+        if (s.profs.length < 8) { var a = el('div'); a.style.margin = '24px 0'; add(a, ui.btn('Añadir perfil', function () { F.newProfile(function () { draw(true); }); })); pane.appendChild(a); }
+        if (s.profs.length > 1) pick('Elegir perfil al abrir', 'askWho', YN);
+      },
+      acc: function () {
+        if (!F.sync.on()) {
+          note('Sincroniza listas, perfiles, favoritos y progreso entre todos los dispositivos.');
+          var a = el('div'); add(a, ui.btn('Conectar una cuenta', function () { F.app.go('link'); })); pane.appendChild(a); return;
+        }
+        note('Conectada como ' + F.sync.mail() + '.');
+        opt('Sincronizar ahora', F.sync.err ? 'Sin conexión' : F.sync.at ? 'Sincronizado a las ' + F.time(F.sync.at) : 'Conectando…', F.sync.err, function () { F.sync.now(); ui.toast('Sincronizando…'); });
+        opt('Desconectar esta TV', '', 'Los datos se conservan en este dispositivo, pero dejan de sincronizarse.', function () { ui.choose('¿Desconectar esta TV de la cuenta?', [{ n: 'Cancelar' }, { n: 'Desconectar', bad: true, act: function () { F.sync.leave(); draw(); } }]); });
       },
       ua: function () {
-        note('Identificación que VINIPTV envía a los servidores. Si una lista tiene su propio User-Agent, o la M3U lo indica para un canal, ese tiene preferencia.');
-        opt('User-Agent general', uaName(S().ua) || 'El de la TV', S().ua || F.net.deviceUa, function () { pickUa(S().ua, function (v) { S({ ua: v }); draw(true); if (F.src.pl) F.net.ensureUa(F.src.ua(F.src.pl)).then(function () { draw(true); }); }); });
-        pick('Cómo descargar listas y guía', 'uaVia', [['auto', 'Automático'], ['web', 'Conexión directa'], ['manager', 'Gestor de descargas']], 'Si el servidor rechaza la lista pero el User-Agent es correcto, prueba el gestor de descargas.');
+        note('Identificación enviada a los servidores. El de cada lista tiene prioridad sobre el general.');
+        function live() { draw(true); if (F.src.pl) F.net.ensureUa(F.src.ua(F.src.pl)).then(function () { draw(true); }); }
+        opt('General', uaName(S().ua) || 'Predeterminado', S().ua || F.net.deviceUa, function () { pickUa(S().ua, function (v) { S({ ua: v }); live(); }); });
+        S().playlists.forEach(function (p) { opt('Lista «' + p.name + '»', p.ua ? uaName(p.ua) : 'El general', p.ua || '', function () { pickUa(p.ua || '', function (v) { p.ua = v; F.store.savePlaylist(p); live(); }, 'El general'); }); });
+        pick('Cómo descargar listas y guía', 'uaVia', [['auto', 'Automático'], ['web', 'Conexión directa'], ['manager', 'Gestor de descargas']], 'Utilice el gestor de descargas si el servidor rechaza la lista.');
         note('Estado en esta TV: ' + F.net.uaState + '. VINIPTV usa ahora «' + F.net.webUa() + '» para listas y guía. En la reproducción lo aplica ' + F.player.engine + '.');
       },
       play: function () {
-        pick('Formato de los canales Xtream', 'fmt', FMT, 'Cada lista puede tener el suyo.');
-        pick('Búfer antes de reproducir', 'buffer', [[0, 'El de la TV'], [5, '5 segundos'], [10, '10 segundos'], [20, '20 segundos']], 'Súbelo si hay cortes; el cambio de canal será más lento.');
+        pick('Formato de los canales Xtream', 'fmt', FMT, 'Cada lista puede tener su propio formato.');
+        pick('Canal alternativo si falla la emisión', 'backup', [['all', 'Cualquier lista'], ['list', 'Misma lista'], ['off', 'Desactivado']], 'Busca el mismo canal en otra calidad o en otra lista.');
+        pick('Búfer contra cortes', 'buffer', [[0, 'Predeterminado'], [5, '5 segundos'], [10, '10 segundos'], [20, '20 segundos']], 'Evita cortes breves. Un valor alto retrasa la apertura del canal.');
         pick('Idioma de audio preferido', 'audioLang', [['', 'El de la emisión'], ['spa', 'Español'], ['glg', 'Gallego'], ['cat', 'Catalán'], ['eus', 'Euskera'], ['eng', 'Inglés'], ['por', 'Portugués'], ['fra', 'Francés'], ['qaa', 'Versión original']]);
         pick('Imagen', 'aspect', F.ASPECT);
-        pick('Medir fotogramas por segundo', 'fps', [['auto', 'Si hay conexión libre'], ['always', 'Siempre'], ['never', 'Nunca']], 'Usa una segunda conexión durante unos segundos. «Siempre» puede cortar la emisión si tu cuenta solo admite una.');
-        pick('OK abre los canales a pantalla completa', 'okFull', YN, 'Con «No», el primer OK muestra la vista previa y el segundo la amplía.');
+        pick('Medir fotogramas por segundo', 'fps', [['auto', 'Automático'], ['never', 'Manual']], 'Se muestran junto a la resolución.');
+        pick('Abrir los canales a pantalla completa', 'okFull', YN, 'Si se desactiva, el canal se abre primero en la vista previa.');
         pick('Reanudar el último canal al abrir', 'resumeLast', YN);
         pick('Reproducir el siguiente episodio', 'autoNext', YN);
         pick('Salto al avanzar o retroceder', 'seekStep', [[10, '10 segundos'], [30, '30 segundos'], [60, '1 minuto']]);
       },
       epg: function () {
         var st = F.epg.state, u = F.src.pl && F.store.user(F.src.pl.id), hid = u ? Object.keys(u.hidden) : [];
-        pick('Guía en listas Xtream', 'epgSource', [['api', 'Canal a canal'], ['xmltv', 'Completa (XMLTV)']], 'Canal a canal es más ligera. La completa permite buscar programas de todos los canales.', F.epg.restart);
-        pick('Días de guía', 'epgDays', [[1, '1 día'], [2, '2 días'], [3, '3 días']], 'Más días ocupan más memoria de la TV.', F.epg.restart);
-        pick('Ajuste horario', 'epgOffset', [-12, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 12].map(function (n) { return [n, n ? (n > 0 ? '+' : '') + n + ' h' : 'Ninguno']; }), 'Corrige las guías que llegan adelantadas o atrasadas.', F.epg.restart);
-        pick('Formato de la hora', 'h12', [[false, '24 horas'], [true, '12 horas']]);
-        opt('Actualizar la guía ahora', st.busy ? 'Descargando…' : st.t ? F.num(st.n) + ' programas' : '', st.err || (F.epg.mode() === 'api' ? 'La guía se pide al recorrer los canales.' : st.t ? 'Última descarga: ' + F.date(st.t) + ' a las ' + F.time(st.t) : ''), function () { ui.toast('Actualizando la guía…'); F.epg.restart().then(function () { draw(true); }); });
+        pick('Guía en listas Xtream', 'epgSource', [['api', 'Canal a canal'], ['xmltv', 'Completa (XMLTV)']], 'La guía completa permite buscar programas, pero tarda más en cargar.', F.epg.restart);
+        pick('Días de guía', 'epgDays', [[1, '1 día'], [2, '2 días'], [3, '3 días']], 'Más días requieren más memoria.', F.epg.restart);
+        pick('Ajuste horario', 'epgOffset', [-12, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 12].map(function (n) { return [n, n ? (n > 0 ? '+' : '') + n + ' h' : 'Ninguno']; }), 'Corrige el desfase horario de la guía.', F.epg.restart);
+        pick('Reloj', 'h12', [[false, '24 horas'], [true, '12 horas']]);
+        opt('Actualizar la guía ahora', st.busy ? 'Descargando…' : st.t ? F.num(st.n) + ' programas' : '', st.err || (F.epg.mode() === 'api' ? 'Se descarga al recorrer los canales.' : st.t ? 'Última descarga: ' + F.date(st.t) + ' a las ' + F.time(st.t) : ''), function () { ui.toast('Actualizando la guía…'); F.epg.restart().then(function () { draw(true); }); });
         if (hid.length) opt('Recuperar grupos ocultos', String(hid.length), '', function () { u.hidden = {}; F.store.saveUser(F.src.pl.id); ui.toast('Grupos recuperados'); draw(true); });
       },
       look: function () {
-        pick('Tema', 'theme', [['night', 'Medianoche'], ['glass', 'Cristal']], 'Medianoche: oscuro, cálido y con filetes. Cristal: negro, paneles de cristal y tarjetas, al estilo de Apple TV.', function () { F.ui.fx(); });
-        pick('Animaciones', 'fx', [['auto', 'Automático'], ['full', 'Completas'], ['lite', 'Reducidas']], 'Reducidas quita las transiciones y el desenfoque si notas la TV lenta.', function () { F.ui.fx(); });
+        var L = F.look, fx = function () { F.ui.fx(); }, tint = S().tint, known = L.SEEDS.filter(function (x) { return x[0] === tint; })[0], hue = L.parse(tint || '') ? Math.round(L.lch(L.parse(tint))[2]) : 200;
+        function put(v) { S({ tint: v }); draw(true); fx(); }
+        opt('Tema', L.theme(S().theme).n, '', function () { var d = !L.light(); ui.choose('Tema', L.THEMES.map(function (t) { return { n: t.n, v: t.gl ? 'Translúcido' : 'Liso', dot: L.dot(t, d), cur: t === L.theme(S().theme), act: function () { S({ theme: t.id }); draw(true); fx(); } }; })); });
+        pick('Modo', 'mode', [['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Según la hora']], 'Según la hora: claro de 8 a 20 h. Los controles del vídeo son siempre oscuros.', fx);
+        opt('Color', !tint ? 'El del tema' : tint === 'system' ? 'El del móvil' : known ? known[1] : 'A medida', tint === 'system' && !S().seed ? 'No disponible. Seleccione «Del sistema» en la aplicación del móvil con este perfil.' : '', function () {
+          ui.choose('Color', [{ n: 'El del tema', cur: !tint, act: function () { put(''); } }, { n: 'El del móvil', v: S().seed ? '' : 'Con una cuenta', dot: S().seed, cur: tint === 'system', act: function () { put('system'); } }]
+            .concat(L.SEEDS.map(function (x) { return { n: x[1], dot: x[0], cur: x[0] === tint, act: function () { put(x[0]); } }; })).concat([{ n: 'A medida…', cur: !!tint && tint !== 'system' && !known, act: function () { ui.hue(hue, function (h) { put(L.hueSeed(h)); }, function () { put(tint); }); } }]));
+        });
+        pick('Vista de los canales', 'vch', F.VCH, 'También disponible en Directo al mantener pulsado OK.');
+        pick('Vista de películas y series', 'vvod', F.VVOD, 'También disponible al mantener pulsado OK sobre un título.');
+        pick('Animaciones', 'fx', [['auto', 'Automático'], ['full', 'Completas'], ['lite', 'Reducidas']], '«Reducidas» mejora el rendimiento en TV antiguas.', function () { F.ui.fx(); });
       },
       about: function () {
-        note('VINIPTV ' + F.VERSION + '. Reproductor para la lista de tu propio proveedor: no incluye canales ni contenidos.');
-        opt('Registro de errores', '', 'Útil si un canal o una lista no carga. No muestra usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
+        pane.appendChild(ui.mark('word', 26, 'abt')); note('Versión ' + F.VERSION + '. Esta aplicación no incluye canales ni contenidos.');
+        opt('Registro de errores', '', 'Información de diagnóstico, sin usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
         note('Motor de vídeo: ' + F.player.engine + '. Tizen: ' + (F.player.tizen() || 'no detectado') + '. Identificación de la TV: ' + F.net.deviceUa);
         note('Tipografía Geist (OFL 1.1) y pako (MIT).');
       }
@@ -159,6 +198,7 @@
     };
     s.railBack = function () { sl.focus(zone === 'sec'); };
     s.enter = function (a) { if (a.rail || !sl.items.length) { sl.set(SEC, a.rail ? 0 : sl.i); toSec(); } setTimeout(function () { draw(true); }, 0); };
+    F.on('sync', function () { if (F.app.screen === s && sl.cur() && /^(acc|prof|lists)$/.test(sl.cur()[0]) && !ui.modal()) draw(true); });
     F.on('epg', function () { if (F.app.screen === s && sl.cur() && sl.cur()[0] === 'epg' && !ui.modal()) draw(true); });
     return s;
   };

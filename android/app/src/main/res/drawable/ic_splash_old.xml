@@ -1,0 +1,6 @@
+<!-- Arranque de Android 11 y anteriores, que no admite cambiar de tema. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <group android:translateX="97.55" android:translateY="92" android:scaleX="0.38705" android:scaleY="0.38705">
+        <path android:fillColor="#C8A46A" android:pathData="M0 31.4A31.4 31.4 0 0 1 47.17 4.25L224.37 107.2A31.4 31.4 0 0 1 224.37 161.5L47.17 264.45A31.4 31.4 0 0 1 0 237.3ZM33 94.9L71.8 158.6L110.6 94.9ZM131.6 94.9L82.7 174.9L103.2 208.1L171 94.9Z" />
+    </group>
+</vector>

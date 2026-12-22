@@ -4,18 +4,23 @@
   var DEF = {
     playlists: [], active: null,
     ua: '', uaVia: 'auto',
-    fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', theme: 'night', fps: 'auto',
-    epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, h12: false,
-    lastCh: {}
+    fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', theme: 'night', mode: 'dark', tint: '', seed: '', fps: 'auto',
+    epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, fpsCut: {}, backup: 'all', h12: false,
+    vch: 'guide', vvod: 'posters',                                                        /* vistas: cada aparato tiene la suya */
+    lastCh: {},
+    /* Perfiles: los ajustes del que está abierto van arriba; los de los demás, en perf. */
+    pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true
   };
   var S = null;
   function read(k, d) { try { var v = localStorage.getItem('faro.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function write(k, v) { try { localStorage.setItem('faro.' + k, JSON.stringify(v)); } catch (e) { F.log('localStorage', e); } }
 
   var store = F.store = {};
+  store.PERF = ['theme', 'mode', 'tint', 'seed', 'h12', 'audioLang', 'resumeLast', 'autoNext', 'seekStep'];      /* de cada perfil */
+  store.HOUSE = ['ua', 'refreshHours', 'epgHours', 'backup', 'epgSource', 'epgOffset'];                       /* de toda la casa */
   store.set = function (patch) {
-    if (!S) { S = read('settings', {}); Object.keys(DEF).forEach(function (k) { if (S[k] === undefined) S[k] = JSON.parse(JSON.stringify(DEF[k])); }); }
-    if (patch) { Object.keys(patch).forEach(function (k) { S[k] = patch[k]; }); write('settings', S); }
+    if (!S) { S = read('settings', {}); Object.keys(DEF).forEach(function (k) { if (S[k] === undefined) S[k] = JSON.parse(JSON.stringify(DEF[k])); }); if (S.fps !== 'never') S.fps = 'auto'; }
+    if (patch) { Object.keys(patch).forEach(function (k) { S[k] = patch[k]; }); write('settings', S); F.emit('dirty'); }
     return S;
   };
   store.playlist = function (id) { var l = store.set().playlists; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; };
@@ -29,23 +34,47 @@
   store.removePlaylist = function (id) {
     var s = store.set(), l = s.playlists.filter(function (p) { return p.id !== id; });
     store.set({ playlists: l, active: s.active === id ? (l[0] ? l[0].id : null) : s.active });
-    try { localStorage.removeItem('faro.u.' + id); } catch (e) {}
-    delete U[id];
+    s.profs.forEach(function (p) { forget(store.ukey(id, p.id)); });
     return store.idbDelPrefix(id + ':');
   };
 
-  /* Datos del usuario por lista: favoritos, recientes, progreso, grupos ocultos. */
+  /* Datos del usuario por perfil y lista: favoritos, recientes, progreso, grupos ocultos. El primer perfil conserva la clave de siempre. */
   var U = {};
-  store.user = function (id) {
+  function forget(k) { try { localStorage.removeItem('faro.u.' + k); } catch (e) {} delete U[k]; delete S.lastCh[k]; }
+  store.ukey = function (id, pid) { pid = pid || store.set().pid; return pid === 'p1' ? id : id + '@' + pid; };
+  store.last = function (id) { return store.set().lastCh[store.ukey(id)]; };
+  store.user = function (id, pid) {
+    if (id) id = store.ukey(id, pid);
     if (!id) return { fav: [], recent: [], vfav: [], prog: {}, hidden: {}, fps: {} };
     if (!U[id]) { var u = read('u.' + id, {}); U[id] = { fav: u.fav || [], recent: u.recent || [], vfav: u.vfav || [], prog: u.prog || {}, hidden: u.hidden || {}, fps: u.fps || {} }; }
     return U[id];
   };
-  store.saveUser = function (id) {
-    var u = U[id]; if (!u) return;
+  store.saveUser = function (id, pid) {
+    id = store.ukey(id, pid); var u = U[id]; if (!u) return;
     var ks = Object.keys(u.prog);
     if (ks.length > 200) { ks.sort(function (a, b) { return u.prog[a].at - u.prog[b].at; }); ks.slice(0, ks.length - 200).forEach(function (k) { delete u.prog[k]; }); }
-    write('u.' + id, u);
+    write('u.' + id, u); F.emit('dirty');
+  };
+
+  store.profile = function () { var s = store.set(); return s.profs.filter(function (p) { return p.id === s.pid; })[0] || s.profs[0]; };
+  store.useProfile = function (pid) {
+    var s = store.set(), was = {}, n; if (pid === s.pid) return;
+    store.PERF.forEach(function (k) { was[k] = s[k]; }); s.perf[s.pid] = was; n = s.perf[pid] || {}; delete s.perf[pid];
+    s.pid = pid; store.PERF.forEach(function (k) { if (n[k] !== undefined) s[k] = n[k]; }); store.set({});
+  };
+  store.addProfile = function (n, c) { var p = { id: 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), n: n, c: c }; store.set().profs.push(p); store.set({}); return p; };
+  store.dropProfile = function (pid) {
+    var s = store.set(); if (s.profs.length < 2) return;
+    if (s.pid === pid) store.useProfile(s.profs.filter(function (p) { return p.id !== pid; })[0].id);
+    s.playlists.forEach(function (l) { forget(store.ukey(l.id, pid)); }); delete s.perf[pid];
+    store.set({ profs: s.profs.filter(function (p) { return p.id !== pid; }) });
+  };
+  /* La misma lista ya estaba en la cuenta con otro identificador: se adopta aquel sin perder lo de aquí. */
+  store.renamePlaylist = function (a, b) {
+    var s = store.set();
+    s.profs.forEach(function (p) { var x = store.ukey(a, p.id), y = store.ukey(b, p.id), u = store.user(a, p.id); U[y] = u; write('u.' + y, u); if (s.lastCh[x]) s.lastCh[y] = s.lastCh[x]; forget(x); });
+    s.playlists.forEach(function (l) { if (l.id === a) l.id = b; }); store.set({ active: s.active === a ? b : s.active });
+    return store.idbDelPrefix(a + ':');
   };
 
   var dbp = null, mem = {};

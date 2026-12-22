@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lo escribe PaletteTest.arranque a partir de THEMES. No editar a mano. -->
+<resources>
+    <style name="Splash.night.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#0d0c0b</item>
+        <item name="android:colorPrimary">#c8a46a</item>
+        <item name="android:colorForeground">#efe9df</item>
+    </style>
+    <style name="Splash.night.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#fbf6ef</item>
+        <item name="android:colorPrimary">#7d5a1e</item>
+        <item name="android:colorForeground">#1f1b16</item>
+    </style>
+    <style name="Splash.black.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:colorPrimary">#ffffff</item>
+        <item name="android:colorForeground">#eeeeee</item>
+    </style>
+    <style name="Splash.black.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#f6f6f6</item>
+        <item name="android:colorPrimary">#222222</item>
+        <item name="android:colorForeground">#1b1b1b</item>
+    </style>
+    <style name="Splash.graphite.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#191e23</item>
+        <item name="android:colorPrimary">#8fb4cf</item>
+        <item name="android:colorForeground">#e8eff5</item>
+    </style>
+    <style name="Splash.graphite.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#f1f7fe</item>
+        <item name="android:colorPrimary">#33607f</item>
+        <item name="android:colorForeground">#171c21</item>
+    </style>
+    <style name="Splash.forest.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#09160e</item>
+        <item name="android:colorPrimary">#a3c585</item>
+        <item name="android:colorForeground">#e3f1e8</item>
+    </style>
+    <style name="Splash.forest.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#f0f8f3</item>
+        <item name="android:colorPrimary">#46682c</item>
+        <item name="android:colorForeground">#171d19</item>
+    </style>
+    <style name="Splash.glass.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#0f1114</item>
+        <item name="android:colorPrimary">#ffffff</item>
+        <item name="android:colorForeground">#f7f9fd</item>
+    </style>
+    <style name="Splash.glass.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#f4f7fa</item>
+        <item name="android:colorPrimary">#202224</item>
+        <item name="android:colorForeground">#16181a</item>
+    </style>
+    <style name="Splash.ocean.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#041318</item>
+        <item name="android:colorPrimary">#7fc9dc</item>
+        <item name="android:colorForeground">#f3fbff</item>
+    </style>
+    <style name="Splash.ocean.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#eff8fd</item>
+        <item name="android:colorPrimary">#1d6678</item>
+        <item name="android:colorForeground">#12191c</item>
+    </style>
+    <style name="Splash.sunset.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#180f09</item>
+        <item name="android:colorPrimary">#f0b27a</item>
+        <item name="android:colorForeground">#fff8f5</item>
+    </style>
+    <style name="Splash.sunset.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#fef5f1</item>
+        <item name="android:colorPrimary">#8a4e16</item>
+        <item name="android:colorForeground">#1d1613</item>
+    </style>
+    <style name="Splash.wine.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#1b0d0e</item>
+        <item name="android:colorPrimary">#e3a08e</item>
+        <item name="android:colorForeground">#fff8f8</item>
+    </style>
+    <style name="Splash.wine.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">#fff4f4</item>
+        <item name="android:colorPrimary">#8c4030</item>
+        <item name="android:colorForeground">#1d1616</item>
+    </style>
+    <style name="Splash.system.dark" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">@color/laca</item>
+        <item name="android:colorPrimary">@android:color/system_accent1_200</item>
+        <item name="android:colorForeground">@android:color/system_neutral1_50</item>
+    </style>
+    <style name="Splash.system.light" parent="Theme.Viniptv">
+        <item name="android:windowSplashScreenBackground">@android:color/system_neutral1_50</item>
+        <item name="android:colorPrimary">@android:color/system_accent1_600</item>
+        <item name="android:colorForeground">@android:color/system_neutral1_900</item>
+    </style>
+</resources>

@@ -1,7 +1,7 @@
 /* VINIPTV · TV en directo: guía con vista previa y reproductor a pantalla completa. */
 (function (F) {
   'use strict';
-  var el = F.el, add = F.add, ui = F.ui, pl = F.player, HALF = 18e5, SPAN = 72e5, GX = 476, GW = 1268, ROWS = 6, RY = 474, RH = 95, PY = 48;
+  var el = F.el, add = F.add, ui = F.ui, pl = F.player, HALF = 18e5, SPAN = 72e5, GX = 476, GW = 1268, ROWS = 6, RY = 474, RH = 95, PY = F.HOLE;
   F.screens = F.screens || {};
 
   /* Lista sobre la que se hace zapping; la comparten la guía y el reproductor. */
@@ -57,10 +57,17 @@
     }).catch(function (e) { ui.toast(e.message); });
   };
 
+  /* Vistas de los canales y de la videoteca */
+  F.VCH = [['guide', 'Guía por horas'], ['list', 'Lista'], ['grid', 'Cuadrícula']];
+  F.VVOD = [['posters', 'Carátulas'], ['small', 'Carátulas pequeñas'], ['list', 'Lista']];
+  F.chooseView = function (key, opts, then) {
+    ui.choose('Vista', opts.map(function (o) { return { n: o[1], cur: F.store.set()[key] === o[0], act: function () { var p = {}; p[key] = o[0]; F.store.set(p); then(); } }; }));
+  };
+
   F.screens.tv = function () {
     var s = { rail: 'tv' }, e = s.el = el('div', 'screen tv'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], i;
     /* Cuatro franjas negras dejan un hueco por el que asoma el vídeo. */
-    [[0, 0, 1920, PY], [0, PY, 136, 360], [776, PY, 1144, 360], [0, PY + 360, 1920, 720 - PY]].forEach(function (r) { var m = el('div', 'mask'); m.style.cssText = 'left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px'; e.appendChild(m); });
+    [[0, 0, 1920, PY], [0, PY, 136, 360], [776, PY, 1144, 360], [0, PY + 360, 1920, 720 - PY]].forEach(function (r, i) { var m = el('div', 'mask m' + i); m.style.cssText = 'left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px'; e.appendChild(m); });
     /* Esquinas redondeadas del hueco */
     [[136, PY, '100% 100%'], [748, PY, '0 100%'], [136, PY + 332, '100% 0'], [748, PY + 332, '0 0']].forEach(function (c, i) { var m = el('div', 'cnr k' + i); m.style.cssText = 'left:' + c[0] + 'px;top:' + c[1] + 'px'; e.appendChild(m); });
     /* Luz que toma los colores del logo del canal enfocado */
@@ -73,14 +80,25 @@
     none.style.cssText = 'left:136px;top:510px;width:1200px;font-size:34px';
     add(hG, ui.icon('chev'), hN, hP); hours.appendChild(hG); for (i = 0; i < 5; i++) { hs.push(el('span', 'dim')); hours.appendChild(hs[i]); }
     /* Firma: filete de latón en la hora actual, detrás de las filas para no tapar títulos */
-    var nowl = el('div', 'nowl');
-    hours.appendChild(nowp); add(e, pv, info, clock, hours, nowl);
+    hours.appendChild(nowp); add(e, pv, info, clock, hours);
     for (i = 0; i < ROWS; i++) {
       var r = el('div', 'row'); r.style.top = (RY + i * RH) + 'px';
       r.c = el('div', 'chn'); r.no = el('div', 'no dim'); r.lg = ui.logo(); r.nm = el('div', 'nm two'); r.fv = ui.star(); r.mk = el('div', 'mk'); r.g = el('div');
       add(r.c, r.lg, r.fv, r.nm, r.mk, r.no); add(r, r.c, r.g); e.appendChild(r); rows.push(r);
     }
     e.appendChild(none);
+    /* Lista y cuadrícula: mismo hueco que la guía */
+    function near(c, now) { var l = progs(c), k; for (k = 0; k < l.length; k++) if (l[k][0] > now) return l[k]; return null; }
+    function tile(n) { n.lg = ui.logo(); n.fv = ui.star(); n.no = el('div', 'no dim'); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); n.nx = el('div', 'nx cut dim'); add(n, n.lg, n.fv, n.no, n.nm, n.pg, n.b, n.nx); }
+    function fill(n, c) {
+      var now = Date.now(), p = F.epg.at(c, now), x = near(c, now), on = !!playing(c);
+      ui.setLogo(n.lg, c.l, c.n); ui.setNo(n.no, c.num, on); F.show(n.fv, F.isFav(c)); n.nm.textContent = c.n; F.toggle(n, 'play', on);
+      n.pg.textContent = p ? p[2] : F.epg.loading(c) ? 'Cargando guía…' : 'Sin información'; F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%';
+      n.nx.textContent = x ? F.time(x[0]) + '  ' + x[2] : '';
+    }
+    var vws = { list: new ui.VList({ x: 136, y: RY, w: 1744, h: RH * ROWS, ih: RH, gap: 8, cls: 'cl', make: tile, fill: fill }), grid: new ui.VList({ x: 136, y: RY, w: 1756, h: 588, ih: 196, cols: 6, gap: 12, gapx: 12, cls: 'ct', make: tile, fill: fill }) };
+    add(e, vws.list.el, vws.grid.el);
+    function vw() { return vws[F.store.set().vch]; }
     var gp = el('div', 'groups'), gh = el('h2', 'cut'), gl = F.groupList({ x: 20, y: 104, w: 444, h: 908, active: function () { return zap.gid; } });
     add(gp, gh, gl.el); e.appendChild(gp); F.show(gp, false);
 
@@ -104,17 +122,18 @@
       var now = Date.now(), n = zap.list.length, j, k;
       if (zap.i < top) top = zap.i; if (zap.i >= top + ROWS) top = zap.i - ROWS + 1;
       top = F.clamp(top, 0, Math.max(0, n - ROWS));
-      clock.textContent = F.time(now);
+      var v = vw(); clock.textContent = F.time(now);
+      F.show(vws.list.el, v === vws.list && n > 0); F.show(vws.grid.el, v === vws.grid && n > 0);
       hN.textContent = zap.name(); hP.textContent = n ? F.num(zap.i + 1) + ' de ' + F.num(n) : '';
-      var nx = GX + (now - w0) / SPAN * GW, inW = now >= w0 && now < w0 + SPAN, t = Math.ceil(w0 / HALF) * HALF;
-      F.show(nowl, inW && n > 0); nowl.style.left = 136 + Math.round(nx) + 'px'; nowl.style.height = 14 + Math.min(n - top, ROWS) * RH + 'px';
+      var nx = GX + (now - w0) / SPAN * GW, inW = !v && now >= w0 && now < w0 + SPAN, t = Math.ceil(w0 / HALF) * HALF;
       F.show(nowp, inW); nowp.textContent = F.time(now); nowp.style.left = nx + 'px';
       for (j = 0; j < 5; j++, t += HALF) {
-        var tx = GX + (t - w0) / SPAN * GW, ok = t < w0 + SPAN - 4e5 && !(inW && Math.abs(tx - nx) < 120);
+        var tx = GX + (t - w0) / SPAN * GW, ok = !v && t < w0 + SPAN - 4e5 && !(inW && Math.abs(tx - nx) < 120);
         F.show(hs[j], ok); hs[j].style.left = tx + 'px'; hs[j].textContent = (F.dayName(t) === 'Hoy' || (j && F.dayName(t) === F.dayName(t - HALF)) ? '' : F.dayName(t) + ' ') + F.time(t);
       }
+      if (v) { v.focus(zone === 'grid'); v.sync(zap.list, zap.i); }
       for (j = 0; j < ROWS; j++) {
-        var r = rows[j], c = zap.list[top + j]; F.show(r, !!c); if (!c) continue;
+        var r = rows[j], c = v ? null : zap.list[top + j]; F.show(r, !!c); if (!c) continue;
         var on = top + j === zap.i, foc = on && zone === 'grid';
         ui.setNo(r.no, c.num, !!playing(c)); F.show(r.fv, F.isFav(c)); r.nm.textContent = c.n; ui.setLogo(r.lg, c.l, c.n);
         if (r.a !== !!c.a) { r.a = !!c.a; F.toggle(r, 'na', !r.a); F.clear(r.mk); if (c.a) r.mk.appendChild(ui.icon('back')); }
@@ -130,11 +149,11 @@
         if (end === w0) cell(r, w0, w0 + SPAN, F.epg.loading(c) ? 'Cargando guía…' : 'Sin información', ' gap'); else if (w0 + SPAN - end > 6e4) cell(r, end, w0 + SPAN, '', ' gap');
       }
       mood();
-      F.show(none, !n); none.textContent = zap.gid === 'fav' ? 'Aún no hay favoritos. Mantén pulsado OK sobre un canal para añadirlo.' : zap.gid === 'recent' ? 'Aquí aparecerán los últimos canales que veas.' : 'Este grupo está vacío.';
+      F.show(none, !n); none.textContent = zap.gid === 'fav' ? 'Sin favoritos. Mantenga pulsado OK sobre un canal para añadirlo.' : zap.gid === 'recent' ? 'Aquí aparecerán los últimos canales vistos.' : 'Este grupo está vacío.';
       F.show(hours, n > 0);
       var ch = cur(); F.show(info, !!ch); if (!ch) return;
-      p = sel(ch);
-      iCh.textContent = p ? ch.n : 'Canal ' + ch.num;
+      var p = sel(ch), lv, q;
+      iCh.textContent = (p ? ch.n : 'Canal ' + ch.num) + (playing(ch) && (q = F.quality()) ? '  \u2022  ' + q : '');
       iT.textContent = p ? p[2] : ch.n;
       lv = p && p[0] <= now && p[1] > now;
       iM.textContent = p ? (F.dayName(p[0]) === 'Hoy' ? '' : F.dayName(p[0]) + ', ') + F.time(p[0]) + ' a ' + F.time(p[1]) + (lv ? ', quedan ' + Math.ceil((p[1] - now) / 6e4) + ' min' : '') : F.epg.loading(ch) ? 'Cargando guía…' : 'Sin guía para este canal';
@@ -142,7 +161,7 @@
       iD.textContent = p ? p[3] || '' : ''; iD.style.webkitLineClamp = iT.offsetHeight > 70 ? 2 : 3;
     }
     function status() {
-      var t = { idle: 'Elige un canal y pulsa OK', opening: 'Abriendo ' + (pl.item ? pl.item.n : '') + '…', buffering: 'Cargando…', retry: pl.err + '. Reintentando…', error: pl.err }[pl.state];
+      var t = { idle: 'Seleccione un canal', opening: 'Abriendo ' + (pl.item ? pl.item.n : '') + '…', buffering: 'Cargando…', retry: pl.err + '. Reintentando…', error: pl.err }[pl.state];
       F.show(msg, !!t && pl.state !== 'buffering'); msg.textContent = t || '';
     }
     function tune(c, full) {
@@ -164,11 +183,12 @@
       if (zap.gid === 'fav') { if (at > 0) o.push({ n: 'Subir en la lista', act: mv(-1) }); if (at >= 0 && at < u.fav.length - 1) o.push({ n: 'Bajar en la lista', act: mv(1) }); }
       if (c.a) o.push({ n: 'Ver programas anteriores', act: function () { F.showArchive(c); } });
       var p = sel(c); if (p) o.push({ n: 'Detalles del programa', act: function () { F.showProg(c, p); } });
+      o.push({ n: 'Cambiar la vista', v: F.VCH.filter(function (x) { return x[0] === F.store.set().vch; })[0][1], act: function () { F.chooseView('vch', F.VCH, function () { col = 0; w0 = base(); top = Math.max(0, zap.i - 2); draw(); }); } });
       ui.choose(c.n, o);
     }
     function gmenu(g) {
       if (/^(fav|recent|\*)$/.test(g.id)) return;
-      ui.choose(g.n, [{ n: 'Ocultar este grupo', act: function () { var u = F.store.user(F.src.pl.id); u.hidden[g.id] = 1; F.store.saveUser(F.src.pl.id); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puedes recuperarlo en Ajustes, Guía'); } }, { n: 'Cancelar' }]);
+      ui.choose(g.n, [{ n: 'Ocultar este grupo', act: function () { var u = F.store.user(F.src.pl.id); u.hidden[g.id] = 1; F.store.saveUser(F.src.pl.id); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puede mostrarlo en Ajustes, Guía'); } }, { n: 'Cancelar' }]);
     }
 
     s.key = function (k) {
@@ -180,6 +200,11 @@
         return;
       }
       if (F.digits(k, function (f) { if (zap.list.indexOf(f) < 0) zap.group('*', f.k); else zap.i = zap.list.indexOf(f); tune(f); draw(); })) return;
+      var v = vw();
+      if (v && c && /^(left|right|up|down|chup|chdn)$/.test(k) && !(k === 'left' && zap.i % v.cols === 0)) {
+        v.sync(zap.list, zap.i); if (k === 'left' || k === 'right') v.side(k === 'left' ? -1 : 1); else if (k === 'up' || k === 'down') v.move(k === 'up' ? -1 : 1); else v.page(k === 'chup' ? -1 : 1);
+        zap.i = v.i; return draw();
+      }
       if (k === 'left' && !col || k === 'chlist') { gBack = false; return openGroups(); }
       if (k === 'back') { if (col) { col = 0; w0 = base(); return draw(); } gBack = true; return openGroups(); }
       if (!c) return;
@@ -213,9 +238,9 @@
       F.show(gp, false); zone = 'grid'; col = 0; w0 = base();
       pl.rect(136, PY, 640, 360);
       if (!F.src.pl) return;
-      if (a.fresh || s.src !== F.src.live) { s.src = F.src.live; var last = F.store.set().lastCh[F.src.pl.id]; zap.group(zap.gid, last); if (!zap.list.length) zap.group('*', last); }
+      if (a.fresh || s.src !== F.src.live) { s.src = F.src.live; var last = F.store.last(F.src.pl.id); zap.group(zap.gid, last); if (!zap.list.length) zap.group('*', last); }
       top = Math.max(0, zap.i - 2);
-      if (pl.mode !== 'live') { if (pl.mode) pl.stop(); if (F.store.set().resumeLast && F.store.set().lastCh[F.src.pl.id] && cur() && cur().k === F.store.set().lastCh[F.src.pl.id]) pl.live(F.src.pl, cur()); }
+      if (pl.mode !== 'live') { if (pl.mode) pl.stop(); if (F.store.set().resumeLast && F.store.last(F.src.pl.id) && cur() && cur().k === F.store.last(F.src.pl.id)) pl.live(F.src.pl, cur()); }
       status(); draw();
     };
     s.leave = function (to) { if (to !== 'play') pl.stop(); };
@@ -223,6 +248,7 @@
     function act() { return F.app.screen === s; }
     F.on('epg', function () { if (act()) draw(); });
     F.on('player', function () { if (act()) { status(); draw(); } });
+    F.on('user', function () { if (act()) { var c = cur(); zap.group(zap.gid, c && c.k); draw(); } });
     F.on('source', function () { if (act()) { var c = cur(); s.src = F.src.live; zap.group(zap.gid, c && c.k); draw(); } });
     return s;
   };
@@ -233,6 +259,11 @@
   F.langMatch = function (c, want) { return F.langName(c) === F.langName(want); };
   var ASPECT = [['fit', 'Original'], ['fill', 'Llenar la pantalla'], ['auto', 'Automática de la TV']];
   F.ASPECT = ASPECT;
+
+  function res(v) { return v.h >= 2000 ? '4K' : v.h + (v.inter ? 'i' : 'p'); }
+  function fps(v) { return v.fps ? String(v.fps).replace('.', ',') + ' fps' : ''; }
+  F.fpsText = function (v) { return fps(v) || (pl.fpsState === 'busy' ? 'midiendo fps…' : 'fps sin medir'); };
+  F.quality = function () { var v = pl.state === 'playing' || pl.state === 'paused' || pl.state === 'buffering' ? pl.video() : null; return v ? [res(v), F.fpsText(v)].join(' \u2022 ') : ''; };
 
   F.screens.play = function () {
     var s = {}, e = s.el = el('div', 'screen'), panel = null, hideT = 0, mode = 'live', focus = null, live = true, target = null, seekT = 0, last = 0, ep = null;
@@ -262,14 +293,13 @@
       l.forEach(function (x) { var p = el('div', 'pill'); if (x.ic) p.appendChild(ui.icon(x.ic)); p.appendChild(document.createTextNode(x.t)); box.appendChild(p); });
     }
     function mbps(n) { return n ? (n >= 1e7 ? Math.round(n / 1e6) : (n / 1e6).toFixed(1).replace('.', ',')) + ' Mb/s' : ''; }
-    function res(v) { return v.h >= 2000 ? '4K' : v.h + (v.inter ? 'i' : 'p'); }
-    function fps(v) { return v.fps ? String(v.fps).replace('.', ',') + ' fps' : ''; }
     function sound() { var a = pl.tracks('AUDIO').filter(function (t) { return t.on; })[0] || pl.tracks('AUDIO')[0]; return a ? { c: F.media.codec(a.c), ch: a.ch > 5 ? '5.1' : a.ch === 2 ? 'Estéreo' : a.ch === 1 ? 'Mono' : '', lang: F.langName(a.lang) } : null; }
     function dots() { return Array.prototype.filter.call(arguments, Boolean).join(' \u2022 '); }
     function tech() {
       var v = pl.state === 'opening' || pl.state === 'retry' ? null : pl.video(), n = F.media.net(), a = v && sound(), top = [];
-      if (v) top.push({ t: dots(res(v), fps(v)) });
+      if (v) top.push({ t: dots(res(v), F.fpsText(v)) });
       if (n.type) top.push({ ic: n.type === 'Cable' ? 'cable' : 'wifi', t: dots(n.type, mbps(pl.rate())) });
+      if (v && pl.job.via) top.unshift({ t: 'Alternativa: ' + pl.job.via.n.slice(0, 30) });
       pills(p1, top); pills(p2, v ? [{ t: dots(v.w + ' x ' + v.h, F.media.codec(v.c), a && a.c, a && a.ch) }] : []);
     }
     function draw() {
@@ -324,26 +354,35 @@
     function leaveTo(n) { save(); pl.stop(); F.app.go(n); }
     function playPause() { if (live) { if (pl.state === 'error') return pl.retry(); lag = true; } pl.toggle(); buildActs(); draw(); }
     function startable() { var p = F.epg.at(pl.item, Date.now()); return p && F.src.canArchive(pl.item, p) ? p : null; }
-    function fromStart() { var p = startable(); if (p) F.playArchive(pl.item, p); else ui.toast(pl.item.a ? 'Este programa aún no está disponible desde el principio' : 'Este canal no permite volver atrás'); }
-    function toLive() { if (!lag) return ui.toast('Ya estás viendo el directo'); lag = false; pl.retry(); buildActs(); }
+    function fromStart() { var p = startable(); if (p) F.playArchive(pl.item, p); else ui.toast(pl.item.a ? 'Este programa aún no está disponible desde el principio' : 'Este canal no admite retroceso'); }
+    function toLive() { if (!lag) return ui.toast('Ya se está reproduciendo en directo'); lag = false; pl.retry(); buildActs(); }
     function jump(d) { nudge(d, false, true); }
     function picture() { var now = pl.aspect || F.store.set().aspect; ui.choose('Imagen', ASPECT.map(function (x) { return { n: x[1], cur: x[0] === now, act: function () { pl.setAspect(x[0]); } }; })); }
     function more() {
       var it = pl.item, o = [{ n: 'Información de la emisión', act: facts }], p = live && F.epg.at(it, Date.now());
+      o.push({ n: 'Medir fotogramas por segundo', v: pl.video() ? fps(pl.video()) : '', act: function () { ui.toast('Midiendo…'); pl.measure(function (r) { ui.toast(r ? String(r.fps).replace('.', ',') + ' fps' + (r.inter ? ', entrelazado' : '') : 'No disponible en esta emisión'); draw(); }); } });
+      if (live) o.push({ n: 'Emisiones alternativas', v: pl.job && pl.job.via ? 'En uso' : '', act: copies });
       if (mode !== 'vod') o.push({ n: 'Imagen', act: picture });
       if (p) o.push({ n: 'Detalles del programa', act: function () { F.showProg(it, p); } });
       if (mode !== 'vod' && it.a) o.push({ n: 'Programas anteriores', act: function () { F.showArchive(it); } });
       o.push({ n: 'Ajustes', act: function () { leaveTo('settings'); } }); ui.choose('Más opciones', o);
+    }
+    function copies() {
+      var j = pl.job, it = pl.item;
+      F.src.copies(j.pl, it).then(function (l) {
+        if (pl.item !== it) return; if (!l.length) return ui.toast('No hay emisiones alternativas para este canal');
+        ui.choose('Emisiones alternativas', [{ n: it.n, v: 'Principal', cur: !j.via, act: function () { pl.useCopy(null); } }].concat(l.map(function (c) { return { n: c.ch.n, v: c.pl.id !== j.pl.id ? c.pl.name : '', cur: j.via === c.ch, act: function () { pl.useCopy(c); } }; })), 'Si la emisión falla, se cambia automáticamente.');
+      });
     }
     function facts() {
       var j = pl.job, v = pl.video(), a = sound(), n = F.media.net(), u, l = [], late = false;
       if (!j) return;
       function row(k, x) { if (x) l.push({ n: k, v: String(x).slice(0, 46) }); }
       u = j.urls[j.ui];
-      row('Vídeo', v && dots(v.w + ' x ' + v.h, F.media.codec(v.c))); row('Fotogramas', v && (fps(v) ? fps(v) + (v.inter ? ', entrelazado' : '') : live ? 'Sin medir' : ''));
+      row('Vídeo', v && dots(v.w + ' x ' + v.h, F.media.codec(v.c))); row('Fotogramas', v && (fps(v) ? fps(v) + (v.inter ? ', entrelazado' : '') : F.fpsText(v)));
       row('Audio', a && dots(a.c, a.ch, a.lang)); row('Formato', /\.m3u8/.test(u) ? 'HLS' : (/\.(\w{2,4})(\?|$)/.exec(u) || [0, 'ts'])[1].toUpperCase());
-      row('Red', n.type); row('Velocidad de bajada', mbps(pl.rate()) || 'La TV no la indica');
-      row('Servidor', (/^https?:\/\/([^\/:]+)/i.exec(u) || [])[1]); row('User-Agent', j.ua || 'El de la TV');
+      row('Red', n.type); row('Velocidad de bajada', mbps(pl.rate()) || 'No disponible');
+      row('Servidor', (/^https?:\/\/([^\/:]+)/i.exec(u) || [])[1]); row('User-Agent', j.ua || 'Predeterminado');
       function open(c) { if (late || !act() || pl.job !== j) return; late = true; if (c) l.splice(6, 0, { n: 'Conexiones de la cuenta', v: c.act + (c.max ? ' de ' + c.max : '') + ' en uso' }); ui.choose('Información de la emisión', l); }
       F.media.account(j.pl).then(open); setTimeout(open, 2500);
     }
@@ -427,7 +466,7 @@
       if (k === 'up' || k === 'down' || k === 'info') { var was = panel === 'osd' && focus; buildActs(); show('osd', true); focus = was === 'seek' || (k === 'down' && panel !== 'osd') ? 'acts' : 'seek'; fa.cur = null; buildActs(); draw(); stay(); }
     };
     function status() {
-      var st = pl.state, t = st === 'opening' && !live ? 'Abriendo…' : st === 'buffering' ? 'Cargando…' : st === 'retry' ? pl.err + '. Reintento ' + pl.tries + ' de ' + (pl.max - 1) : st === 'error' ? pl.err + '. Pulsa OK para volver a intentarlo.' : '';
+      var st = pl.state, t = st === 'opening' && !live ? 'Abriendo…' : st === 'buffering' ? 'Cargando…' : st === 'retry' ? pl.err + '. Reintento ' + pl.tries + ' de ' + (pl.max - 1) : st === 'error' ? pl.err + '. Pulse OK para reintentar.' : '';
       F.show(state, !!t); stx.textContent = t;
     }
     function begin() { mode = pl.mode; live = mode === 'live'; target = null; lag = false; subs.textContent = ''; fa.cur = null; focus = live ? null : 'seek'; buildActs(); show('osd'); focus = live ? null : 'seek'; status(); }

@@ -10,7 +10,7 @@
     F.ui.rail.leave(); F.ui.rail.show(!!s.rail); if (s.rail) F.ui.rail.mark(s.rail);
     s.enter(a || {});
   }
-  var TOP = { tv: 1, movie: 1, series: 1, search: 1, settings: 1, welcome: 1 };
+  var TOP = { tv: 1, movie: 1, series: 1, search: 1, settings: 1, welcome: 1, who: 1 };
   app.go = function (n, a) {
     if (TOP[n]) { hist = []; a = a || {}; a.rail = true; } else if (cur && cur !== n) hist.push(cur);
     show(n, a);
@@ -19,8 +19,9 @@
   app.askExit = function () { F.ui.choose('¿Salir de VINIPTV?', [{ n: 'Salir', act: app.exit }, { n: 'Cancelar' }]); };
   app.exit = function () {
     try { F.player.stop(); } catch (e) { F.log('Salir', e); }          /* un fallo del vídeo no debe impedir el cierre */
-    try { tizen.application.getCurrentApplication().exit(); } catch (e) { F.ui.toast('Cierra la pestaña para salir'); }
+    try { tizen.application.getCurrentApplication().exit(); } catch (e) { F.ui.toast('Cierre la pestaña para salir'); }
   };
+  app.profile = function (pid) { F.store.useProfile(pid); F.ui.fx(); F.ui.rail.refresh(); return app.start(); };
   app.loading = function (t) { F.show(ld, !!t); ld.firstChild.textContent = t || ''; };
 
   app.start = function () {
@@ -43,9 +44,10 @@
   function boot() {
     root = document.getElementById('app'); ld = document.getElementById('load');
     if (window.innerWidth && window.innerWidth !== 1920) document.documentElement.style.zoom = window.innerWidth / 1920;
-    F.player.init(); F.ui.fx(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false);
-    setInterval(function () { if (app.screen && app.screen.tick && !document.hidden) app.screen.tick(); }, 20000);
-    app.start();
+    ld.appendChild(F.ui.mark('full', 88)); F.player.init(); F.ui.fx(); F.ui.intro(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false); F.sync.init();
+    setInterval(function () { if (F.store.set().mode === 'auto') F.look.apply(); if (app.screen && app.screen.tick && !document.hidden) app.screen.tick();
+      if (!document.hidden && app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && !F.ui.modal()) { F.src.auto(); F.epg.auto(); } }, 20000);
+    if (F.store.active() && F.store.set().askWho && F.store.set().profs.length > 1) app.go('who', { boot: true }); else app.start();
   }
   window.onerror = function (m, f, l) { F.log(m + ' (' + String(f).split('/').pop() + ':' + l + ')'); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

@@ -1,0 +1,85 @@
+package es.vini.viniptv
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.os.Looper
+import coil3.ColorImage
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.asImage
+import coil3.test.FakeImageLoaderEngine
+import es.vini.viniptv.data.*
+import okhttp3.OkHttpClient
+import org.robolectric.Shadows.shadowOf
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.InputStream
+import java.util.Base64
+
+/** Proveedor inventado: responde como un panel Xtream, sin salir a la red. */
+class DemoNet(var fail: Int = 0) : Net {
+    val asked = java.util.Collections.synchronizedList(ArrayList<Pair<String, String>>())
+    override suspend fun <T> stream(url: String, ua: String, prog: ((Long, Long) -> Unit)?, read: (InputStream) -> T): T {
+        asked += url to ua; if (fail > 0) throw NetError("El servidor rechazó el acceso (HTTP $fail)", fail)
+        return read(ByteArrayInputStream(body(url).toByteArray()))
+    }
+    private fun body(u: String): String {
+        val act = Regex("action=(\\w+)").find(u)?.groupValues?.get(1).orEmpty(); fun q(k: String) = Regex("$k=(\\w+)").find(u)?.groupValues?.get(1)
+        fun cats(l: List<String>, b: Int) = l.mapIndexed { i, n -> """{"category_id":"${b + i}","category_name":"$n"}""" }.joinToString(",", "[", "]")
+        return when (act) {
+            "" -> if ("player_api" in u) """{"user_info":{"auth":1,"status":"Active","exp_date":"1830000000","max_connections":"2","active_cons":1,"allowed_output_formats":["m3u8","ts"]},"server_info":{"timestamp_now":1700000000,"time_now":"2023-11-14 23:13:20"}}""" else ""
+            "get_live_categories" -> cats(listOf("Generalistas", "Deportes", "Cine", "Infantil", "Documentales", "Música", "Noticias"), 10)
+            "get_live_streams" -> (0 until 84).joinToString(",", "<br>Aviso de PHP\n[", "]") { i -> """{"num":${i + 1},"name":"${NAMES[i % 12]}${if (i > 11) " ${i / 12 + 1}" else ""}","stream_id":${1000 + i},"stream_icon":"${if (i % 7 != 5) "http://x/logo/${i % 12}.png" else ""}","epg_channel_id":null,"category_id":"${10 + i % 7}","tv_archive":${if (i % 3 == 0) 1 else 0},"tv_archive_duration":"7","custom":{"a":[1]}}""" }
+            "get_short_epg", "get_simple_data_table" -> epg(q("stream_id")!!.toInt() - 1000)
+            "get_vod_categories" -> cats(listOf("Estrenos", "Drama", "Aventura", "Comedia"), 30)
+            "get_vod_streams" -> (0 until 24).joinToString(",", "[", "]") { i -> """{"stream_id":${5000 + i},"name":"${FILMS[i % 12]}${if (i > 11) " II" else ""}","stream_icon":"http://x/poster/$i.jpg","rating":"${5 + i % 5}.${i % 10}","year":"${2010 + i % 15}","container_extension":"mkv"}""" }
+            "get_series_categories" -> cats(listOf("Suspense", "Costa"), 50)
+            "get_series" -> (0 until 9).joinToString(",", "[", "]") { i -> """{"series_id":${700 + i},"name":"${listOf("Costa Norte", "El Archivo", "Guardianes del puerto", "Marea baja", "La lonja", "Bruma", "Sal", "Ría abajo", "Faro 9")[i]}","cover":"http://x/poster/${40 + i}.jpg","rating":"8.1","releaseDate":"2023-02-01"}""" }
+            "get_vod_info" -> """{"info":{"plot":"Cuando el último barco de la temporada no vuelve a puerto, la hija del patrón revisa sus cuadernos y descubre que llevaba años señalando un lugar que no aparece en ninguna carta náutica.","genre":"Drama, Misterio","cast":"Carme Outeiro, Xoán Prieto, Lola Baamonde","director":"Marta Rial","releasedate":"2024-05-02","duration_secs":6840,"backdrop_path":["http://x/fondo/1.jpg"]},"movie_data":{"container_extension":"mp4"}}"""
+            "get_series_info" -> """{"info":{"plot":"Una patrulla costera investiga los naufragios que nadie quiere recordar.","genre":"Suspense","backdrop_path":"http://x/fondo/2.jpg"},"episodes":{${(1..3).joinToString(",") { s -> "\"$s\":" + (1..8).joinToString(",", "[", "]") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Costa Norte - S0${s}E0$e - ${EPIS[(e + s) % 8]}","container_extension":"mkv","info":{"duration_secs":${2700 + e * 60},"plot":"Un hallazgo en la playa obliga a reabrir el caso."}}""" } }}}}"""
+            else -> "[]"
+        }
+    }
+    private fun epg(id: Int): String {
+        val h = 1800; val now = System.currentTimeMillis() / 1000; var t = now / h * h - h * 8 - id % 3 * 600
+        return (0 until 40).joinToString(",", """{"epg_listings":[""", "]}") { i -> val d = listOf(h, 2 * h, 3 * h / 2, 3 * h)[(i * 7 + id) % 4]; val s = t; t += d
+            """{"start_timestamp":"$s","stop_timestamp":"$t","title":"${b(PROGS[(i * 5 + id * 3) % PROGS.size])}","description":"${b("Un recorrido por la costa y sus oficios, con quienes siguen saliendo al mar cada madrugada. Hoy, los últimos carpinteros de ribera.")}"}""" }
+    }
+    private fun b(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
+    companion object {
+        val NAMES = listOf("Aurora Uno", "Balea TV", "Costa Deportes", "Duna Cine", "Estela Kids", "Faro Música", "Galaxia Docs", "Horizonte 24h", "Isla Cocina", "Jara Natura", "Kilómetro", "Lúa Galega")
+        val FILMS = listOf("La última marea", "Niebla en Fisterra", "El relojero", "Ciudad sin mapas", "Verano del 89", "Bajo el faro", "Nueve días", "Tres hombres y un mapa", "Los balleneros", "Aguas negras", "Cartas a Terranova", "El temporal")
+        val EPIS = listOf("La red vacía", "Viento del oeste", "El cuaderno", "Nadie en cubierta", "Bajamar", "Los de enfrente", "Señales", "La subasta")
+        val PROGS = listOf("Informativo de la tarde", "Puertos del norte", "Tres hombres y un mapa", "El taller", "Los balleneros de Terranova", "Mercado central", "Noche de estrenos", "Faros de la Costa da Morte", "Liga: Costa contra Ribeira", "La cocina de Uxía", "Concierto en el muelle")
+    }
+}
+
+private val TONES = listOf(0xFF40352B to 0xFFB98D5C, 0xFF1F2A30 to 0xFF7E98A3, 0xFF2C211F to 0xFFA3614B, 0xFF23291F to 0xFF8C9A6B, 0xFF2A2430 to 0xFF8D7C9C, 0xFF1B1D24 to 0xFFB9B4A8)
+fun scene(w: Int, h: Int, seed: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+    val c = Canvas(this); val (a, b) = TONES[Math.floorMod(seed, TONES.size)]; val p = Paint(Paint.ANTI_ALIAS_FLAG); val r = java.util.Random(seed.toLong())
+    p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), b.toInt(), a.toInt(), Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    val x = w * (.25f + r.nextFloat() * .5f); val y = h * (.25f + r.nextFloat() * .15f); p.shader = RadialGradient(x, y, w * .5f, 0x99FFF1D6.toInt(), 0x00FFF1D6, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    p.shader = null; for (k in 0..3) { val q = android.graphics.Path(); var yy = h * (.52f + k * .12f); q.moveTo(0f, h.toFloat()); q.lineTo(0f, yy); var xx = 0f; while (xx < w) { xx += w / 6f; yy = h * (.5f + k * .12f + r.nextFloat() * .08f); q.lineTo(xx, yy) }; q.lineTo(w.toFloat(), h.toFloat()); q.close(); p.color = android.graphics.Color.argb(70 + k * 45, 12, 11, 10); c.drawPath(q, p) }
+}
+fun badge(i: Int): Bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888).apply {
+    val c = Canvas(this); val p = Paint(Paint.ANTI_ALIAS_FLAG); p.color = listOf(0xFFE6DFD2, 0xFF9FB4BC, 0xFFD08A6E, 0xFFB7C08E, 0xFFE0C27A, 0xFFB4A3C4)[i % 6].toInt()
+    when (i % 4) { 0 -> c.drawCircle(60f, 60f, 44f, p); 1 -> c.drawRoundRect(12f, 34f, 108f, 86f, 14f, 14f, p); 2 -> c.drawPath(android.graphics.Path().apply { moveTo(60f, 14f); lineTo(108f, 104f); lineTo(12f, 104f); close() }, p); else -> { p.style = Paint.Style.STROKE; p.strokeWidth = 16f; c.drawCircle(60f, 60f, 38f, p) } }
+    if (i % 4 < 2) { p.color = 0xFF14120F.toInt(); p.textSize = 40f; p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true; c.drawText(DemoNet.NAMES[i].take(1) + DemoNet.NAMES[i].substringAfter(' ', "").take(1), 60f, 74f, p) }
+}
+
+const val DEMO = "demo"
+fun demoList() = Playlist(DEMO, "xtream", "Casa", "http://ejemplo.invalid:8080", "u", "p")
+fun demoModel(app: Application, net: Net = DemoNet(), list: Playlist? = demoList()): AppModel {
+    val dir = File(app.cacheDir, "t" + System.nanoTime()); val m = AppModel(app, dir, OkHttpClient(), net)
+    SingletonImageLoader.setUnsafe(ImageLoader.Builder(app).components { add(FakeImageLoaderEngine.Builder().intercept({ it is String && "/logo/" in it }, { val i = Regex("(\\d+)\\.").find(it.request.data as String)!!.groupValues[1].toInt(); coil3.request.SuccessResult(badge(i).asImage(), it.request, coil3.decode.DataSource.MEMORY) })
+        .intercept({ it is String && "/poster/" in it }, { val i = Regex("(\\d+)\\.").find(it.request.data as String)!!.groupValues[1].toInt(); coil3.request.SuccessResult(scene(240, 360, i).asImage(), it.request, coil3.decode.DataSource.MEMORY) })
+        .default { coil3.request.SuccessResult(scene(800, 450, 1).asImage(), it.request, coil3.decode.DataSource.MEMORY) }.build()) }.build())
+    if (list != null) { m.store.savePlaylist(list); m.start(); until { m.src.live != null && m.busy == null || m.problem.isNotEmpty() } }
+    return m
+}
+fun until(ms: Long = 15_000, ok: () -> Boolean) { val end = System.currentTimeMillis() + ms; while (!ok()) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5); check(System.currentTimeMillis() < end) { "No llegó a tiempo" } }; shadowOf(Looper.getMainLooper()).idle() }

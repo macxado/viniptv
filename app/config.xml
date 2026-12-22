@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://macxado.app/faro" version="2.1.1" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://macxado.app/faro" version="2.2.0" viewmodes="maximized">
   <access origin="*" subdomains="true"/>
   <tizen:application id="FaroIptv01.Faro" package="FaroIptv01" required_version="3.0"/>
   <author>macxado</author>
   <content src="index.html"/>
   <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
   <feature name="http://tizen.org/feature/web.service"/>
-  <icon src="icono-v2.png"/>
+  <icon src="icono-v3.png"/>
   <name>VINIPTV</name>
   <description>Reproductor IPTV: Xtream Codes, M3U y User-Agent personalizado</description>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>

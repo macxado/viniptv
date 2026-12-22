@@ -1,3 +1,4 @@
+*.apk
 *.wgt
 node_modules/
 .impeccable/

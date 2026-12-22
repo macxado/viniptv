@@ -1,0 +1,19 @@
+# Ejemplo. Los datos quedan en ./datos (del usuario 1000) y la clave de cifrado en ./clave, aparte. Créala antes de arrancar y guárdala:
+#   (umask 077; head -c 32 /dev/urandom > clave)
+# Sin ella los datos no se pueden leer. Delante tiene que haber un proxy con HTTPS.
+services:
+  viniptv-cuenta:
+    build: .
+    container_name: viniptv-cuenta
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      URL: https://viniptv.ejemplo.com
+      CLAVE: /run/clave
+      GOOGLE_ID: ${GOOGLE_ID:-}
+      GOOGLE_SECRETO: ${GOOGLE_SECRETO:-}
+    volumes: ["./datos:/data", "./clave:/run/clave:ro"]
+    ports: ["127.0.0.1:8090:8080"]

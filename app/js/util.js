@@ -2,7 +2,7 @@
 window.F = window.F || {};
 (function (F) {
   'use strict';
-  F.VERSION = '2.1.1';
+  F.VERSION = '2.2.0';
 
   F.el = function (tag, cls, text) {
     var e = document.createElement(tag);
@@ -52,8 +52,12 @@ window.F = window.F || {};
   };
   /* Clave para casar nombres de canal entre la lista y el XMLTV. */
   F.chanKey = function (s) {
-    return F.norm(s).replace(/^\s*[a-z]{2,3}\s*[:|\-]\s*/, '').replace(/\b(fhd|uhd|hd|sd|4k|8k|hevc|h265|1080p?|720p?|50fps)\b/g, '').replace(/[^a-z0-9\u0400-\u04ff\u0600-\u06ff+]/g, '');
+    return F.norm(s).replace(/^\s*[a-z]{2,3}\s*[:|\-]\s*/, '').replace(/\b(full ?hd|ultra ?hd|fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|hdr|raw|hq|lq|backup|1080[pi]?|720p?|[56]0 ?fps)\b/g, '').replace(/[^a-z0-9\u0400-\u04ff\u0600-\u06ff+]/g, '');
   };
+  /* ¿Es el mismo canal en otra calidad o en otra lista? «ES: La 1 FHD» y «La 1 HD» sí; «ES: Discovery» y «UK: Discovery» no. */
+  function land(s) { var m = /^\s*([a-z]{2,3})\s*[:|\-]\s*/.exec(F.norm(s)); return m ? m[1] : ''; }
+  F.sameChan = function (a) { var k = F.chanKey(a), c = land(a); return function (b) { if (k.length < 2 || F.chanKey(b) !== k) return false; var d = land(b); return !c || !d || c === d; }; };
+  F.quality_ = function (n) { n = F.norm(n); return /\b(4k|uhd|ultra ?hd|8k)\b/.test(n) ? 4 : /\b(fhd|full ?hd|1080[pi]?)\b/.test(n) ? 3 : /\b(sd|lq)\b/.test(n) ? 1 : 2; };
   F.initials = function (n) {
     var w = String(n || '').replace(/^[A-Za-z]{2,3}\s*[:|]\s*/, '').replace(/[^\w\u00c0-\u024f ]/g, ' ').trim().split(/\s+/);
     return ((w[0] || '?').charAt(0) + (w[1] ? w[1].charAt(0) : '')).toUpperCase();

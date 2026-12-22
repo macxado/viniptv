@@ -10,6 +10,8 @@ svc = leer(A + '/service/src.js').replace("'__PAGE__'", json.dumps(leer(A + '/se
 
 # 1. JavaScript ES5: la TV de 2017 lleva Chromium 47
 js = {'js/' + f: leer(A + '/js/' + f) for f in sorted(os.listdir(A + '/js')) if f.endswith('.js')}; js['service/service.js'] = svc
+# El aspecto se calcula a partir del texto de los estilos
+estilos = 'window.F.CSS=' + json.dumps(leer(A + '/css/app.css'), ensure_ascii=False) + ';'; js['js/css.js'] = estilos
 if shutil.which('npx'):
     for n, c in js.items():
         r = subprocess.run(['npx', '--yes', 'acorn@8', '--ecma5', '--silent'], input=c, text=True, capture_output=True, shell=False)
@@ -38,5 +40,5 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for f in sorted(fs):
             rel = os.path.relpath(os.path.join(d, f), A).replace(os.sep, '/')
             if not rel.startswith('service/'): z.write(os.path.join(d, f), rel)
-    z.writestr('service/service.js', svc)
+    z.writestr('service/service.js', svc); z.writestr('js/css.js', estilos)
 print('Listo:', out)

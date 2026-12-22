@@ -24,17 +24,31 @@
     if (p.type === 'xtream') {
       var x = src.xtreamFromUrl(p.server || ''); if (x) { p.server = x.server; p.user = x.user; p.pass = x.pass; }
       p.server = src.parseServer(p.server);
-      if (!p.server || !p.user || !p.pass) return 'Rellena servidor, usuario y contraseña.';
+      if (!p.server || !p.user || !p.pass) return 'Introduzca servidor, usuario y contraseña.';
     } else {
-      if (!p.url) return 'Escribe la dirección de la lista.';
+      if (!p.url) return 'Introduzca la dirección de la lista.';
       if (!/^https?:\/\//i.test(p.url)) p.url = 'http://' + p.url;
     }
+    var seen = {}; seen[p.type === 'xtream' ? p.server : p.url] = 1;
+    p.alt = String(p.alt || '').split(/[,;\s]+/).map(function (a) { return p.type === 'xtream' ? src.parseServer(a) : a && !/^https?:\/\//i.test(a) ? 'http://' + a : a; }).filter(function (a) { if (!a || seen[a]) return false; seen[a] = 1; return true; }).join(', ');
     if (!p.name) p.name = (/^https?:\/\/([^\/:]+)/i.exec(p.server || p.url) || [0, 'Mi lista'])[1];
     return '';
   };
 
-  function api(pl, action, extra) {
-    var u = pl.server + '/player_api.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + (action ? '&action=' + action : '') + (extra || '');
+  /* Servidores de la lista, primero el último que funcionó. El principal se vuelve a probar en cada actualización. */
+  var good = {};
+  src.bases = function (pl) {
+    var l = [pl.server].concat(String(pl.alt || '').split(', ').filter(Boolean)), g = good[pl.id] || pl.okSrv, i = l.indexOf(g);
+    if (i > 0) { l.splice(i, 1); l.unshift(g); } return l;
+  };
+  src.base = function (pl) { return src.bases(pl)[0]; };
+  /* Prueba f(servidor) con cada uno hasta que alguno conteste */
+  function any(pl, l, f) {
+    return l.slice(1).reduce(function (a, b) { return a.catch(function (e) { F.log('Servidor de reserva', e); return f(b).then(function (r) { if (pl.id) good[pl.id] = b; return r; }); }); }, f(l[0]));
+  }
+  function api(pl, action, extra) { return any(pl, src.bases(pl), function (b) { return ask(b, pl, action, extra); }); }
+  function ask(b, pl, action, extra) {
+    var u = b + '/player_api.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + (action ? '&action=' + action : '') + (extra || '');
     return F.net.json(u, src.ua(pl), action && /streams|series$/.test(action) ? 120000 : 30000);
   }
   src.api = api;
@@ -62,6 +76,8 @@
     prog = prog || F.noop;
     var job = pl.type === 'xtream' ? refreshX(pl, prog) : refreshM(pl, prog);
     return job.then(function (d) {
+      /* Un panel con problemas puede contestar bien, pero sin canales: no se cambia una lista buena por nada */
+      if (pl.type === 'xtream' && !d.chans.length && pl.count) throw new Error('El servidor no ha enviado ningún canal. Se conserva la lista anterior');
       d.t = Date.now();
       pl.updated = d.t; pl.count = d.chans.length;
       F.store.savePlaylist(pl);
@@ -71,7 +87,7 @@
 
   function refreshX(pl, prog) {
     prog('Comprobando la cuenta…');
-    var cats;
+    var cats; good[pl.id] = pl.server;
     return src.login(pl).then(function () {
       prog('Descargando grupos…');
       return api(pl, 'get_live_categories');
@@ -92,16 +108,16 @@
         return c;
       }).filter(Boolean);
       if (other) cats.push({ id: '?', n: 'Sin grupo' });
-      return F.store.idbDelPrefix(pl.id + ':vod').then(function () { return { chans: chans, groups: cats, epg: [], movie: true, series: true }; });
+      return (chans.length ? F.store.idbDelPrefix(pl.id + ':vod') : Promise.resolve()).then(function () { return { chans: chans, groups: cats, epg: [], movie: true, series: true }; });
     });
   }
 
   function refreshM(pl, prog) {
-    var p = new F.M3U();
+    var p;
     prog('Descargando la lista…');
-    return F.net.stream(pl.url, src.ua(pl), function (b) { return p.bytes(b); }, function (got, total) {
+    return any({}, [pl.url].concat(String(pl.alt || '').split(', ').filter(Boolean)), function (url) { p = new F.M3U(); return F.net.stream(url, src.ua(pl), function (b) { return p.bytes(b); }, function (got, total) {
       prog('Descargando la lista… ' + (total ? Math.round(got * 100 / total) + ' %' : (got / 1048576).toFixed(1) + ' MB'));
-    }).then(function () {
+    }); }).then(function () {
       p.end();
       if (!p.ok || (!p.chans.length && !p.nMovies && !p.nSeries)) throw new Error('La dirección no contiene una lista M3U válida');
       prog('Guardando…');
@@ -131,11 +147,18 @@
   /* Abre la lista activa: primero lo guardado, luego actualiza si toca. */
   src.open = function (pl, prog) {
     return F.store.get(pl.id + ':live').then(function (d) {
-      if (!d) { src.pl = pl; return src.refresh(pl, prog); }
+      if (!d) { src.pl = pl; return src.refresh(pl, prog).then(function (n) { if (!src.live) use(pl, n); }); }        /* la cuenta puede soltar la lista mientras se descarga */
       use(pl, d);
-      var h = F.store.set().refreshHours;
-      if (h && Date.now() - d.t > h * 36e5) src.refresh(pl).then(function () { F.ui.toast('Lista actualizada'); }, function (e) { F.log('Actualización automática', e); });
+      if (src.old(F.store.set().refreshHours, d.t, true)) { tried = Date.now(); src.refresh(pl).then(function () { F.ui.toast('Lista actualizada'); }, function (e) { F.log('Actualización automática', e); }); }
     });
+  };
+  /* h: horas; -1, al abrir; 0, solo a mano */
+  var tried = 0;
+  src.old = function (h, t, opening) { return h < 0 ? !!opening : h > 0 && Date.now() - t > h * 36e5; };
+  /* Con la app abierta. Si falla, espera media hora para volver a probar. */
+  src.auto = function () {
+    var pl = src.pl; if (!pl || !src.data || Date.now() - tried < 18e5 || !src.old(F.store.set().refreshHours, src.t)) return;
+    tried = Date.now(); src.refresh(pl).then(function () { F.ui.toast('Lista actualizada'); }, function (e) { F.log('Actualización automática', e); });
   };
 
   src.channels = function (gid) {
@@ -154,12 +177,25 @@
   /* URL de directo. Devuelve las alternativas en orden de intento. */
   src.liveUrls = function (pl, ch) {
     if (ch.u) return [ch.u];
-    var base = pl.server + '/live/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + ch.i, f = pl.fmt || F.store.set().fmt, fm = (pl.info && pl.info.fm) || [];
-    if (f === 'ts') return [base + '.ts'];
-    if (f === 'm3u8') return [base + '.m3u8'];
-    var order = fm.length && fm.indexOf('m3u8') < 0 ? ['ts', 'm3u8'] : ['m3u8', 'ts'];
-    if (pl.okFmt && pl.okFmt !== order[0]) order.reverse();
-    return order.map(function (x) { return base + '.' + x; });
+    var rest = '/live/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + ch.i + '.', bs = src.bases(pl), out = [], f = pl.fmt || F.store.set().fmt, fm = (pl.info && pl.info.fm) || [];
+    var order = f === 'ts' || f === 'm3u8' ? [f] : fm.length && fm.indexOf('m3u8') < 0 ? ['ts', 'm3u8'] : ['m3u8', 'ts'];
+    if (order[1] && pl.okFmt && pl.okFmt !== order[0]) order.reverse();
+    /* Si ya se sabe qué formato funciona, antes se cambia de servidor que de formato */
+    if (pl.okFmt) order.forEach(function (x) { bs.forEach(function (b) { out.push(b + rest + x); }); }); else bs.forEach(function (b) { order.forEach(function (x) { out.push(b + rest + x); }); });
+    return out;
+  };
+  /* El mismo canal en esta lista (primero la calidad más parecida) y en las demás ya descargadas. [{pl, ch}] */
+  src.copies = function (pl, ch) {
+    var how = F.store.set().backup, same = F.sameChan(ch.n), q = F.quality_(ch.n), out = [];
+    function pickFrom(p, l) { l.filter(function (c) { return (p !== pl || c.k !== ch.k) && same(c.n); }).map(function (c) { return { pl: p, ch: c, q: F.quality_(c.n) }; }).sort(function (a, b) { return Math.abs(a.q - q) - Math.abs(b.q - q) || b.q - a.q; }).slice(0, 4).forEach(function (x) { out.push(x); }); }
+    pickFrom(pl, src.live || []);
+    return F.store.set().playlists.filter(function (p) { return how !== 'list' && p.id !== pl.id; }).reduce(function (a, p) {
+      return a.then(function () { return F.store.get(p.id + ':live'); }).then(function (d) { if (d) pickFrom(p, d.chans); }).catch(F.noop);
+    }, Promise.resolve()).then(function () { return out.slice(0, 8); });
+  };
+  src.worked = function (pl, url) {
+    var f = url.split('.').pop(), b = pl.type === 'xtream' && src.bases(pl).filter(function (x) { return url.indexOf(x + '/') === 0; })[0];
+    if (!b || !/^(ts|m3u8)$/.test(f)) return; good[pl.id] = b; if (pl.okFmt !== f || (pl.okSrv || pl.server) !== b) { pl.okFmt = f; pl.okSrv = b; F.store.savePlaylist(pl); }
   };
   function fill(t, s, e) {
     var d = new Date(s * 1000), now = Math.floor(Date.now() / 1000), dur = e - s;
@@ -167,18 +203,25 @@
     return t.replace(/\$?\{(\w+)(?::(\d+))?\}/g, function (m, k, div) { return v[k] === undefined ? m : div && /duration|offset/.test(k) ? Math.floor(v[k] / +div) : v[k]; });
   }
   src.canArchive = function (ch, p) { return !!(ch.a && p && p[0] < Date.now() && p[0] > Date.now() - ch.a * 864e5); };
+  /* Los paneles Xtream aceptan una de estas dos direcciones, o las dos */
+  src.archiveUrls = function (pl, ch, p) {
+    var a = src.archiveUrl(pl, ch, p), q; if (ch.ct !== 'xtream') return [a];
+    q = a.split('/timeshift/')[1].split('/');
+    return [a, src.base(pl) + '/streaming/timeshift.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + '&stream=' + ch.i + '&start=' + q[3] + '&duration=' + q[2]];
+  };
   src.archiveUrl = function (pl, ch, p) {
     var s = Math.floor(p[0] / 1000), e = Math.floor(p[1] / 1000), mins = Math.ceil((e - s) / 60) + 5, x, d;
     function stamp(off) { d = new Date((s + off) * 1000); return d.getUTCFullYear() + '-' + F.p2(d.getUTCMonth() + 1) + '-' + F.p2(d.getUTCDate()) + ':' + F.p2(d.getUTCHours()) + '-' + F.p2(d.getUTCMinutes()); }
-    if (ch.ct === 'xtream') return pl.server + '/timeshift/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + mins + '/' + stamp((pl.info && pl.info.off) || 0) + '/' + ch.i + '.ts';
+    if (ch.ct === 'xtream') return src.base(pl) + '/timeshift/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + mins + '/' + stamp((pl.info && pl.info.off) || 0) + '/' + ch.i + '.ts';
     if (ch.ct === 'xc' && (x = /^(https?:\/\/[^\/]+)\/(?:live\/)?([^\/]+)\/([^\/]+)\/(\d+)(?:\.\w+)?$/.exec(ch.u))) return x[1] + '/timeshift/' + x[2] + '/' + x[3] + '/' + mins + '/' + stamp(-new Date(p[0]).getTimezoneOffset() * 60) + '/' + x[4] + '.ts';
     if (/^(flussonic|fs)/.test(ch.ct) && /\/[^\/]+\.m3u8/.test(ch.u)) return ch.u.replace(/\/([^\/.]+)\.m3u8/, '/$1-' + s + '-' + (e - s) + '.m3u8');
-    if (ch.cs) return /^https?:/i.test(ch.cs) ? fill(ch.cs, s, e) : ch.u + fill(ch.cs, s, e);
+    if (ch.cs) { x = fill(ch.cs, s, e); return /^https?:/i.test(x) ? x : x.charAt(0) === '?' && ch.u.indexOf('?') >= 0 ? ch.u + '&' + x.slice(1) : ch.u + x; }
     return ch.u + (ch.u.indexOf('?') < 0 ? '?' : '&') + 'utc=' + s + '&lutc=' + Math.floor(Date.now() / 1000);
   };
 
   /* ---- Películas y series ---- */
-  var DAY = 864e5;
+  /* Mismo plazo que los canales; al actualizar la lista se vacía */
+  function ttl_() { var h = F.store.set().refreshHours; return h > 0 ? h * 36e5 : 0; }
   function cached(key, ttl, make) {
     if (src.mem[key]) return src.mem[key];
     var full = src.pl.id + ':vod:' + key, mem = src.mem;
@@ -196,13 +239,13 @@
   }
   src.vodCats = function (kind) {
     if (src.pl.type === 'm3u') return Promise.resolve(src.data[kind === 'movie' ? 'mc' : 'sc'] || []);
-    return cached('cats:' + kind, DAY, function () {
+    return cached('cats:' + kind, ttl_(), function () {
       return api(src.pl, kind === 'movie' ? 'get_vod_categories' : 'get_series_categories').then(function (l) { return arr(l).map(function (c) { return { id: String(c.category_id), n: c.category_name || 'Sin nombre' }; }); });
     });
   };
   src.vodItems = function (kind, cat) {
     if (src.pl.type === 'm3u') return F.store.get(src.pl.id + ':vod:' + kind + ':' + cat).then(function (l) { return l || []; });
-    return cached('items:' + kind + ':' + cat, DAY, function () {
+    return cached('items:' + kind + ':' + cat, ttl_(), function () {
       return api(src.pl, kind === 'movie' ? 'get_vod_streams' : 'get_series', '&category_id=' + encodeURIComponent(cat)).then(function (l) { return arr(l).map(function (s) { return slim(kind, s); }); });
     });
   };
@@ -216,11 +259,11 @@
         return cs.reduce(function (a, c) { return a.then(function () { return src.vodItems(kind, c.id); }).then(function (l) { out = out.concat(l); }); }, Promise.resolve()).then(function () { return out; });
       });
     }
-    return cached('all:' + kind, DAY, function () {
+    return cached('all:' + kind, ttl_(), function () {
       return api(pl, kind === 'movie' ? 'get_vod_streams' : 'get_series').then(function (l) { return arr(l).map(function (s) { return slim(kind, s); }); });
     });
   };
-  src.movieUrl = function (pl, m) { return m.u || pl.server + '/movie/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + m.i + '.' + m.x; };
+  src.movieUrl = function (pl, m) { return m.u || src.base(pl) + '/movie/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + m.i + '.' + m.x; };
   function backdrop(b) { if (Array.isArray(b)) b = b[0]; return img(b); }
   src.detail = function (kind, it) {
     var pl = src.pl;

@@ -32,7 +32,7 @@ function local(req) {
   /* Una web abierta en el navegador de la TV lleva Origin http(s): se rechaza. */
   return (a === '127.0.0.1' || a === '::1') && (!o || o === 'null' || /^(file|app):/.test(o));
 }
-var TXT = ['type', 'id', 'name', 'server', 'user', 'pass', 'url', 'epgUrl', 'ua', 'fmt'];
+var TXT = ['type', 'id', 'name', 'server', 'user', 'pass', 'url', 'epgUrl', 'ua', 'fmt', 'alt'];
 function clean(o) { var r = {}; TXT.forEach(function (k) { if (typeof o[k] === 'string') r[k] = o[k].replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 2000); }); return r; }
 
 function tv(path, req, res) {
@@ -57,7 +57,7 @@ function handle(req, res) {
   m = /^\/([a-z2-9]{8})(\/[a-z]+)?$/.exec(path);
   if (!S || !m || m[1] !== S.code) {
     if (S && m && ++S.bad > 20) stop();
-    return send(res, 403, '<!doctype html><meta name="viewport" content="width=device-width"><title>VINIPTV</title><body style="font:18px/1.5 -apple-system,system-ui,sans-serif;background:#000;color:#fff;padding:3em 1.5em"><h1 style="font-size:26px">Este código ya no vale</h1><p>Abre en la TV «Configurar con el móvil» y escanea el QR que aparece.</p>', 'text/html');
+    return send(res, 403, '<!doctype html><meta name="viewport" content="width=device-width"><title>VINIPTV</title><body style="font:18px/1.5 -apple-system,system-ui,sans-serif;background:#000;color:#fff;padding:3em 1.5em"><h1 style="font-size:26px">El código ha caducado</h1><p>Abre en la TV «Configurar con el móvil» y escanea el QR que aparece.</p>', 'text/html');
   }
   var a = m[2] || '';
   if (!a && req.method === 'GET') { S.seen = true; return send(res, 200, PAGE, 'text/html'); }
@@ -66,8 +66,8 @@ function handle(req, res) {
   if (a === '/send' && req.method === 'POST') {
     if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Formato no válido' });
     return body(req, res, function (o) {
-      if (!S) return send(res, 410, { error: 'La TV cerró la pantalla del QR' });
-      if (S.state === 'busy' || S.queue.length) return send(res, 409, { error: 'La TV aún está con el envío anterior' });
+      if (!S) return send(res, 410, { error: 'La sesión se ha cerrado en la TV' });
+      if (S.state === 'busy' || S.queue.length) return send(res, 409, { error: 'Hay un envío en curso' });
       S.queue.push(clean(o)); S.n++; S.state = 'busy'; S.msg = ''; S.at = Date.now(); send(res, 200, { n: S.n });
     });
   }

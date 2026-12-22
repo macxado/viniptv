@@ -1,0 +1,48 @@
+# VINIPTV para Android
+
+Kotlin + Jetpack Compose (Material 3 Expressive) + Media3. Una sola APK para móvil, tablet y Android TV; en una tele se abre la interfaz de mando (`m.tv`, forzable en Ajustes › Aspecto › Interfaz). Android 8 o posterior. Interfaz en español de España.
+
+- `data/`: listas, guía, red y almacenamiento. Mismas reglas que `../app/js` (source, m3u, epg, store): si cambia una, revisa la otra.
+- `SteadyTs.kt`: reabre por debajo un directo MPEG-TS cortado y descarta lo que el servidor repite.
+- `Playback.kt`: ExoPlayer con direcciones alternativas, reintentos y otras copias del canal; mide los fps con las marcas de tiempo que entran al decodificador, no con lo que se pinta: un equipo lento se salta fotogramas y daría menos. Los textos siguen las reglas de `../CLAUDE.md`. `AppModel.kt`: estado y acciones. `ui/`: pantallas.
+- `ui/Tv*.kt`: interfaz de tele, en un lienzo fijo de 960 dp. `PairServer.kt` y `assets/movil.html`: alta desde el móvil por QR; `movil.html` es copia de `../app/service/page.html`, cámbialas a la vez.
+- `data/Sync.kt`: perfiles y sincronización con la cuenta (`../servidor`). Mismas claves que `../app/js/sync.js`: si cambia una, cambia la otra.
+- `ui/Tones.kt`, `ui/Theme.kt` y `ui/Glass.kt`: temas, modo claro y color. Mismas cuentas y valores que `../app/js/look.js`.
+- `herramientas/`: imagen de Docker y `panel.py`, un proveedor inventado con vídeo de prueba.
+
+## Comandos
+
+- `./construir.sh :app:testDebugUnitTest`: pruebas de datos y capturas de cada pantalla en `app/build/capturas`.
+- `./construir.sh :app:assembleRelease`: APK firmado en `app/build/outputs/apk/release`.
+- `SyncTest` solo se ejecuta con `CUENTA_PRUEBA=http://servidor,correo,contraseña` apuntando a un servidor de pruebas vacío. `-Pcuenta=http://…` cambia el servidor que usa la app.
+
+## Límites
+
+- **La firma no está en el repositorio** (que es público): vive en `~/viniptv-firma`. Si se pierde, no se podrá actualizar la app instalada sin borrarla.
+- No cambies `applicationId`, los nombres de `Store` ni los campos de `Model.kt` sin valor por defecto: se perderían las listas guardadas.
+- Media3 va en la misma versión que `org.jellyfin.media3:media3-ffmpeg-decoder` (audio AC-3, E-AC-3, MP2, DTS por software; GPL-3.0).
+- Material 3 se queda en 1.5.0-alpha18 mientras compileSdk sea 36: la 1.5.0 pide Android 37 y AGP 9.1.
+- El registro de errores nunca muestra usuarios ni contraseñas (`Log.clean`).
+- Al subir de versión: `versionCode` y `versionName` en `app/build.gradle.kts`.
+
+## Diseño
+
+Identidad de `../DESIGN.md`. De serie, Medianoche oscuro: el latón solo marca «ahora» y «en emisión». Tema, modo (oscuro, claro, sistema) y color (el del tema, el del sistema o uno elegido) se resuelven en `paletteOf`; `PaletteTest` comprueba el contraste de todas las combinaciones.
+
+- En Cristal, las tarjetas son translúcidas sobre `Modifier.page()` y lo que flota usa `Modifier.float()`, con desenfoque real (Haze) en Android 12 o posterior. Una pantalla completa nunca pinta `color.surface`: usa `page()`.
+- Lo que va sobre el vídeo se envuelve en `OnVideo { }`, siempre oscuro. El vídeo a pantalla completa no se puede desenfocar: tinte denso.
+- Los logos van siempre sobre `brand.plate`, oscura también en modo claro.
+- En la tele el foco lo pinta `focusFill`/`Lit`. Las funciones de `remote { }` llevan `@DontMemoize`: sin él el mando actúa con datos viejos.
+
+- Onda solo en lo que está sonando (`PlayingWave`); el resto de medidores, lisos (`Meter`).
+- Forma: lo activo se redondea del todo (píldora elegida, logo del canal en marcha). El botón de reproducir pasa de círculo a cuadrado redondeado.
+- Movimiento con `MaterialTheme.motionScheme`; se respeta «Quitar animaciones».
+- El filete de «ahora» nunca cruza un título: el texto se coloca a su derecha o el filete se parte.
+- Toque mínimo de 48 dp.
+
+## Logo, arranque y ventana flotante
+
+- `ViniPtvLogo(LogoVariant.Icon | Wordmark | Full, height = …)`: único sitio donde se dibuja la marca. Se tiñe con el tema; no crear archivos por color.
+- `values-v31/splash.xml` lo escribe la prueba `PaletteTest.arranque` a partir de `THEMES`. Si cambia un tema, la prueba falla una vez, lo actualiza y basta con repetir.
+- El símbolo de `ic_splash.xml` mide 104 dp y va centrado: `Intro` lo recoge en ese punto exacto. Si cambia uno, cambia el otro.
+- Al salir con un vídeo en marcha (Inicio o Atrás) pasa a la ventana flotante, salvo en Android TV o si se desactiva en Ajustes. `videoAt` indica de dónde sale.

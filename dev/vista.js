@@ -3,10 +3,10 @@
 var http = require('http'), fs = require('fs'), path = require('path'), D = require('./datos.js');
 var PORT = +process.env.PORT || 5180, HOST = process.env.HOST || '127.0.0.1', APP = path.join(__dirname, '..', 'app');
 var MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
-var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo'];
+var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta'];
 
 // Se inyecta antes de la app: TV simulada, servicio del QR simulado y salto directo a una pantalla.
-var ANTES = "<script>(function(){try{localStorage.clear();indexedDB.deleteDatabase('faro')}catch(e){}window.__ua=window.__svc=function(){};window.__dl=function(u,h,cb){cb(null,'sin descargas')};" +
+var ANTES = "<script>(function(){var c=/[?&]cuenta=([^&]+)/.exec(location.search);if(c)window.FARO_CUENTA=decodeURIComponent(c[1]);try{if(!/seguir/.test(location.search))localStorage.clear(),indexedDB.deleteDatabase('faro')}catch(e){}window.__ua=window.__svc=function(){};window.__dl=function(u,h,cb){cb(null,'sin descargas')};" +
   "var op=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=String(u).replace(/^http:\\/\\/127\\.0\\.0\\.1:874(\\d)/,'/_tv$1');return op.apply(this,arguments)}})()</script>\n<script src=\"/dev/tv-simulada.js\"></script>\n";
 function despues() {
   var ver = (/[?&]ver=(\w+)/.exec(location.search) || [0, 'guia'])[1], K = F.ui.send;
@@ -15,6 +15,8 @@ function despues() {
   if (ver === 'bienvenida') return;
   if (ver === 'alta') return later(300, function () { F.app.go('form', { type: 'xtream' }); });
   if (ver === 'qr') return later(300, function () { F.app.go('pair'); });
+  if (/seguir/.test(location.search)) return;
+  if (ver === 'cuenta') return later(300, function () { F.app.go('link'); });
   var p = { id: 'demo', type: 'xtream', name: 'Salón', server: location.origin, user: 'demo', pass: 'demo' };
   F.src.refresh(p).then(function () { F.store.set({ active: 'demo' }); return F.app.start(); }).then(function () {
     function play(f) { F.player.live(F.src.pl, F.src.live[2]); if (f) later(400, f); }
@@ -24,7 +26,7 @@ function despues() {
       lista: function () { play(function () { F.app.go('play'); later(700, function () { K('left'); }); }); }, dialogo: function () { play(function () { K('hold'); }); },
       peliculas: function () { F.app.go('movie'); later(900, function () { K('right'); K('right'); }); }, ficha: function () { F.src.vodItems('movie', '30').then(function (l) { F.app.go('movie'); F.app.go('detail', { kind: 'movie', it: l[1] }); }); },
       series: function () { F.app.go('series'); later(900, function () { K('right'); }); }, serie: function () { F.src.vodItems('series', '50').then(function (l) { F.app.go('series'); F.app.go('detail', { kind: 'series', it: l[0] }); }); },
-      buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
+      buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, perfiles: function () { F.store.addProfile('Uxía', 1); F.store.addProfile('Peques', 3); F.ui.rail.refresh(); F.app.go('who'); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
     };
     later(900, A[ver] || A.guia);
   });
@@ -39,8 +41,9 @@ http.createServer(function (q, r) {
 
   if (p === '/pantallas') return send('<meta charset="utf-8"><title>Pantallas</title><body style="font:18px system-ui;background:#111;color:#eee;padding:2em"><h1>Pantallas</h1>' + VER.map(function (v) { return '<p><a style="color:#cdb5ff" href="/?ver=' + v + '">' + v + '</a>'; }).join('') + '<p><a style="color:#cdb5ff" href="/movil">página del móvil</a>', 'text/html');
   if (p === '/' || p === '/index.html') return fs.readFile(path.join(APP, 'index.html'), 'utf8', function (e, h) { send(h.replace(/<script src="\$WEBAPIS[^>]*><\/script>/, function () { return ANTES; }).replace('</body>', function () { return '<script>window.addEventListener("load",' + despues + ')</script>\n</body>'; }), 'text/html'); });
+  if (p === '/js/css.js') return fs.readFile(path.join(APP, 'css', 'app.css'), 'utf8', function (e, c) { send('window.F.CSS=' + JSON.stringify(c) + ';', 'text/javascript'); });
   if (p === '/movil') return file(path.join(APP, 'service', 'page.html'));
-  if (p === '/movil/info') return json({ lists: [{ id: 'demo', type: 'xtream', name: 'Salón', server: 'http://servidor:8080', user: 'demo', ua: '' }], uas: [['El de la TV', ''], ['VLC', 'VLC/3.0.21 LibVLC/3.0.21']], ua: '' });
+  if (p === '/movil/info') return json({ lists: [{ id: 'demo', type: 'xtream', name: 'Salón', server: 'http://servidor:8080', user: 'demo', ua: '' }], uas: [['Predeterminado', ''], ['VLC', 'VLC/3.0.21 LibVLC/3.0.21']], ua: '' });
   if (p === '/movil/send') return json({ n: 1 });
   if (p === '/movil/state') return json({ state: 'ok', msg: 'Lista añadida. 240 canales en la TV.' });
   if ((m = /^\/_tv(\d)\/tv\/(\w+)/.exec(p))) return m[1] !== '1' ? send('', 'text/plain', 404) : json(m[2] === 'open' ? { code: 'demo2345', port: 8741, ips: ['192.168.1.40'] } : m[2] === 'poll' ? { seen: false, item: null } : { faro: 1 });

@@ -18,12 +18,14 @@
     F.store.get(p.id + ':epg').then(function (d) {
       if (g !== gen) return;
       if (d && d.days === F.store.set().epgDays && d.src === srcKey()) { map = d.map; alias = d.alias; epg.state.t = d.t; epg.state.n = d.n; changed(); }
-      if (!d || d.src !== srcKey() || d.days !== F.store.set().epgDays || Date.now() - d.t > 12 * 36e5) setTimeout(function () { if (g === gen) epg.load(); }, 1500);
+      if (!d || d.src !== srcKey() || d.days !== F.store.set().epgDays || F.src.old(F.store.set().epgHours, d.t, true)) { tried = Date.now(); setTimeout(function () { if (g === gen) epg.load(); }, 1500); }
     });
   };
-  function urls() {
+  var tried = 0;
+  epg.auto = function () { if (!pl || mode() === 'api' || epg.state.busy || Date.now() - tried < 18e5 || !F.src.old(F.store.set().epgHours, epg.state.t)) return; tried = Date.now(); epg.load(); };
+  function urls(b) {
     if (pl.epgUrl) return pl.epgUrl.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-    if (pl.type === 'xtream') return [pl.server + '/xmltv.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass)];
+    if (pl.type === 'xtream') return [(b || pl.server) + '/xmltv.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass)];
     return (F.src.data && F.src.data.epg) || [];
   }
   function srcKey() { return urls().join(','); }
@@ -36,7 +38,7 @@
     if (mode() === 'api') {
       if (!ch.i) return null;
       var a = asked[ch.k];
-      if (!a || (a.t && Date.now() - a.t > 2 * 36e5)) { asked[ch.k] = { t: 0 }; queue.push(ch); if (queue.length > 24) { var drop = queue.shift(); delete asked[drop.k]; } pump(); }
+      if (!a || (a.t && Date.now() - a.t > (F.store.set().epgHours === 1 ? 1 : 2) * 36e5)) { asked[ch.k] = { t: 0 }; queue.push(ch); if (queue.length > 24) { var drop = queue.shift(); delete asked[drop.k]; } pump(); }
       return map[ch.k] || null;
     }
     var e = ch.e && ch.e.toLowerCase();
@@ -183,7 +185,7 @@
 
   epg.load = function () {
     if (!pl || mode() === 'api' || epg.state.busy) return Promise.resolve();
-    var list = urls(), g = gen, key = srcKey(), days = F.store.set().epgDays;
+    var list = urls(F.src.base(pl)), g = gen, key = srcKey(), days = F.store.set().epgDays;
     if (!list.length) { epg.state.err = 'La lista no indica ninguna guía'; changed(); return Promise.resolve(); }
     epg.state.busy = true; epg.state.err = ''; changed();
     var m = {}, al = {}, n = 0, err = null;

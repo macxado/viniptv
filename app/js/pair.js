@@ -36,12 +36,12 @@
   }
   function myIp(list) { var ip = ''; try { ip = webapis.network.getIp(); } catch (e) {} return /^\d+\.\d+\.\d+\.\d+$/.test(ip || '') && ip !== '0.0.0.0' && ip !== '127.0.0.1' ? ip : list[0] || ''; }
   /* El móvil recibe lo justo para editar: nunca contraseñas ni direcciones con claves. */
-  function lists(sel) { return F.store.set().playlists.map(function (p) { return { id: p.id, type: p.type, name: p.name, server: p.server || '', user: p.user || '', ua: p.ua || '', fmt: p.fmt || '', epg: !!p.epgUrl, sel: p.id === sel }; }); }
+  function lists(sel) { return F.store.set().playlists.map(function (p) { return { id: p.id, type: p.type, name: p.name, server: p.server || '', user: p.user || '', ua: p.ua || '', fmt: p.fmt || '', alt: p.alt || '', epg: !!p.epgUrl, sel: p.id === sel }; }); }
 
   F.screens.pair = function () {
     var s = { norail: true }, e = s.el = el('div', 'screen pair bg'), card = el('div', 'qr'), hole = el('div', 'code'), tx = el('div', 'tx'), ol = el('ol'), addr = el('div', 'addr'), st = el('div', 'st'), acts = el('div'), fa = new ui.Focus(acts), run = 0, port = 0, busy = false, type;
-    ['Conecta el móvil a la misma red que la TV.', 'Escanea el código con la cámara.', 'Rellena los datos en el móvil y envíalos.'].forEach(function (t) { ol.appendChild(el('li', null, t)); });
-    card.appendChild(hole); add(tx, el('h1', null, 'Configura desde el móvil'), ol, st, acts); add(e, card, addr, tx);
+    ['Conecte el móvil a la misma red que la TV.', 'Escanee el código con el móvil.', 'Introduzca los datos y envíelos.'].forEach(function (t) { ol.appendChild(el('li', null, t)); });
+    card.appendChild(hole); add(tx, el('h1', null, 'Configurar desde el móvil'), ol, st, acts); add(e, card, addr, tx);
     function say(t, cls) { st.className = 'st ' + (cls || ''); st.textContent = t; }
     function buttons(retry) {
       F.clear(acts); fa.cur = null;
@@ -59,7 +59,7 @@
         hole.appendChild(F.qrCanvas(u, 560)); addr.textContent = u.replace('http://', ''); say('Esperando al móvil…'); poll(me, 0);
       }).catch(function (x) {
         if (!alive()) return; F.log('Configurar con el móvil', x);
-        say('Esta TV no ha podido abrir la página para el móvil (' + (x.message || x.name || 'error') + '). Puedes añadir la lista con el mando.', 'err'); buttons(true);
+        say('No se puede configurar desde el móvil (' + (x.message || x.name || 'error') + '). Utilice el mando.', 'err'); buttons(true);
       });
     }
     function poll(me, miss) {
@@ -67,7 +67,7 @@
         if (me !== run) return;
         call(port, '/tv/poll').then(function (r) {
           if (me !== run) return;
-          if (r.item && !busy) take(r.item, me); else if (!busy && !s.bad) say(r.seen ? 'Móvil conectado. Rellena los datos y envíalos.' : 'Esperando al móvil…', r.seen ? 'on' : '');
+          if (r.item && !busy) take(r.item, me); else if (!busy && !s.bad) say(r.seen ? 'Móvil conectado. Introduzca los datos.' : 'Esperando al móvil…', r.seen ? 'on' : '');
           poll(me, 0);
         }, function () { if (me !== run) return; if (miss > 5) { say('El código ha caducado.', 'err'); F.clear(hole); addr.textContent = ''; buttons(true); } else poll(me, miss + 1); });
       }, 800);
@@ -75,17 +75,17 @@
     function reply(ok, msg) { return call(port, '/tv/result', { ok: ok, msg: msg, lists: lists(s.sel) }).catch(F.noop); }
     function take(d, me) {
       var old = d.id && F.store.playlist(d.id), p = old ? JSON.parse(JSON.stringify(old)) : { id: 'p' + Date.now().toString(36), type: d.type === 'm3u' ? 'm3u' : 'xtream' };
-      ['name', 'server', 'user', 'ua', 'fmt'].forEach(function (k) { if (d[k] !== undefined) p[k] = d[k]; });
+      ['name', 'server', 'user', 'ua', 'fmt', 'alt'].forEach(function (k) { if (d[k] !== undefined) p[k] = d[k]; });
       ['pass', 'url', 'epgUrl'].forEach(function (k) { if (d[k]) p[k] = d[k]; });
       if (!/^(ts|m3u8)$/.test(p.fmt || '')) p.fmt = ''; p.okFmt = null;
       var bad = F.src.check(p); busy = true; s.bad = false;
       if (bad) { busy = false; s.bad = true; say(bad, 'err'); return reply(false, bad); }
       say('Comprobando «' + p.name + '»…', 'on');
       F.src.refresh(p, function (t) { if (me === run) say(t, 'on'); }).then(function (r) {
-        return reply(true, (old ? 'Cambios guardados. ' : 'Lista añadida. ') + (r.chans.length ? F.num(r.chans.length) + ' canales en la TV.' : 'Ya puedes verla en la TV.')).then(function () {
+        return reply(true, (old ? 'Cambios guardados. ' : 'Lista añadida. ') + (r.chans.length ? F.num(r.chans.length) + ' canales en la TV.' : 'Disponible en la TV.')).then(function () {
           if (me !== run) return; F.store.set({ active: p.id }); ui.toast(old ? 'Cambios guardados' : 'Lista añadida desde el móvil'); return F.app.start();
         });
-      }, function (x) { busy = false; s.bad = true; var m = x.message + '.' + (x.status === 401 || x.status === 403 ? ' Prueba con otro User-Agent.' : ''); F.log('Alta desde el móvil', x); if (me === run) say(m, 'err'); return reply(false, m); });
+      }, function (x) { busy = false; s.bad = true; var m = x.message + '.' + (x.status === 401 || x.status === 403 ? ' Pruebe con otro User-Agent.' : ''); F.log('Alta desde el móvil', x); if (me === run) say(m, 'err'); return reply(false, m); });
     }
     s.enter = function (a) { s.sel = a.pl ? a.pl.id : null; type = a.type; s.bad = false; open(); };
     s.leave = function () { run++; if (port) call(port, '/tv/close').catch(F.noop); port = 0; };

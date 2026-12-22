@@ -2,8 +2,16 @@
 
 Reproductor IPTV para TV Samsung (Tizen 3.0 o posterior). App web empaquetada en `.wgt`. Responde y escribe la interfaz en español de España.
 
+**Textos de la interfaz:** formales e impersonales, como un producto comercial; cortos y fáciles de entender. De usted si hace falta («Seleccione un canal»), nunca de tú. Una frase por ayuda, y solo si aporta algo. Términos fijos: TV, dispositivo, progreso, emisión alternativa, Predeterminado. Los mismos en las dos apps y en la web de la cuenta.
+
 - `app/`: la app. Se empaqueta tal cual.
 - `app/service/src.js` y `page.html`: servidor web de la TV y página del móvil (QR). El empaquetado los une en `service.js`.
+- `android/`: la app nativa para móvil y tablet. Tiene sus propias reglas en `android/CLAUDE.md`; las de abajo son solo de la TV.
+- `servidor/`: cuentas y sincronización (Python y Docker). La copia en marcha está en `/var/lib/casaos/apps/viniptv-cuenta`: hay que copiar `cuenta.py` y hacer `docker compose up -d --build`. Pruebas: `python servidor/prueba.py`.
+- `app/js/sync.js`: qué se sincroniza y con qué claves; mismas que `android/…/data/Sync.kt`.
+- `app/js/look.js`: tema, modo y color. Recalcula los colores de `app.css` en una segunda hoja; mismas cuentas que `android/…/ui/Theme.kt`. En `app.css` escribe siempre los colores del modo oscuro. **La interfaz es igual en todos los temas:** la forma va en `.ui`, y en `.th-glass` solo colores. Los temas son la tabla `look.THEMES`, igual que `THEMES` en `Theme.kt`. `js/css.js` lo generan el empaquetado y la vista previa.
+- `app/js/player.js` y `src.copies`/`src.bases` (`source.js`): reintentos, servidores de reserva y otras copias del canal. Misma lógica que `android/…/Playback.kt` y `Source.kt`. AVPlay no informa de los fps: `media.js` los mide con una segunda conexión.
+- Logo: `ui.mark(variante, altura)` en `ui.js`, colores en `.lgo`; en Android, `ViniPtvLogo` (`ui/Logo.kt`). Mismos trazos en las dos, en `service/page.html` y en `servidor/cuenta.py`. Animación de entrada: `ui.intro` y `Intro`. El icono de la TV es un PNG (`icono-v3.png`): si cambia, cámbiale también el nombre, porque la TV guarda el anterior.
 - `dev/`: vista previa con datos inventados. No va en el paquete.
 
 ## Comandos
@@ -16,6 +24,7 @@ Reproductor IPTV para TV Samsung (Tizen 3.0 o posterior). App web empaquetada en
 - **Chromium 47.** JavaScript ES5. CSS sin variables, grid, `gap`, `inset`, `clamp()`, `:is()` ni `aspect-ratio`. `backdrop-filter` solo dentro del `@supports` final.
 - **Lienzo fijo de 1920x1080.** No hay móvil, ni ratón, ni hover. La excepción es `service/page.html`, que sí es una página móvil moderna.
 - **Solo mando a distancia.** El foco lo gestiona el código con la clase `.sel`; tiene que verse desde el sofá. Texto mínimo de 24 px.
+- **Lo que va sobre el vídeo o un logo es oscuro también en modo claro**: si añades un selector así, ponlo en `VIDEO` de `look.js`.
 - **El vídeo va detrás de la página.** En la guía asoma por un hueco formado por las franjas `.mask` y las esquinas `.cnr` (ver `PY` en `js/tv.js`). Ninguna capa puede taparlo. El `<object>` de AVPlay queda siempre a pantalla completa: solo se mueve con `setDisplayRect`.
 - **El vídeo no se puede desenfocar**, porque está en otro plano.
 - **TVs lentas.** Evita sombras grandes, filtros y animaciones continuas. Solo `transform` y `opacity`.

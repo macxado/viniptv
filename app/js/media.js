@@ -81,12 +81,32 @@
     return best || Math.round(f * 100) / 100;
   };
 
-  function grab(url, onText, max, ms) {        /* se corta en cuanto hay bastante */
+  /* Fotogramas por segundo que declara la cabecera de un .mkv o un .mp4. s: texto binario. */
+  md.fileFps = function (s) {
+    function b(i) { return s.charCodeAt(i) & 255; }
+    function u32(i) { return b(i) * 16777216 + (b(i + 1) << 16) + (b(i + 2) << 8) + b(i + 3); }
+    function snap(f) { var i, r = 0; for (i = 0; i < RATES.length; i++) if (Math.abs(RATES[i] - f) / f < 0.0006) r = RATES[i]; return r; }
+    var i = 0, n, v, k, q, t, end, c, d;
+    if (b(0) === 0x1a && b(1) === 0x45) {                        /* Matroska: duración de fotograma en ns; la del audio no cuadra con ninguna frecuencia */
+      while ((i = s.indexOf('\u0023', i)) >= 0) { if (b(i + 1) === 0xe3 && b(i + 2) === 0x83 && b(i + 3) >= 0x81 && b(i + 3) <= 0x88) { n = b(i + 3) & 15; v = 0; for (k = 0; k < n; k++) v = v * 256 + b(i + 4 + k); if (v && (q = snap(1e9 / v))) return q; } i++; }
+      return 0;
+    }
+    while ((i = s.indexOf('trak', i)) >= 0) {
+      end = s.indexOf('trak', i + 4); if (end < 0) end = s.length; q = s.indexOf('mdhd', i); t = s.indexOf('stts', i); k = s.indexOf('vide', i); i += 4;
+      if (q < 0 || t < 0 || k < 0 || q > end || t > end || k > end) continue;
+      v = u32(q + (b(q + 4) ? 24 : 16)); n = Math.min(u32(t + 8), 400); c = 0; d = 0;
+      for (k = 0; k < n && t + 20 + k * 8 <= s.length; k++) { c += u32(t + 12 + k * 8); d += u32(t + 12 + k * 8) * u32(t + 16 + k * 8); }
+      if (d) { v = v * c / d; return snap(v) || Math.round(v * 100) / 100; }
+    }
+    return 0;
+  };
+
+  function grab(url, onText, max, ms, from) {        /* se corta en cuanto hay bastante */
     var x = new XMLHttpRequest(), dead = false;
     var p = new Promise(function (ok, ko) {
       var t = setTimeout(function () { done(); }, ms);
       function done() { if (dead) return; dead = true; clearTimeout(t); try { x.abort(); } catch (e) {} ok(); }
-      x.open('GET', url, true); x.overrideMimeType('text/plain; charset=x-user-defined');
+      x.open('GET', url, true); if (from) x.setRequestHeader('Range', 'bytes=' + from + '-'); x.overrideMimeType('text/plain; charset=x-user-defined');
       x.onprogress = function () { if (dead) return; if (x.status >= 400) return done(); try { if (onText(x.responseText, x.responseURL || url) || x.responseText.length > max) done(); } catch (e) { done(); } };
       x.onload = function () { if (dead) return; if (x.status < 400) try { onText(x.responseText, x.responseURL || url); } catch (e) {} done(); };
       x.onerror = function () { done(); };
@@ -104,16 +124,32 @@
 
   var job = null;
   md.stop = function () { if (job) { job.dead = true; if (job.g) job.g.stop(); job = null; } };
-  /* Mide la emisión en curso. cb({fps, inter}) */
-  md.probe = function (pl, url, ua, cb) {
+  /* Mide la emisión. cb({fps, inter}), o cb(null) si no se puede. No se mira cuántas conexiones dice tener la cuenta:
+     casi todos los servidores admiten esta lectura corta aunque digan «1». Si uno corta la imagen, lo aprende player.js. */
+  md.probe = function (pl, url, ua, cb, force) {
     md.stop();
-    var me = job = { dead: false, g: null }, set = F.store.set().fps;
-    if (set === 'never') return;
+    var me = job = { dead: false, g: null };
+    if (F.store.set().fps === 'never' && !force) return cb(null);
     function alive() { return !me.dead; }
     function read(u) {
       var ts = new md.Ts();
       me.g = grab(u, function (s) { ts.feed(s); return ts.pts.length >= 64; }, 4e6, 9000);
       return me.g.p.then(function () { var f = ts.fps(); return f ? { fps: f, inter: ts.inter === true } : null; });
+    }
+    /* Película: basta la cabecera; en algunos .mp4 va al final y se pide aparte */
+    function file(u) {
+      var s = ''; me.g = grab(u, function (t) { s = t; return md.fileFps(t) > 0; }, 2e6, 9000);
+      return me.g.p.then(function () {
+        var f = md.fileFps(s), p = 0, n, k; if (f) return { fps: f, inter: false };
+        if (!alive() || s.substr(4, 4) !== 'ftyp') return null;
+        for (k = 0; k < 12 && p + 16 < s.length; k++) {
+          n = 0; [0, 1, 2, 3].forEach(function (i) { n = n * 256 + (s.charCodeAt(p + i) & 255); }); if (n === 1) { n = 0; for (var i = 8; i < 16; i++) n = n * 256 + (s.charCodeAt(p + i) & 255); }
+          if (n < 8) return null; p += n;
+        }
+        if (p < s.length) return null;
+        me.g = grab(u, function (t) { s = t; return md.fileFps(t) > 0; }, 3e6, 9000, p);
+        return me.g.p.then(function () { f = md.fileFps(s); return f ? { fps: f, inter: false } : null; });
+      });
     }
     function list(u, deep) {
       var txt = '', base = u; me.g = grab(u, function (s, b) { txt = s; base = b; }, 5e5, 8000);
@@ -136,11 +172,10 @@
     F.net.ensureUa(ua).then(function (ok) {
       if (!ok || !alive()) return null;
       var hls = /\.m3u8?(\?|$)/i.test(url);
-      var go = set === 'always' ? Promise.resolve(true) : md.account(pl).then(function (a) { return a ? !a.max || a.act < a.max : hls; });
-      return go.then(function (yes) { return yes && alive() ? (hls ? list(url) : read(url)) : null; });
+      return hls ? list(url) : /\.(mkv|mp4|m4v|mov)(\?|$)/i.test(url) ? file(url) : read(url);
     }).then(function (r) {
       F.net.ensureUa(F.src.ua(F.src.pl));
-      if (alive()) { job = null; if (r) cb(r); }
-    }, function (e) { F.log('Medir fps', e); });
+      if (alive()) { job = null; cb(r); }
+    }, function (e) { F.log('Medir fps', e); if (alive()) { job = null; cb(null); } });
   };
 })(window.F);

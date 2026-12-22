@@ -1,0 +1,178 @@
+/* VINIPTV · cuenta, perfiles y sincronización con el servidor propio (carpeta servidor/).
+   Todo lo que se comparte se aplana en claves; se guarda una huella con fecha de cada una y se envían las que cambian.
+   Gana siempre el cambio más reciente. Android usa las mismas claves (data/Sync.kt): si cambias una, cambia la otra.
+     perfil/<perfil>                 {n, c}
+     lista/<lista>                   datos de acceso
+     aj/<ajuste>                     ajustes de la casa          aj/<perfil>/<ajuste>   ajustes del perfil
+     d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto
+                       /v/<tipo>/<id> título favorito   vo orden   p/<id> progreso */
+(function (F) {
+  'use strict';
+  var S = F.store.set, store = F.store, sy = F.sync = { busy: false, err: '', at: 0 }, URL_ = String(window.FARO_CUENTA || 'https://viniptv.macxado.wtf');
+  var LF = ['type', 'name', 'server', 'user', 'pass', 'url', 'epgUrl', 'ua', 'fmt', 'alt'], IF = ['id', 'n', 'i', 'l', 'r', 'x', 'y', 'u', 'ua', 'ck'], MAX = 600;
+  function read(k, d) { try { return JSON.parse(localStorage.getItem('faro.' + k)) || d; } catch (e) { return d; } }
+  var acc = read('cuenta', {}), sh = read('sombra', { rev: 0, m: {}, p: {} }), poll = null, turn = 0, fails = 0, on = false, off = acc.off || 0;
+  function keep() { try { localStorage.setItem('faro.sombra', JSON.stringify(sh)); } catch (e) { F.log('Guardar la sincronización', e); } }
+  function keepAcc() { acc.off = off; try { localStorage.setItem('faro.cuenta', JSON.stringify(acc)); } catch (e) {} }
+  function now() { return Date.now() + off; }
+  function hash(v) {
+    var s = JSON.stringify(v), a = 0xdeadbeef, b = 0x41c6ce57, i, c;
+    for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return 4294967296 * (2097151 & b) + (a >>> 0) || 1;
+  }
+
+  /* ---- Estado local <-> claves ---- */
+  function thin(it) { var o = {}; IF.forEach(function (k) { if (it[k] || it[k] === 0 && k === 'i') o[k] = k === 'r' ? +it[k] : String(it[k]); }); return o; }
+  function perf(pid) { var s = S(); return pid === s.pid ? s : s.perf[pid] || {}; }
+  function flat(all) {
+    var o = {}, s = S();
+    function put(k, v) { if (k.length <= MAX && v !== undefined && v !== null) o[k] = v; }
+    s.profs.forEach(function (p) { put('perfil/' + p.id, { n: p.n, c: p.c }); });
+    s.playlists.forEach(function (p) { var l = {}; LF.forEach(function (k) { if (p[k]) l[k] = p[k]; }); put('lista/' + p.id, l); });
+    store.HOUSE.forEach(function (k) { put('aj/' + k, s[k]); });
+    s.profs.forEach(function (p) {
+      if (!all && p.id !== s.pid) return;
+      var c = perf(p.id); store.PERF.forEach(function (k) { put('aj/' + p.id + '/' + k, c[k]); });
+      s.playlists.forEach(function (l) {
+        var u = store.user(l.id, p.id), b = 'd/' + p.id + '/' + l.id + '/';
+        u.fav.forEach(function (k) { put(b + 'f/' + k, 1); }); if (u.fav.length) put(b + 'fo', u.fav);
+        if (u.recent.length) put(b + 'r', u.recent);
+        put(b + 'c', s.lastCh[store.ukey(l.id, p.id)]);
+        Object.keys(u.hidden).forEach(function (g) { put(b + 'h/' + g, 1); });
+        u.vfav.forEach(function (f) { put(b + 'v/' + f.k + '/' + f.it.id, thin(f.it)); }); if (u.vfav.length) put(b + 'vo', u.vfav.map(function (f) { return f.k + '/' + f.it.id; }));
+        Object.keys(u.prog).forEach(function (i) { var g = u.prog[i]; if (g.it) put(b + 'p/' + i, { t: Math.round(g.t), d: Math.round(g.d), at: g.at, done: g.done ? 1 : 0, k: g.k, it: thin(g.it), s: g.ep ? g.ep.s : 0, e: g.ep ? g.ep.e : 0 }); });
+      });
+    });
+    return o;
+  }
+  /* Lo de los demás perfiles no se toca desde aquí, así que tampoco se compara. */
+  function mine(k, all) { var a = k.split('/'), p = S().pid; return all || !(a[0] === 'd' && a[1] !== p || a[0] === 'aj' && a.length > 2 && a[1] !== p); }
+  function diff(all) {
+    var f = flat(all), t = now(), n = 0;
+    Object.keys(f).forEach(function (k) { var h = hash(f[k]); if (!sh.m[k] || sh.m[k][0] !== h) { sh.m[k] = [h, t]; sh.p[k] = 1; n++; } });
+    Object.keys(sh.m).forEach(function (k) { if (sh.m[k][0] && f[k] === undefined && mine(k, all)) { sh.m[k] = [0, t]; sh.p[k] = 1; n++; } });
+    if (n) keep();
+    return f;
+  }
+
+  function same(a, b) { return a.type === b.type && (a.type === 'm3u' ? a.url === b.url : a.server === b.server && a.user === b.user && a.pass === b.pass); }
+  function drop(l, x) { var i = l.indexOf(x); if (i >= 0) l.splice(i, 1); }
+  function apply(l) {
+    var s = S(), did = { user: false, open: false, look: false, epg: false, who: false }, users = {}, order = {}, all = false, cur = F.src.pl && F.src.pl.id;
+    function rank(k) { return k.indexOf('perfil/') === 0 ? 0 : k.indexOf('lista/') === 0 ? 1 : 2; }
+    l = l.slice().sort(function (a, b) { return rank(a.k) - rank(b.k); });
+    l.forEach(function (x) { try { one(x.k, x.v); } catch (e) { F.log('Dato sincronizado', e); } });
+    Object.keys(order).forEach(function (b) { var o = order[b], ix = {}; (o.v || []).forEach(function (k, i) { ix[k] = i; }); o.l.map(function (y, i) { return [y, ix[o.id(y)] === undefined ? 1e6 + i : ix[o.id(y)]]; }).sort(function (a, c) { return a[1] - c[1]; }).forEach(function (y, i) { o.l[i] = y[0]; }); });
+    Object.keys(users).forEach(function (k) { store.saveUser(users[k][0], users[k][1]); });
+    S({});
+    var f = flat(all); l.forEach(function (x) { sh.m[x.k] = [f[x.k] === undefined ? 0 : hash(f[x.k]), x.t]; delete sh.p[x.k]; });
+    return did;
+
+    function one(k, v) {
+      var a = k.split('/'), i, p, u, b, r, id;
+      if (a[0] === 'perfil') {
+        p = s.profs.filter(function (q) { return q.id === a[1]; })[0]; did.who = true;
+        if (v) { if (p) { p.n = String(v.n); p.c = +v.c || 0; } else s.profs.push({ id: a[1], n: String(v.n), c: +v.c || 0 }); }
+        else if (p && s.profs.length > 1) { if (p.id === s.pid) did.open = true; store.dropProfile(p.id); }
+      } else if (a[0] === 'lista') {
+        p = store.playlist(a[1]);
+        if (!v) { if (p) { store.removePlaylist(a[1]); if (cur === a[1]) did.open = true; } return; }
+        var n = {}, was = p; Object.keys(p || { id: a[1] }).forEach(function (q) { n[q] = (p || { id: a[1] })[q]; });
+        LF.forEach(function (q) { if (v[q]) n[q] = String(v[q]); else if (q === 'ua' || q === 'fmt' || q === 'alt' || q === 'epgUrl') n[q] = ''; else delete n[q]; });
+        store.savePlaylist(n); if (!s.active) s.active = n.id;
+        if (!cur) did.open = did.open || s.playlists.length === 1; else if (cur === n.id) { if (same(was, n)) F.src.pl = n; else { did.open = true; store.del(n.id + ':live'); } }
+      } else if (a[0] === 'aj' && a.length === 2) {
+        if (v !== null && store.HOUSE.indexOf(a[1]) >= 0) { s[a[1]] = v; if (/^epg/.test(a[1])) did.epg = true; }
+      } else if (a[0] === 'aj') {
+        if (v === null || store.PERF.indexOf(a[2]) < 0 || !s.profs.some(function (q) { return q.id === a[1]; })) return;
+        if (a[1] === s.pid) { s[a[2]] = v; did.look = true; } else { (s.perf[a[1]] = s.perf[a[1]] || {})[a[2]] = v; all = true; }
+      } else if (a[0] === 'd') {
+        if (!store.playlist(a[2]) || !s.profs.some(function (q) { return q.id === a[1]; })) return;
+        if (a[1] !== s.pid) all = true; else if (a[2] === cur) did.user = true;
+        b = 'd/' + a[1] + '/' + a[2] + '/'; r = k.slice(b.length); id = r.slice(r.indexOf('/') + 1); u = store.user(a[2], a[1]); users[b] = [a[2], a[1]];
+        if (a[3] === 'f') { if (!v) drop(u.fav, id); else if (u.fav.indexOf(id) < 0) u.fav.push(id); }
+        else if (a[3] === 'fo') order[b + 'f'] = { l: u.fav, v: v, id: function (y) { return y; } };
+        else if (a[3] === 'r') u.recent = Array.isArray(v) ? v.slice(0, 40) : [];
+        else if (a[3] === 'c') { if (v) s.lastCh[store.ukey(a[2], a[1])] = v; else delete s.lastCh[store.ukey(a[2], a[1])]; }
+        else if (a[3] === 'h') { if (v) u.hidden[id] = 1; else delete u.hidden[id]; }
+        else if (a[3] === 'v') {
+          p = id.slice(id.indexOf('/') + 1); for (i = 0; i < u.vfav.length; i++) if (u.vfav[i].k === a[4] && u.vfav[i].it.id === p) break;
+          if (!v) u.vfav.splice(i, 1); else u.vfav.splice(i, 1, { k: a[4], it: v });
+        } else if (a[3] === 'vo') order[b + 'v'] = { l: u.vfav, v: v, id: function (y) { return y.k + '/' + y.it.id; } };
+        else if (a[3] === 'p') { if (v && v.it) u.prog[id] = { t: +v.t || 0, d: +v.d || 0, at: +v.at || 0, done: v.done ? 1 : 0, k: v.k, it: v.it, ep: v.k === 'series' ? { s: v.s, e: v.e } : undefined }; else delete u.prog[id]; }
+      }
+    }
+  }
+  function show(did) {
+    if (did.look) F.ui.fx();
+    if (did.open) { F.player.stop(); F.src.pl = (F.src.pl && store.playlist(F.src.pl.id)) || null; if (!F.app.screen || !F.app.screen.who) return F.app.start(); }
+    if (did.epg && F.src.pl) F.epg.restart();
+    if (did.user || did.look) F.emit('user');
+    if (did.who || did.look) F.ui.rail.refresh();
+    F.emit('sync');
+  }
+
+  /* ---- Red ---- */
+  function call(path, data, ms, cb) {
+    var x = new XMLHttpRequest(), end = false;
+    function fin(e, r, st) { if (end) return; end = true; cb(e, r, st); }
+    x.open('POST', URL_ + path, true); x.timeout = ms; if (acc.token) x.setRequestHeader('Authorization', 'Bearer ' + acc.token);
+    x.onload = function () { var r = null; try { r = JSON.parse(x.responseText); } catch (e) {} if (x.status === 200 && r) fin(null, r); else fin(new Error((r && r.error) || 'El servidor respondió HTTP ' + x.status), null, x.status); };
+    x.onerror = function () { fin(new Error('No se pudo conectar con el servidor de la cuenta')); }; x.ontimeout = function () { fin(new Error('El servidor de la cuenta no respondió a tiempo')); };
+    x.send(JSON.stringify(data));
+    return { stop: function () { end = true; x.abort(); } };
+  }
+  sy.call = function (path, data) { return new Promise(function (ok, ko) { call(path, data, 15000, function (e, r) { if (e) ko(e); else ok(r); }); }); };
+
+  function lost() { on = false; acc = {}; sh = { rev: 0, m: {}, p: {} }; keepAcc(); keep(); F.emit('sync'); }
+  function go(ms) { clearTimeout(turn); turn = setTimeout(cycle, ms || 0); }
+  function cycle() {
+    if (!on || poll || document.hidden) return;
+    var f = diff(), send = [], size = 0, keys = Object.keys(sh.p), full = null;
+    keys.some(function (k) {
+      var v = sh.m[k] && sh.m[k][0] ? f[k] : null; if (v === undefined) v = (full = full || flat(true))[k]; if (v === undefined) v = null;
+      size += JSON.stringify(v).length + k.length + 40; if (size > 1e6 || send.length >= 500) return true;
+      send.push({ k: k, v: v, t: sh.m[k] ? sh.m[k][1] : now() });
+    });
+    sy.busy = send.length > 0;
+    poll = call('/api/sync', { desde: sh.rev, cambios: send, ahora: now(), espera: send.length ? 0 : 25 }, 45000, function (e, r, st) {
+      poll = null; sy.busy = false;
+      if (e) { sy.err = e.message; if (st === 401) { lost(); F.ui.toast('Esta TV ya no está conectada a la cuenta'); return; } if (!fails++) { F.log('Sincronizar', e); F.emit('sync'); } return go(Math.min(6e4, 4e3 * Math.pow(2, fails))); }
+      off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0; keepAcc();
+      send.forEach(function (x) { if (sh.m[x.k] && sh.m[x.k][1] === x.t) delete sh.p[x.k]; });
+      var bad = fails > 0; fails = 0; sy.err = ''; sy.at = Date.now();
+      diff();                                     /* lo que haya cambiado aquí mientras tanto lleva su propia fecha */
+      var news = r.cambios.filter(function (x) { return !sh.m[x.k] || sh.m[x.k][1] < x.t; }), did = news.length ? apply(news) : null;
+      sh.rev = r.rev; if (send.length || r.cambios.length) keep();
+      if (did) show(did); else if (bad || send.length) F.emit('sync');
+      go();
+    });
+  }
+  sy.on = function () { return !!acc.token; }; sy.mail = function () { return acc.mail || ''; };
+  sy.now = function () { if (!on) return; if (poll) { poll.stop(); poll = null; } fails = 0; go(); };
+  F.on('dirty', F.debounce(function () { if (!on) return; diff(); if (Object.keys(sh.p).length && !sy.busy) sy.now(); }, 900));
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) sy.now(); });
+  sy.init = function () { on = !!acc.token; if (on) go(1500); };
+
+  /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
+  sy.join = function (token, mail) {
+    acc = { token: token, mail: mail }; sh = { rev: 0, m: {}, p: {} };
+    return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
+      off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
+      var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });
+      s.playlists.slice().forEach(function (p) {
+        if (had['lista/' + p.id]) return;
+        Object.keys(had).some(function (k) { var o = had[k]; if (k.indexOf('lista/') !== 0 || !o || !same(o, p) || store.playlist(k.slice(6))) return false; store.renamePlaylist(p.id, k.slice(6)); if (F.src.pl && F.src.pl.id === p.id) F.src.pl = null; return true; });
+      });
+      var f = flat(true), l = r.cambios.filter(function (x) {
+        var a = x.k.split('/'), m = f[x.k]; if (a[0] !== 'd' || !m || !x.v) return true;
+        if (a[3] === 'p') return !(m.at > x.v.at);
+        if (a[3] === 'r') x.v = x.v.concat(m.filter(function (k) { return x.v.indexOf(k) < 0; })).slice(0, 40);
+        return true;
+      });
+      apply(l); diff(true); sh.rev = r.rev; keepAcc(); keep(); on = true; sy.at = Date.now(); sy.err = ''; F.ui.fx(); F.ui.rail.refresh(); go(200);
+    }).catch(function (e) { acc = {}; throw e; });
+  };
+  sy.leave = function () { if (poll) { poll.stop(); poll = null; } call('/api/salir', {}, 8000, F.noop); lost(); };
+})(window.F);

@@ -25,6 +25,28 @@
     s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', P[n] || P.tv); p.setAttribute('fill-rule', 'evenodd'); s.appendChild(p); return s;
   };
 
+  /* ---- Logo ---- */
+  /* v: 'icon' (solo el símbolo), 'word' (solo el nombre) o 'full'. h: altura del símbolo; en 'word', la de las letras. Trazos únicos: el color lo pone el tema (.lgo en app.css y look.js) */
+  var LG = {
+    sy: 'M0 31.4A31.4 31.4 0 0 1 47.17 4.25L224.37 107.2A31.4 31.4 0 0 1 224.37 161.5L47.17 264.45A31.4 31.4 0 0 1 0 237.3ZM33 94.9L71.8 158.6L110.6 94.9ZM131.6 94.9L82.7 174.9L103.2 208.1L171 94.9Z',
+    wd: 'M312.4 74.8L335.9 74.8L381.9 163.2L427.9 74.8L451.4 74.8L389 195.15L374.8 195.15ZM494.4 74.8L516 74.8L516 195.15L494.4 195.15ZM574.4 74.8L590.2 74.8L672.2 157.4L672.2 74.8L693.5 74.8L693.5 195.15L680.6 195.15L595.5 109.6L595.5 195.15L574.4 195.15ZM751.9 74.8L773.5 74.8L773.5 195.15L751.9 195.15ZM831.5 74.8L901.9 74.8A38.1 38.1 0 0 1 901.9 151L852.6 151L852.6 195.15L831.5 195.15ZM852.6 92.7L852.6 133.6L898.8 133.6A20.45 20.45 0 0 0 898.8 92.7ZM972.1 74.8L1080.4 74.8L1080.4 92.65L1037.1 92.65L1037.1 195.15L1016 195.15L1016 92.65L972.1 92.65ZM1107.8 74.8L1131.3 74.8L1177.3 163.2L1223.3 74.8L1246.8 74.8L1184.4 195.15L1170.2 195.15Z'
+  }, LB = { icon: [0, 0, 240, 268.7], word: [312.4, 74.8, 934.4, 120.35], full: [0, 0, 1246.8, 268.7] };
+  ui.mark = function (v, h, cls) {
+    var NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), b = LB[v];
+    s.setAttribute('class', 'lgo' + (cls ? ' ' + cls : '')); s.setAttribute('viewBox', b.join(' ')); s.setAttribute('width', Math.round(h * b[2] / b[3])); s.setAttribute('height', h);
+    ['sy', 'wd'].forEach(function (k) { if (v === (k === 'sy' ? 'word' : 'icon')) return; var p = document.createElementNS(NS, 'path'); p.setAttribute('class', k); p.setAttribute('d', LG[k]); s.appendChild(p); });
+    return s;
+  };
+  /* Entrada: el símbolo aparece en el centro, se aparta y el nombre sale de detrás. La app carga mientras tanto; cualquier tecla la salta */
+  var intro = null;
+  ui.intro = function () {
+    var g = el('div', 'g'), w = el('div', 'w'), lite = F.store.set().fx === 'lite';
+    intro = el('div', 'fill bg' + (lite ? ' lite' : '')); intro.id = 'intro'; w.appendChild(ui.mark('word', 67)); g.appendChild(ui.mark('icon', 150)); g.appendChild(w); intro.appendChild(g); document.getElementById('app').appendChild(intro);
+    /* Se cuenta desde que se ha pintado: el arranque de una TV lenta no se come la animación */
+    requestAnimationFrame(function () { requestAnimationFrame(function () { if (!intro) return; intro.classList.add('go'); setTimeout(function () { if (intro) intro.classList.add('out'); }, lite ? 700 : 1500); setTimeout(ui.introEnd, lite ? 950 : 1800); }); }); setTimeout(ui.introEnd, 6000);
+  };
+  ui.introEnd = function () { if (!intro) return false; intro.parentNode.removeChild(intro); intro = null; return true; };
+
   /* ---- Mando ---- */
   var K = { 37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 10009: 'back', 27: 'back', 8: 'back', 427: 'chup', 428: 'chdn', 33: 'chup', 34: 'chdn', 403: 'red', 404: 'green', 405: 'yellow', 406: 'blue', 457: 'info', 458: 'guide', 10073: 'chlist', 10190: 'prech', 415: 'play', 19: 'pause', 10252: 'playpause', 413: 'stop', 417: 'ff', 412: 'rw', 10233: 'next', 10232: 'prev', 10182: 'exit' };
   var REG = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward', 'MediaTrackPrevious', 'MediaTrackNext', 'ChannelUp', 'ChannelDown', 'ChannelList', 'PreviousChannel', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue', 'Info', 'Guide', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -41,6 +63,7 @@
       }
       var k = name(e.keyCode); if (!k) return;
       e.preventDefault();
+      if (ui.introEnd()) return;
       if (k === 'back' && e.repeat) return;  /* mantenerlo pulsado no debe abrir y cerrar el aviso de salida */
       if (k === 'ok') {                     /* corta = aceptar, larga = opciones */
         if (down) return;
@@ -122,6 +145,8 @@
     };
     function sel() { for (var j = 0; j < nodes.length; j++) F.toggle(nodes[j], 'sel', self.top * cols + j === self.i); }
     this.set = function (items, idx) { self.items = items; self.i = F.clamp(idx || 0, 0, Math.max(0, items.length - 1)); place(true); self.draw(); };
+    /* Mismos elementos u otros, sin recentrar */
+    this.sync = function (items, idx) { self.items = items; self.i = F.clamp(idx || 0, 0, Math.max(0, items.length - 1)); place(); self.draw(); };
     function place(center) {
       var r = Math.floor(self.i / cols), tot = Math.ceil(self.items.length / cols), t = self.top;
       if (center) t = r - Math.floor(fit / 2); else if (r < t) t = r; else if (r >= t + fit) t = r - fit + 1;
@@ -190,10 +215,19 @@
   ui.modal = function () { return stack.length > 0; };
 
   /* opts: [{n, v, cur, act, bad}] */
+  /* Matiz a medida: izquierda y derecha lo mueven y la app cambia a la vez */
+  ui.hue = function (h, put, undo) {
+    var L = F.look, m = el('div', 'modal'), d = el('div', 'dlg'), b = el('div', 'hue'), k = el('i'), o = { el: m }, was = h, i, st = [];
+    for (i = 0; i <= 36; i++) st.push(L.hex(L.tone(62, 46, i * 10)));
+    b.style.background = 'linear-gradient(to right,' + st.join(',') + ')'; b.appendChild(k); add(d, el('h2', null, 'Color a medida'), b, el('p', null, 'Izquierda y derecha para ajustar. OK para guardar.')); m.appendChild(d);
+    function draw() { k.style.left = h / 359 * 756 + 'px'; k.style.background = L.hex(L.tone(62, 46, h)); }
+    o.key = function (x) { if (x === 'left' || x === 'right') { h = (h + (x === 'left' ? 352 : 8)) % 360; draw(); put(h); } else if (x === 'ok') { if (h === was) put(h); ui.pop(o); } else if (x === 'back') { ui.pop(o); undo(); } };
+    draw(); ui.push(o); d.style.top = Math.round((1080 - d.offsetHeight) / 2) + 'px'; return o;
+  };
   ui.choose = function (title, opts, text, onBack) {
     var m = el('div', 'modal'), d = el('div', 'dlg'), box = el('div', 'opts'), o = { el: m }, at = 0;
     add(d, el('h2', null, title), text ? el('p', null, text) : null, box);
-    var ns = opts.map(function (x, i) { var n = el('div', 'o cut' + (x.cur ? ' cur' : '') + (x.bad ? ' bad' : '')); if (x.v) n.appendChild(el('span', 'v', x.v)); n.appendChild(document.createTextNode(x.n)); if (x.cur) at = i; box.appendChild(n); return n; });
+    var ns = opts.map(function (x, i) { var n = el('div', 'o cut' + (x.cur ? ' cur' : '') + (x.bad ? ' bad' : '')); if (x.v) n.appendChild(el('span', 'v', x.v)); if (x.dot) { var q = el('i', 'dot'); q.style.background = x.dot; n.appendChild(q); } n.appendChild(document.createTextNode(x.n)); if (x.cur) at = i; box.appendChild(n); return n; });
     m.appendChild(d);
     function sel(i) {
       ns[at].classList.remove('sel'); at = i; ns[at].classList.add('sel');
@@ -226,7 +260,7 @@
   };
 
   /* ---- Efectos ---- */
-  ui.fx = function () { var f = F.store.set().fx, t = F.player.tizen(), full = f === 'full' || (f === 'auto' && (!t || t >= 5)); F.toggle(document.body, 'full', full); F.toggle(document.body, 'th-glass', F.store.set().theme === 'glass'); };
+  ui.fx = function () { var f = F.store.set().fx, t = F.player.tizen(), full = f === 'full' || (f === 'auto' && (!t || t >= 5)); F.toggle(document.body, 'full', full); F.look.apply(); };
   /* Ambiente: la carátula se reduce a 12x7 y se amplía por pasos. Da un desenfoque enorme sin coste. */
   ui.Ambient = function (parent) {
     var a = [0, 1].map(function () { var c = el('canvas', 'amb'); c.width = 192; c.height = 108; parent.appendChild(c); return c; }), at = 0, last = null;
@@ -242,26 +276,36 @@
     };
   };
 
+  /* ---- Perfiles: la inicial sobre un tono apagado ---- */
+  ui.TINTS = [['Arcilla', '#8f5a48'], ['Salvia', '#5f7360'], ['Pizarra', '#4d6475'], ['Arena', '#8a744e'], ['Vino', '#7a434c'], ['Ceniza', '#625d56']];
+  /* Tarjeta de perfil: su tono, más vivo arriba y casi apagado abajo */
+  ui.pcard = function (p) {
+    var L = F.look, c = L.lch(L.parse((ui.TINTS[p.c] || ui.TINTS[0])[1])), d = el('div', 'face pcard', F.initials(p.n).charAt(0));
+    d.style.backgroundImage = 'linear-gradient(145deg,' + L.hex(L.tone(c[0] + 9, c[1] * 1.7, c[2])) + ',' + L.hex(L.tone(c[0] - 21, c[1] * 1.1, c[2])) + ')'; return d;
+  };
+  ui.face = function (p) { var d = el('div', 'face', F.initials(p.n).charAt(0)); d.style.backgroundColor = (ui.TINTS[p.c] || ui.TINTS[0])[1]; return d; };
+
   /* ---- Riel ---- */
   var rail = ui.rail = { open: false }, its = [], ri = 0, sc, brand;
-  var R = [['search', 'Buscar', 'search'], ['tv', 'TV en directo', 'tv'], ['movie', 'Películas', 'movie'], ['series', 'Series', 'series'], ['settings', 'Ajustes', 'gear']];
+  var R = [['search', 'Buscar', 'search'], ['tv', 'TV en directo', 'tv'], ['movie', 'Películas', 'movie'], ['series', 'Series', 'series'], ['settings', 'Ajustes', 'gear'], ['who', 'Perfil', '']];
   rail.init = function () {
-    var r = rail.el = document.getElementById('rail'); brand = el('div', 'brand', 'V'); brand.appendChild(el('i'));
+    var r = rail.el = document.getElementById('rail'); brand = el('div', 'brand'); brand.appendChild(ui.mark('icon', 52)); brand.appendChild(ui.mark('full', 52));
     sc = el('div'); sc.id = 'scrim'; F.show(sc, false); r.parentNode.insertBefore(sc, r); r.parentNode.insertBefore(brand, r);
-    R.forEach(function (x) { var n = el('div', 'it'); add(n, ui.icon(x[2]), el('span', null, x[1])); n.id_ = x[0]; r.appendChild(n); its.push(n); });
+    R.forEach(function (x) { var n = el('div', 'it'); add(n, x[2] ? ui.icon(x[2]) : ui.face(F.store.profile()), el('span', 'cut', x[1])); n.id_ = x[0]; r.appendChild(n); its.push(n); });
     rail.refresh();
   };
   /* La cápsula mide lo que ocupan sus botones y queda centrada */
   rail.refresh = function () {
-    var k = F.src.kinds, y = 8; F.show(its[2], k.movie); F.show(its[3], k.series);
+    var k = F.src.kinds, y = 8, p = F.store.profile(), w = its[5]; F.show(its[2], k.movie); F.show(its[3], k.series); F.show(w, F.store.set().profs.length > 1);
+    w.replaceChild(ui.face(p), w.firstChild); w.lastChild.textContent = p.n;
     its.forEach(function (n) { if (n.style.display !== 'none') { n.style.top = y + 'px'; y += 80; } });
     rail.el.style.height = y + 'px'; rail.el.style.top = Math.round((1080 - y) / 2 + 30) + 'px';
   };
   F.on('source', function () { if (rail.el) rail.refresh(); });
   rail.mark = function (id) { its.forEach(function (n, i) { F.toggle(n, 'on', n.id_ === id); if (n.id_ === id) ri = i; }); };
   rail.show = function (on) { F.show(rail.el, on); F.show(brand, on); };
-  rail.enter = function () { rail.open = true; F.toggle(rail.el, 'open', true); F.show(sc, true); paint(); };
-  rail.leave = function () { rail.open = false; F.toggle(rail.el, 'open', false); F.show(sc, false); };
+  rail.enter = function () { rail.open = true; F.toggle(rail.el, 'open', true); F.toggle(brand, 'open', true); F.show(sc, true); paint(); };
+  rail.leave = function () { rail.open = false; F.toggle(rail.el, 'open', false); F.toggle(brand, 'open', false); F.show(sc, false); };
   function paint() { its.forEach(function (n, i) { F.toggle(n, 'sel', i === ri); }); }
   function step(d) { var i = ri + d; while (its[i] && its[i].style.display === 'none') i += d; if (its[i]) { ri = i; paint(); } }
   rail.key = function (k) {

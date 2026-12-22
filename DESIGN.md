@@ -17,30 +17,42 @@ Modo: Operate. Se usa de noche, a 2–3 m, con la luz apagada. Oscuro, cálido y
 
 El latón no decora: si algo no es «ahora» o «lo que suena», no es latón.
 
+## Temas, modo y color
+
+De serie: Medianoche, oscuro y el color de arriba. Todo lo demás se calcula a partir de esa paleta (`app/js/look.js` en la TV, `ui/Theme.kt` en Android), con los mismos valores en las dos.
+
+- **La forma es la misma en todos los temas.** Un tema solo cambia colores, transparencias y brillos; nunca medidas, radios, posiciones ni qué piezas hay.
+- **Tema.** Ocho, definidos en `look.THEMES` (`look.js`) y `THEMES` (`Theme.kt`), con los mismos valores. Lisos: Medianoche, Negro, Grafito y Bosque. Translúcidos: Cristal, Océano, Atardecer y Burdeos (tarjetas de luz sobre brillos suaves, cantos con luz y desenfoque en lo que flota). Para añadir uno basta una fila en cada tabla; `PaletteTest` comprueba el contraste.
+- Cada tema tiene su color de «ahora». En Negro y Cristal es el del foco.
+- **Modo.** Oscuro, claro o automático: en Android sigue al sistema; en la TV, claro de 8 a 20 h. Lo que va sobre el vídeo y las fichas de logo son siempre oscuros.
+- **Color.** El del tema, el del sistema (el móvil lo envía a la TV con la cuenta) o uno elegido por tono. Solo tiñe fondo, foco y «ahora», con poca saturación.
+- El foco sigue siendo un bloque lleno en todas las combinaciones.
+
 ## Tipografía
 
 Geist 500 y 600, cortes fijos en `app/fonts` (Chromium 47 no lee fuentes variables). Títulos en 600 con interletra negativa. Cifras tabulares. Mínimo 24 px.
 
 ## Reglas
 
-- **Sin cajas ni cristal.** Los programas, canales, episodios y ajustes se separan con filetes de 1 px. Solo el foco es un bloque.
-- **El foco es siempre marfil lleno** con texto `#12100e`, radio 12. Sin escala salvo botones redondos y carátulas.
-- **Botones:** contorno `#3a3530` de 1 px, radio 12; al enfocarse se llenan de marfil.
-- **Firma:** el filete de latón de la hora actual. Sale de la etiqueta de la hora y asoma entre las filas de la guía; las celdas lo tapan para que no cruce los títulos.
+- **Todo son tarjetas redondeadas**, sin filetes: programas, canales, episodios y ajustes. La que está en emisión es un tono más clara; la pasada, más oscura.
+- **El foco es un bloque lleno** del color más claro (o más oscuro, en claro). Botones y carátulas además se elevan; la carátula lleva un anillo.
+- **Lo que flota:** menú de la TV (cápsula con iconos en círculos; abierto, panel alto), barra inferior del móvil, paneles, diálogos y avisos. Siempre separado de los bordes.
+- **Hora actual:** la etiqueta de la hora y la barra de progreso de cada programa.
 - **Progreso:** barras de 2–4 px en latón sobre `#2a2622`.
-- **Marca:** «V» marfil y un punto de latón (riel, icono). En bienvenida, «VINIPTV» espaciado y el mismo punto. No hay logotipo en imagen.
-- **Radios:** 12 en controles y celdas, 16–20 en paneles, 28 en la vista previa.
+- **Marca:** símbolo Play con una «V» calada y el nombre VINIPTV, en trazos (no hay imágenes). El símbolo lleva el color de «ahora» del tema, o el principal si se elige un color; el nombre, el del texto. Tres variantes: completo (bienvenida, cabeceras, carga, menú abierto), símbolo (menú cerrado, perfiles, icono) y nombre (Ajustes). Sin fondo, marco, sombra ni degradado; no se deforma ni se separan sus piezas.
+- **Entrada:** el símbolo aparece en el centro, se aparta y el nombre sale de detrás. Menos de 2 s, una vez por arranque; la app carga mientras tanto y cualquier tecla o toque la salta.
+- **Radios:** 14–16 en controles y celdas, 20–24 en grupos de ajustes, 28 en la vista previa y avisos, 36–44 en lo que flota.
 - **Movimiento:** solo entradas cortas bajo `.full` (ajuste «Animaciones»). Nada continuo.
 - **Ambiente:** la luz del logo o la carátula, con opacidad baja (0,22–0,4).
 
-## Tema Cristal (Ajustes › Aspecto › Tema)
+## Vistas y perfiles
 
-Segundo tema, al estilo de Apple TV. Se activa con la clase `th-glass` en `body` (`ui.fx`), y todas sus reglas van prefijadas con `.th-glass` en `app.css`; el desenfoque, solo en el `@supports` final.
+- **Canales:** guía por horas, lista (6 filas) o cuadrícula (6 × 3 en Samsung, 5 × 3 en Android TV). **Películas y series:** carátulas, carátulas pequeñas o lista. Son de cada dispositivo: no se sincronizan.
+- **«¿Quién está viendo?»:** un panel centrado con tarjetas verticales (216 × 276, radio 28). Cada una lleva su tono de `TINTS`, más vivo arriba y casi apagado abajo. El foco es un anillo separado 7 px de la tarjeta, una excepción al bloque relleno. Con más de cinco perfiles, dos filas más pequeñas.
+- **Datos técnicos:** resolución y fps siempre juntos («1080p • 50 fps»). Si no se saben, se dice («midiendo fps…», «fps sin medir»). Si se ve una emisión alternativa, va delante.
 
-- Negro `#000`; tarjetas `#1c1c1e`, programa en emisión `#2c2c2e`, pasado `#111113`.
-- Texto `#fff`, `#d1d1d6`, `#a1a1a6`; pasado `#8e8e93`. Sin acento: lo activo es blanco.
-- Cristal gris con brillo arriba en menú, paneles, diálogos y avisos.
-- Foco: tarjeta blanca con texto negro; botones y carátulas se elevan (escala y sombra), sin marco.
-- Menú: cápsula con iconos en círculos; abierto es un panel alto pegado arriba, con la «V.» en la esquina.
-- Sin filetes: guía, listas y ajustes son tarjetas redondeadas (12–20).
-- Las esquinas del hueco de la vista previa son clases `.cnr.k0`–`.k3`, para que cada tema les dé su color de fondo.
+## Cómo está en el CSS de la TV
+
+- Bloque «Forma»: reglas `.ui …`, comunes a todos los temas, y debajo los colores de Medianoche para esas piezas.
+- Bloque de los translúcidos: reglas `.th-glass …`, solo colores. El desenfoque, en el `@supports` final.
+- `look.js` recalcula todos los colores para el tema, el modo y el color elegidos.

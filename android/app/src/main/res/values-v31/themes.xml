@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Viniptv" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/laca</item>
+        <item name="android:colorBackground">@color/laca</item>
+        <item name="android:windowSplashScreenBackground">@color/laca</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="android:colorPrimary">#C8A46A</item>
+        <item name="android:colorForeground">#EFE9DF</item>
+    </style>
+</resources>

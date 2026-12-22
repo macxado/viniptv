@@ -33,8 +33,15 @@
     var gp = el('div', 'groups'), clock = el('div', 'clock'), h = el('h1', 'cut'), meta = el('div', 'meta cut dim'), none = el('div', 'empty'), favs = {};
     var gl = F.groupList({ x: 12, y: 104, w: 452, h: 908, active: function () { return cat; } });
     add(gp, el('h2', 'cut', names[kind]), gl.el);
-    var gr = new ui.VList({ x: 640, y: 140, w: 1260, h: 940, ih: 400, cols: 5, cls: 'po', gap: 4, make: poster,
-      fill: function (n, x) { ui.setLogo(n.lg, x.l, x.n); n.nm.textContent = x.n; F.show(n.st, !!favs[x.id]); F.show(n.b, !!x.pc); if (x.pc) n.bi.style.width = x.pc + '%'; } });
+    function make(n) { poster(n); n.sb = el('div', 'sb cut dim'); n.appendChild(n.sb); }
+    function fill(n, x) { ui.setLogo(n.lg, x.l, x.n); n.nm.textContent = x.n; n.sb.textContent = x.sub || [x.y, x.r ? F.rate(x.r) : ''].filter(Boolean).join(' • '); F.show(n.st, !!favs[x.id]); F.show(n.b, !!x.pc); if (x.pc) n.bi.style.width = x.pc + '%'; }
+    var SIZE = { posters: { h: 940, ih: 400, cols: 5, cls: 'po', gap: 4 }, small: { h: 940, ih: 300, cols: 7, cls: 'po sm', gap: 4 }, list: { h: 936, ih: 117, cls: 'pl', gap: 6 } }, gr, view;
+    function setView() {
+      var v = F.store.set().vvod, old = gr, o = SIZE[v] || SIZE.posters; if (v === view) return; view = v;
+      gr = new ui.VList({ x: 640, y: 140, w: 1260, h: o.h, ih: o.ih, cols: o.cols, cls: o.cls, gap: o.gap, make: make, fill: fill });
+      if (old) { e.replaceChild(gr.el, old.el); gr.set(old.items, old.i); gr.focus(old.foc); }
+    }
+    setView();
     none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px';
     var amb = new ui.Ambient(e), aT = 0;
     add(e, gp, clock, h, meta, gr.el, none);
@@ -54,9 +61,9 @@
       var me = ++req; cat = id; marks(); gl.draw(); gr.set([]);
       if (id === '@cont') gr.set(goingOn(kind).map(function (p) { var x = lean(p.it); x.pc = p.d ? p.t / p.d * 100 : 0; x.sub = p.ep ? 'Temporada ' + p.ep.s + ', episodio ' + p.ep.e : p.d ? 'Quedan ' + Math.ceil((p.d - p.t) / 6e4) + ' min' : ''; return x; }));
       else if (id === '@fav') gr.set(user().vfav.filter(function (f) { return f.k === kind; }).map(function (f) { return f.it; }));
-      if (id.charAt(0) === '@') { say(gr.items.length ? '' : id === '@cont' ? 'Lo que dejes a medias aparecerá aquí.' : 'Aún no hay favoritos. Mantén pulsado OK sobre un título para añadirlo.'); head(); if (then) then(); return; }
+      if (id.charAt(0) === '@') { say(gr.items.length ? '' : id === '@cont' ? 'Aquí aparecerán los títulos sin terminar.' : 'Sin favoritos. Mantenga pulsado OK sobre un título para añadirlo.'); head(); if (then) then(); return; }
       say('Cargando…'); head();
-      F.src.vodItems(kind, id).then(function (l) { if (me !== req) return; gr.set(l); say(l.length ? '' : 'Este grupo está vacío.'); head(); if (then) then(); }, function (er) { if (me === req) { cat = null; say(er.message + '. Pulsa OK para reintentar.'); } });
+      F.src.vodItems(kind, id).then(function (l) { if (me !== req) return; gr.set(l); say(l.length ? '' : 'Este grupo está vacío.'); head(); if (then) then(); }, function (er) { if (me === req) { cat = null; say(er.message + '. Pulse OK para reintentar.'); } });
     }
     var auto = F.debounce(function () { var g = gl.cur(); if (F.app.screen === s && zone === 'cats' && g && g.id !== cat) load(g.id); }, 450);
     function cats() {
@@ -79,6 +86,7 @@
       else if (k === 'hold' || k === 'yellow') {
         var x = gr.cur(), o = [{ n: isFav(kind, x) ? 'Quitar de favoritos' : 'Añadir a favoritos', act: function () { fav(kind, x); marks(); if (cat === '@fav') reload(); else gr.draw(); } }];
         if (cat === '@cont') o.push({ n: 'Quitar de Continuar viendo', act: function () { var u = user(); Object.keys(u.prog).forEach(function (i) { if (u.prog[i].it && u.prog[i].it.id === x.id) delete u.prog[i]; }); F.store.saveUser(F.src.pl.id); reload(); } });
+        o.push({ n: 'Cambiar la vista', v: F.VVOD.filter(function (q) { return q[0] === F.store.set().vvod; })[0][1], act: function () { F.chooseView('vvod', F.VVOD, function () { setView(); head(); }); } });
         return ui.choose(x.n, o);
       }
       head();
@@ -86,11 +94,12 @@
     function reload() { var i = gr.i, c = cat; cat = null; load(c); gr.set(gr.items, i); if (!gr.items.length && zone === 'grid') toCats(); head(); }
     s.railBack = function () { gl.focus(zone === 'cats'); };
     s.enter = function (a) {
-      clock.textContent = F.time(Date.now());
+      clock.textContent = F.time(Date.now()); setView();
       if (s.src !== F.src.live) { s.src = F.src.live; cat = null; zone = 'cats'; gl.set([]); gr.set([]); gl.focus(true); gr.focus(false); say('Cargando…'); head(); cats(); return; }
       marks(); if (cat && cat.charAt(0) === '@') reload(); else gr.draw();
     };
     s.tick = function () { clock.textContent = F.time(Date.now()); };
+    F.on('user', function () { if (F.app.screen !== s || ui.modal() || !cat) return; marks(); if (cat.charAt(0) === '@') reload(); else gr.draw(); });
     return s;
   }
   F.screens.movie = function () { return lib('movie'); };
@@ -173,13 +182,13 @@
     }
     var run = F.debounce(function () {
       var q = F.norm(inp.value.trim()), me = ++req, out = [];
-      if (q.length < 2) { vl.set([]); st.textContent = q ? 'Escribe al menos dos letras' : ''; return; }
+      if (q.length < 2) { vl.set([]); st.textContent = q ? 'Introduzca al menos dos letras' : ''; return; }
       match(F.src.channels('*'), q, 20).forEach(function (c) { var p = F.epg.at(c, Date.now()); out.push({ k: 'live', n: c.n, l: c.l, s: p ? p[2] : '', c: c }); });
       F.epg.search(q, 20).forEach(function (r) { out.push({ k: 'epg', n: r.p[2], l: r.ch.l, s: r.ch.n + ', ' + F.dayName(r.p[0]).toLowerCase() + ' a las ' + F.time(r.p[0]), c: r.ch, p: r.p }); });
       vl.set(out, 0); st.textContent = 'Buscando en películas y series…';
       ['movie', 'series'].reduce(function (a, kind) {
         return a.then(function () { return me === req ? F.src.vodAll(kind) : []; }).then(function (l) { if (me !== req) return; match(l, q, 40).forEach(function (x) { out.push({ k: kind, n: x.n, l: x.l, s: x.y, it: x }); }); vl.set(out, vl.i); }, function (er) { F.log('Búsqueda', er); });
-      }, Promise.resolve()).then(function () { if (me === req) st.textContent = out.length ? '' : 'No hay resultados para «' + inp.value.trim() + '»'; });
+      }, Promise.resolve()).then(function () { if (me === req) st.textContent = out.length ? '' : 'Sin resultados para «' + inp.value.trim() + '»'; });
     }, 400);
     inp.addEventListener('input', run);
     function edit() { zone = 'in'; vl.focus(false); w.classList.add('sel'); fl.classList.add('edit'); ui.edit(inp, function (ok) { fl.classList.remove('edit'); if (ok) { run(); if (vl.items.length) toList(); } }); }
