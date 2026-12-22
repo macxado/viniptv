@@ -148,7 +148,11 @@ def leer(c, u, desde):
     return rev, [dict(zip('kv', bd.dec(u, r['b'])), t=r['t']) for r in c.execute('select * from cifrado where usuario=? and rev>? order by rev', (u, desde))]
 
 # ---- Listas dadas de alta en la web. El servidor nunca se conecta a ellas: las comprueba la app.
-def listas(c, u): return [x['v'] for x in leer(c, u, 0)[1] if x['k'].startswith('lista/') and isinstance(x['v'], dict)]
+def listas(c, u): return [{**x['v'], 'id': x['k'][6:]} for x in leer(c, u, 0)[1] if x['k'].startswith('lista/') and isinstance(x['v'], dict)]
+def quitar_lista(c, u, i):
+    """La borra con sus favoritos, grupos y progreso de todos los perfiles, como hacen las apps. Los dispositivos la eliminan al sincronizar."""
+    k = [x['k'] for x in leer(c, u, 0)[1] if x['v'] is not None and (x['k'] == 'lista/' + i or x['k'].startswith('d/') and x['k'].split('/')[2:3] == [i])]
+    aplicar(c, u, [{'k': x, 'v': None, 't': int(time.time() * 1000)} for x in k], None)
 def nueva_lista(f):
     """Datos de acceso con las mismas claves y reglas que las apps (check en app/js/source.js). Devuelve (lista, problema)."""
     g = lambda k: re.sub(r'[\x00-\x1f\x7f]', '', f.get(k, '')).strip()[:2000]
@@ -212,8 +216,10 @@ def persona(u, x):
 def p_acceso(m, tiene):
     t, d, b = ('¿Quitar el acceso?', 'Se cerrará su sesión, se desconectarán sus dispositivos y se eliminarán del servidor sus listas, perfiles, favoritos y progreso. Lo que ya esté guardado en sus dispositivos no se elimina.', 'Quitar el acceso') if tiene else ('¿Anular la invitación?', 'El enlace dejará de funcionar.', 'Anular la invitación')
     return pagina(b, f'<h1>{t}</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(m)}</p><p>{d}</p><form method="post" action="/acceso"><input type="hidden" name="correo" value="{esc(m)}"><button>{b}</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
+def p_quitar_lista(x):
+    return pagina('Quitar lista', f'<h1>¿Quitar la lista?</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(x.get("name") or "Lista")}</p><p>Se quitará de todos sus dispositivos, junto con sus favoritos y su progreso. No se puede deshacer.</p><form method="post" action="/quitar-lista"><button name="id" value="{esc(x["id"])}">Quitar la lista</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
 def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=()):
-    lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><div>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}</small></div></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añada la de su proveedor y aparecerá en todos sus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
+    lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><div>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}</small></div><a class="b s x" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" aria-label="Quitar la lista {esc(x.get("name") or "")}">{X}</a></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añada la de su proveedor y aparecerá en todos sus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
     l = ''.join(f'<li><div>{esc(a["nombre"])}<small>{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></div><form method="post" action="/quitar"><button class="s" name="id" value="{a["id"]}">Quitar</button></form></li>' for a in ap)
     adm = '' if not u['admin'] else '<h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(persona(u, x) for x in us) + '</ul>'
     return pagina('Cuenta', f'<h1>Cuenta</h1><p>{esc(u["correo"])}</p>{aviso(e, k)}{inv}{lis}<h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctelos desde Ajustes, Cuenta, en la aplicación.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a>{adm}<form method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form><h2>Eliminar la cuenta</h2><p>Elimina del servidor las listas, los perfiles, los favoritos y el progreso. En los dispositivos no se elimina nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Introduzca su correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form>', True)
@@ -263,6 +269,7 @@ class W(BaseHTTPRequestHandler):
         q = dict(urllib.parse.parse_qsl(u.query)); p = u.path
         if p == '/api/salud': return self.js(200, {'ok': True})
         if p == '/descargas': return self.out(200, p_descargas(), h=(('Content-Security-Policy', DESC_CSP),))
+        if p == '/tv': p = '/descargar/androidtv'      # corta, para escribirla con el mando
         if p.startswith('/descargar/') and p[11:] in PLAT:      # directo al archivo de GitHub, que se descarga sin pasar por el listado
             return self.out(302, h=(('Location', ver.d['a'][PLAT[p[11:]]]['url']),)) if ver.d else self.out(503, pagina('Descargas', '<h1>Descarga no disponible</h1><p>Inténtelo de nuevo en unos minutos.</p><a class="b" href="/descargas">Volver a Descargas</a>'))
         if p.startswith('/web/') and p[5:] in WEB: return self.out(200, WEB[p[5:]], MIME[p.rsplit('.', 1)[1]], (('Cache-Control', 'public, max-age=31536000, immutable'),))
@@ -276,9 +283,10 @@ class W(BaseHTTPRequestHandler):
             if p == '/acceso' and yo and yo['admin']:
                 m = q.get('correo', ''); x = self.otro(c, yo, m)
                 return self.out(200, p_acceso(m, x)) if x is not None else self.ir('/')
-            if p not in ('/', '/enlazar', '/lista'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
+            if p not in ('/', '/enlazar', '/lista', '/quitar-lista'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
             if not yo: return self.out(200, p_entrar(sano(self.path)))
             if p == '/': return self.out(200, self.cuenta(c, yo))
+            if p == '/quitar-lista': x = next((x for x in listas(c, yo['id']) if x['id'] == q.get('id')), None); return self.out(200, p_quitar_lista(x)) if x else self.ir('/')
             if p == '/lista': return self.out(200, p_lista({'t': q.get('t')}, app=q.get('a') == '1', nueva=q.get('n') == '1'))
             cod = codigo(q.get('c')); en = c.execute('select * from enlace where codigo=? and caduca>? and usuario is null', (cod, now())).fetchone() if cod else None
             if q.get('c') and not en: fallos.suma('c' + str(yo['id']))
@@ -331,6 +339,10 @@ class W(BaseHTTPRequestHandler):
                 m = f.get('correo', '').strip().lower()
                 if not MAIL.match(m): return self.out(400, self.cuenta(c, yo, 'Ese correo no es válido.'))
                 return self.out(200, self.cuenta(c, yo, inv=invitado(m, invitar(c, m))))
+            if p == '/quitar-lista':
+                x = next((x for x in listas(c, yo['id']) if x['id'] == f.get('id')), None)
+                if not x: return self.ir('/')
+                quitar_lista(c, yo['id'], x['id']); pag = self.cuenta(c, yo, k=f'Lista «{x.get("name") or "Lista"}» quitada.')
             if p == '/lista':
                 app = f.get('a') == '1'; v, e = nueva_lista(f); ls = listas(c, yo['id'])
                 if v and any(all(x.get(k) == v.get(k) for k in ('type', 'server', 'user', 'pass', 'url')) for x in ls): v, e = None, 'Esta lista ya está en la cuenta.'
@@ -348,9 +360,12 @@ class W(BaseHTTPRequestHandler):
                 falta = si and not en['listas'] and not listas(c, yo['id'])
                 if falta and en['listas'] == 0: return self.ir('/lista?n=1' + ('&a=1' if f.get('a') == '1' else ''))
                 return self.out(200, pagina('Conectado', f'<h1>{"Listo" if si else "No se ha conectado"}</h1><p>{"«" + esc(en["nombre"]) + "» se ha conectado. " + ("Vuelva a la aplicación para continuar." if f.get("a") == "1" else "Puede cerrar esta página.") if si else "El código ha caducado."}</p>{VOLVER if si and f.get("a") == "1" else ""}' + ('<p>Si aún no ha añadido ninguna lista, puede hacerlo aquí.</p><a class="b s" href="/lista">Añadir una lista</a>' if falta else '') + '<a class="b s" href="/">Ver la cuenta</a>'))
+        if p == '/quitar-lista':
+            with bd.news: bd.news.notify_all()
+            return self.out(200, pag)
         if p == '/lista' and nueva:
             with bd.news: bd.news.notify_all()          # los dispositivos que esperan cambios la reciben al momento
-            return self.out(200, pagina('Lista añadida', f'<h1>Lista añadida</h1><p>«{esc(v["name"])}» aparecerá en unos segundos en sus dispositivos.</p>{VOLVER if app else ""}<a class="b s" href="/">Ver la cuenta</a>'))
+            return self.out(200, pagina('Lista añadida', f'<h1>Lista añadida</h1><p>«{esc(v["name"])}» aparecerá en unos segundos en sus dispositivos.</p>{VOLVER if app else ""}<a class="b s" href="/lista"{" style=margin-top:10px" if app else ""}>Añadir otra lista</a><a class="b s" href="/" style="margin-top:10px">Ver la cuenta</a>'))
         self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1>'))
 
     # ---- API de las apps
