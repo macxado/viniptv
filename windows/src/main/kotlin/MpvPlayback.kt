@@ -109,6 +109,8 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     }
     private fun guard(ms: Long) { watch?.cancel(); watch = scope.launch { delay(ms); fail("El servidor tarda demasiado en responder", null) } }
     private fun num(k: String) = mpv?.get(k)?.toDoubleOrNull()
+    /** mpv solo avisa del tamaño si cambia: entre dos canales iguales puede no decir nada, y sin tamaño no hay imagen. Se le pregunta hasta saberlo. */
+    private fun measure() { if (size != VideoSize.UNKNOWN) return; val w = num("dwidth")?.toInt() ?: return; val h = num("dheight")?.toInt() ?: return; if (w > 0 && h > 0) size = VideoSize(w, h) }
 
     private fun ticker() {
         tick?.cancel(); tick = scope.launch {
@@ -116,6 +118,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
             while (isActive) {
                 if (cast.on) { if (started) position = cast.position.let { if (duration > 0) it.coerceIn(0, duration) else it }; if (state == PState.PLAYING) { if (okSince == 0L) okSince = System.currentTimeMillis() else if (System.currentTimeMillis() - okSince > 15_000) tries = 0 } }
                 else if (started) {
+                    measure()
                     num("time-pos")?.let { position = (it * 1000).toLong().coerceAtLeast(0) }; if (play?.mode != Mode.LIVE) num("duration")?.takeIf { it > 0 }?.let { duration = (it * 1000).toLong() }
                     num("cache-speed")?.toLong()?.let { if (it > 0) speed = if (speed == 0L) it else (speed * 3 + it) / 4 }
                     if (state == PState.PLAYING) { if (okSince == 0L) okSince = System.currentTimeMillis() else if (System.currentTimeMillis() - okSince > 15_000) tries = 0; rate() }
@@ -135,7 +138,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     private val events = object : MpvEvents {
         // Vienen de otro hilo: se atienden en el de la pantalla, y solo si siguen siendo de esta apertura.
         private fun ui(f: () -> Unit) { val t = turn; scope.launch { if (t == turn && play != null) f() } }
-        override fun ready() = ui { watch?.cancel(); if (!started) first(); sync() }
+        override fun ready() = ui { watch?.cancel(); if (!started) first(); sync(); measure() }
         override fun ended(error: Boolean, why: String) = ui { watch?.cancel(); val p = play ?: return@ui
             if (error) fail(say(why), why) else if (p.mode == Mode.LIVE) fail("La emisión se ha interrumpido", null)
             else { position = duration; savePoint(true); state = PState.ENDED; onEnded(p) } }

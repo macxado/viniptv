@@ -60,6 +60,9 @@ class PlaybackTest {
     @Test fun corte() = player { pb -> cuts.set(0); on { pb.start(play(Mode.LIVE, "corta.ts")) }; until("imagen") { pb.state == PState.PLAYING }
         until("vuelve a conectar", 20_000) { cuts.get() >= 3 }; until("sigue") { pb.state == PState.PLAYING }; val a = on { pb.frame }; until("la imagen avanza") { pb.frame !== a } }
 
+    /** De 1080p a 1080i y vuelta: miden lo mismo, así que mpv puede no avisar del tamaño. Sin él, solo se oiría. */
+    @Test fun mismoTamano() = player { pb -> repeat(8) { i -> val f = if (i % 2 == 0) "progresivo.ts" else "entrelazado.ts"; on { pb.start(play(Mode.LIVE, f)) }; until("$i: sonido, $f") { pb.state == PState.PLAYING }
+        until("$i: tamaño, $f", 5_000) { pb.size == VideoSize(1920, 1080) }; val a = on { pb.frame }; until("$i: imagen en marcha, $f", 5_000) { pb.shown && pb.frame !== a && pb.frame?.isClosed == false } } }
     @Test fun cambiosRapidos() = player { pb -> repeat(12) { i -> on { pb.start(play(if (i % 2 == 0) Mode.LIVE else Mode.VOD, if (i % 2 == 0) "vivo.ts" else "peli.mkv")) }; Thread.sleep(60L * (i % 4)) }
         until("el último") { pb.state == PState.PLAYING && pb.duration > 15_000 }; on { pb.stop(); assertEquals(PState.IDLE, pb.state); assertNull(pb.play) } }
 
@@ -72,6 +75,8 @@ class PlaybackTest {
             ff("-f", "lavfi", "-i", "testsrc=s=320x180:r=25:d=20", "-f", "lavfi", "-i", "sine=d=20", "-f", "lavfi", "-i", "sine=f=300:d=20", "-i", "s.srt", "-map", "0", "-map", "1", "-map", "2", "-map", "3", "-c:v", "libx264", "-preset", "ultrafast", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "srt",
                 "-metadata:s:a:0", "language=spa", "-metadata:s:a:1", "language=eng", "-metadata:s:s:0", "language=spa", "peli.mkv")
             ff("-i", "peli.mkv", "-map", "0:v", "-map", "0:a:0", "-c", "copy", "-f", "mpegts", "vivo.ts"); ff("-i", "vivo.ts", "-t", "3", "-c", "copy", "-f", "mpegts", "corto.ts")
+            for ((n, r, x) in listOf(Triple("progresivo.ts", "25", emptyList()), Triple("entrelazado.ts", "50", listOf("-vf", "interlace,setfield=tff", "-flags", "+ilme+ildct", "-x264-params", "tff=1"))))
+                ff("-f", "lavfi", "-i", "testsrc=s=1920x1080:r=$r:d=12", "-f", "lavfi", "-i", "sine=d=12", *x.toTypedArray(), "-c:v", "libx264", "-preset", "ultrafast", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mpegts", n)
             server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
             thread(isDaemon = true) { while (!server.isClosed) { val c = runCatching { server.accept() }.getOrNull() ?: break; thread(isDaemon = true) { runCatching { c.use { s -> val r = s.getInputStream().bufferedReader(); val path = r.readLine().split(' ')[1].drop(1); var from = 0L
                 while (true) { val l = r.readLine(); if (l.isNullOrEmpty()) break; if (l.startsWith("Range: bytes=", true)) from = l.substringAfter('=').substringBefore('-').toLong() }

@@ -2,6 +2,12 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.9.1
+
+### Arreglado
+
+- Windows: al cambiar de canal, a veces la imagen se quedaba en negro y solo había sonido.
+
 ## 2.9.0
 
 ### Nuevo
