@@ -122,6 +122,15 @@
     return base.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + u;
   }
 
+  /* Datos técnicos de una película o un episodio: lee el principio del archivo. cb(null) si no se puede. */
+  var peek = null;
+  md.unpeek = function () { if (peek) { peek.dead = true; if (peek.g) peek.g.stop(); peek = null; F.net.ensureUa(F.src.ua(F.src.pl)); } };
+  md.peek = function (url, ua, cb) {
+    md.unpeek(); if (/\.m3u8?(\?|$)/i.test(url)) return cb(null); var me = peek = { dead: false, g: null };
+    function part(from, max) { if (me.dead) return Promise.resolve(''); var s = ''; me.g = grab(url, function (t) { s = t; return t.length >= max; }, max, 8000, from); return me.g.p.then(function () { return s.slice(0, max); }); }
+    F.net.ensureUa(ua).then(function (ok) { return ok && !me.dead ? F.header.read(part) : null; }).catch(function (e) { F.log('Datos del vídeo', e); return null; }).then(function (t) { if (me.dead) return; peek = null; F.net.ensureUa(F.src.ua(F.src.pl)); cb(t); });
+  };
+
   var job = null;
   md.stop = function () { if (job) { job.dead = true; if (job.g) job.g.stop(); job = null; } };
   /* Mide la emisión. cb({fps, inter}), o cb(null) si no se puede. No se mira cuántas conexiones dice tener la cuenta:

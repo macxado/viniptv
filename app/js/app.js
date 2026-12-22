@@ -16,6 +16,7 @@
     show(n, a);
   };
   app.back = function (to) { var n = to || hist.pop() || 'tv'; if (to) hist = []; show(n, {}); };
+  app.from = function () { return hist[hist.length - 1]; };
   app.askExit = function () { F.ui.choose('¿Salir de VINIPTV?', [{ n: 'Salir', act: app.exit }, { n: 'Cancelar' }]); };
   app.exit = function () {
     try { F.player.stop(); } catch (e) { F.log('Salir', e); }          /* un fallo del vídeo no debe impedir el cierre */

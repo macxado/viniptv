@@ -14,16 +14,17 @@ val firma = Properties().apply {
 }
 
 android {
-    namespace = "es.vini.viniptv"
+    namespace = "es.macxado.viniptv"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "es.vini.viniptv"
+        applicationId = "es.macxado.viniptv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        // La misma versión que la app de Samsung (app/config.xml): si no coinciden, empaquetar.py falla. 2.3.0 → 20300.
+        versionName = "2.3.0"
+        versionCode = versionName!!.split(".").fold(0) { a, n -> a * 100 + n.toInt() }
         // Servidor de cuentas. Para pruebas: -Pcuenta=http://…
         buildConfigField("String", "CUENTA", "\"" + (findProperty("cuenta") ?: "https://viniptv.macxado.wtf") + "\"")
     }

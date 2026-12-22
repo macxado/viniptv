@@ -56,6 +56,10 @@ def scrypt(p, s): return hashlib.scrypt(p.encode(), salt=s, n=1 << 15, r=8, p=1,
 def hash_clave(p): s = os.urandom(16); return base64.b64encode(s + scrypt(p, s)).decode()
 FALSA = hash_clave(secrets.token_hex(8))
 def clave_ok(p, h): b = base64.b64decode(h or FALSA); return hmac.compare_digest(scrypt(p, b[:16]), b[16:]) and bool(h)
+def baja(c, uid, correo):
+    """Elimina una cuenta con todo lo suyo, y su invitación si queda alguna."""
+    for t in ('cifrado', 'aparato', 'sesion', 'enlace'): c.execute(f'delete from {t} where usuario=?', (uid,))
+    c.execute('delete from invitacion where correo=?', (correo,)); c.execute('delete from usuario where id=?', (uid,))
 def invitar(c, correo, admin=False):
     t = secrets.token_urlsafe(24); c.execute('delete from invitacion where correo=?', (correo,)); c.execute('insert into invitacion values(?,?,?,?)', (sha(t), correo, int(admin), now() + 7 * DIA)); return f'{BASE}/invitacion/{t}'
 def alta(c, correo, clave=None, admin=0):
@@ -106,11 +110,15 @@ label{display:block;font-size:14px;color:#a8a196;margin:16px 0 6px}input{width:1
 button,.b{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;margin-top:22px;border:0;border-radius:26px;background:#efe9df;color:#12100e;font:600 17px/1 system-ui,sans-serif;text-decoration:none;cursor:pointer}button:active,.b:active{border-radius:16px}button:focus-visible,.b:focus-visible,a:focus-visible{outline:3px solid #c8a46a;outline-offset:3px}
 .s{background:#1d1b18;color:#efe9df}.o{display:flex;align-items:center;gap:14px;color:#6b645a;font-size:14px;margin:26px 0 4px}.o:before,.o:after{content:"";flex:1;height:1px;background:#2a2622}
 .c{font:600 38px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;margin-top:28px}.e{background:#3b1d19;color:#f6cfc9;border-radius:14px;padding:14px 16px;margin-top:22px}.k{background:#1b2114;color:#c3d8b4;border-radius:14px;padding:14px 16px;margin-top:22px;overflow-wrap:anywhere}
-ul{list-style:none;padding:0}li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #26231f}li small{display:block;color:#928b7f}li form,li button{margin:0}li button{width:auto;min-height:44px;padding:0 18px;font-size:15px}'''
+ul{list-style:none;padding:0}li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #26231f}li small{display:block;color:#928b7f}li form,li button{margin:0}li button{width:auto;min-height:44px;padding:0 18px;font-size:15px}li>:first-child{min-width:0;overflow-wrap:anywhere}li .x{flex:none;width:44px;min-height:44px;margin:0;border-radius:22px}'''
 esc = lambda s: html.escape(str(s), quote=True)
 G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.600 1.200 9.100 3.600l6.800-6.800C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l7.900 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24s.92 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>'
 LOGO = '<svg viewBox="0 0 1246.8 268.7" role="img" aria-label="VINIPTV"><path fill="#c8a46a" d="M0 31.4A31.4 31.4 0 0 1 47.17 4.25L224.37 107.2A31.4 31.4 0 0 1 224.37 161.5L47.17 264.45A31.4 31.4 0 0 1 0 237.3ZM33 94.9L71.8 158.6L110.6 94.9ZM131.6 94.9L82.7 174.9L103.2 208.1L171 94.9Z"/><path fill="#efe9df" d="M312.4 74.8L335.9 74.8L381.9 163.2L427.9 74.8L451.4 74.8L389 195.15L374.8 195.15ZM494.4 74.8L516 74.8L516 195.15L494.4 195.15ZM574.4 74.8L590.2 74.8L672.2 157.4L672.2 74.8L693.5 74.8L693.5 195.15L680.6 195.15L595.5 109.6L595.5 195.15L574.4 195.15ZM751.9 74.8L773.5 74.8L773.5 195.15L751.9 195.15ZM831.5 74.8L901.9 74.8A38.1 38.1 0 0 1 901.9 151L852.6 151L852.6 195.15L831.5 195.15ZM852.6 92.7L852.6 133.6L898.8 133.6A20.45 20.45 0 0 0 898.8 92.7ZM972.1 74.8L1080.4 74.8L1080.4 92.65L1037.1 92.65L1037.1 195.15L1016 195.15L1016 92.65L972.1 92.65ZM1107.8 74.8L1131.3 74.8L1177.3 163.2L1223.3 74.8L1246.8 74.8L1184.4 195.15L1170.2 195.15Z"/></svg>'
 def pagina(t, cuerpo): return f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d0c0b"><meta name="robots" content="noindex"><title>{esc(t)} · VINIPTV</title><style>{CSS}</style></head><body><div class="m">{LOGO}</div>{cuerpo}</body></html>'
+# Único script de la web. La política de seguridad solo permite este, por su huella.
+JS = "document.addEventListener('click',function(e){var b=e.target.closest('[data-copiar]');if(!b)return;var t=b.getAttribute('data-copiar');function ok(){b.textContent='Enlace copiado';setTimeout(function(){b.textContent='Copiar enlace'},2500)}function no(){var r=document.createRange();r.selectNodeContents(document.getElementById('enlace'));var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Copie el enlace seleccionado'}if(navigator.clipboard)navigator.clipboard.writeText(t).then(ok,no);else no()})"
+JSH = "'sha256-" + base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode() + "'"
+def invitado(m, l): return f'<div class="k" role="status">Enlace para {esc(m)}<div id="enlace" style="margin-top:8px;word-break:break-all;user-select:all;-webkit-user-select:all">{esc(l)}</div></div><button type="button" data-copiar="{esc(l)}" style="margin-top:12px">Copiar enlace</button><script>{JS}</script>'
 def aviso(e='', k=''): return (f'<div class="e" role="alert">{esc(e)}</div>' if e else '') + (f'<div class="k" role="status">{esc(k)}</div>' if k else '')
 def p_entrar(sig, e='', correo=''):
     g = f'<a class="b s" href="/google?sig={urllib.parse.quote(sig, safe="")}">{G}Continuar con Google</a><div class="o">o con correo electrónico</div>' if GID else ''
@@ -122,10 +130,17 @@ def p_enlazar(correo, cod='', en=None, e=''):
     return pagina('Conectar', f'<h1>Conectar un dispositivo</h1><p>Introduzca el código que muestra la aplicación.</p>{aviso(e)}<form method="get" action="/enlazar"><label for="c">Código</label><input id="c" name="c" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" required value="{esc(cod)}"><button>Seguir</button></form>')
 TIPOS = {'androidtv': 'Android TV', 'android': 'Android', 'tizen': 'Samsung TV'}
 def hace(t): d = now() - t; return 'ahora' if d < 300 else f'hace {d // 60} min' if d < 3600 else f'hace {d // 3600} h' if d < DIA else f'hace {d // DIA} días'
-def p_cuenta(u, ap, e='', k='', us=()):
+X = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+def persona(u, x):
+    m = x['correo']; d = 'Invitación pendiente' if not x['id'] else 'Esta cuenta' if x['id'] == u['id'] else 'Administrador' if x['admin'] else ''
+    return f'<li><div>{esc(m)}{f"<small>{d}</small>" if d else ""}</div>' + ('' if x['id'] == u['id'] else f'<a class="b s x" href="/acceso?correo={urllib.parse.quote(m, safe="")}" aria-label="{"Quitar el acceso a" if x["id"] else "Anular la invitación de"} {esc(m)}">{X}</a>') + '</li>'
+def p_acceso(m, tiene):
+    t, d, b = ('¿Quitar el acceso?', 'Se cerrará su sesión, se desconectarán sus dispositivos y se eliminarán del servidor sus listas, perfiles, favoritos y progreso. Lo que ya esté guardado en sus dispositivos no se elimina.', 'Quitar el acceso') if tiene else ('¿Anular la invitación?', 'El enlace dejará de funcionar.', 'Anular la invitación')
+    return pagina(b, f'<h1>{t}</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(m)}</p><p>{d}</p><form method="post" action="/acceso"><input type="hidden" name="correo" value="{esc(m)}"><button>{b}</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
+def p_cuenta(u, ap, e='', k='', us=(), inv=''):
     l = ''.join(f'<li><div>{esc(a["nombre"])}<small>{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></div><form method="post" action="/quitar"><button class="s" name="id" value="{a["id"]}">Quitar</button></form></li>' for a in ap)
-    adm = '' if not u['admin'] else '<h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(f'<li>{esc(x["correo"])}</li>' for x in us) + '</ul>'
-    return pagina('Tu cuenta', f'<h1>Tu cuenta</h1><p>{esc(u["correo"])}</p>{aviso(e, k)}<h2>Aparatos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctelos desde Ajustes, Cuenta, en la aplicación.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a>{adm}<form method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form><h2>Eliminar la cuenta</h2><p>Elimina del servidor las listas, los perfiles, los favoritos y el progreso. En los dispositivos no se elimina nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Introduzca su correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form>')
+    adm = '' if not u['admin'] else '<h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(persona(u, x) for x in us) + '</ul>'
+    return pagina('Cuenta', f'<h1>Cuenta</h1><p>{esc(u["correo"])}</p>{aviso(e, k)}{inv}<h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctelos desde Ajustes, Cuenta, en la aplicación.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a>{adm}<form method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form><h2>Eliminar la cuenta</h2><p>Elimina del servidor las listas, los perfiles, los favoritos y el progreso. En los dispositivos no se elimina nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Introduzca su correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form>')
 
 class W(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'; server_version = 'viniptv'; sys_version = ''; timeout = 40
@@ -133,7 +148,7 @@ class W(BaseHTTPRequestHandler):
     def ip(self): return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
     def out(self, s, b=b'', tipo='text/html; charset=utf-8', h=()):
         b = b.encode() if isinstance(b, str) else b; self.send_response(s); self.send_header('Content-Type', tipo); self.send_header('Content-Length', str(len(b)))
-        for k, v in (('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'same-origin'), ('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"), *h): self.send_header(k, v)
+        for k, v in (('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'same-origin'), ('Content-Security-Policy', f"default-src 'none'; script-src {JSH}; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"), *h): self.send_header(k, v)
         self.end_headers(); self.wfile.write(b)
     def js(self, s, o): self.out(s, json.dumps(o, ensure_ascii=False, separators=(',', ':')), 'application/json; charset=utf-8', (('Access-Control-Allow-Origin', '*'),))
     def ir(self, a, *h): self.out(303, '', h=(('Location', a), *h))
@@ -163,6 +178,9 @@ class W(BaseHTTPRequestHandler):
             if p.startswith('/invitacion/'):
                 i = c.execute('select * from invitacion where h=? and caduca>?', (sha(p[12:]), now())).fetchone()
                 return self.out(200, p_clave(i['correo'])) if i else self.out(404, pagina('Invitación', '<h1>El enlace ha caducado</h1><p>Solicite uno nuevo al administrador.</p>'))
+            if p == '/acceso' and yo and yo['admin']:
+                m = q.get('correo', ''); x = self.otro(c, yo, m)
+                return self.out(200, p_acceso(m, x)) if x is not None else self.ir('/')
             if p not in ('/', '/enlazar'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
             if not yo: return self.out(200, p_entrar(sano(self.path)))
             if p == '/': return self.out(200, self.cuenta(c, yo))
@@ -170,7 +188,12 @@ class W(BaseHTTPRequestHandler):
             if q.get('c') and not en: fallos.suma('c' + str(yo['id']))
             if fallos.lleno('c' + str(yo['id'])): return self.out(429, p_enlazar(yo['correo'], e='Demasiados intentos. Espera unos minutos.'))
             return self.out(200, p_enlazar(yo['correo'], cod, en, 'Ese código no existe o ha caducado.' if q.get('c') and not en else ''))
-    def cuenta(self, c, yo, e='', k=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select correo from usuario order by correo').fetchall() if yo['admin'] else ())
+    def otro(self, c, yo, m):
+        """Id de otra persona con cuenta, 0 si solo está invitada y None si no es ninguna de las dos."""
+        x = c.execute('select id from usuario where correo=?', (m,)).fetchone()
+        if x: return x['id'] if x['id'] != yo['id'] else None
+        return 0 if c.execute('select 1 from invitacion where correo=?', (m,)).fetchone() else None
+    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv)
 
     def post(self, u):
         p = u.path; raw = self.cuerpo()
@@ -201,13 +224,16 @@ class W(BaseHTTPRequestHandler):
             if p == '/quitar': c.execute('delete from aparato where id=? and usuario=?', (int(f['id']), yo['id'])); return self.ir('/')
             if p == '/eliminar':
                 if f.get('correo', '').strip().lower() != yo['correo']: return self.out(400, self.cuenta(c, yo, 'El correo no coincide. No se ha borrado nada.'))
-                for t in ('cifrado', 'aparato', 'sesion', 'enlace'): c.execute(f'delete from {t} where usuario=?', (yo['id'],))
-                c.execute('delete from invitacion where correo=?', (yo['correo'],)); c.execute('delete from usuario where id=?', (yo['id'],))
+                baja(c, yo['id'], yo['correo'])
                 return self.out(200, pagina('Cuenta eliminada', '<h1>Cuenta eliminada</h1><p>Sus datos ya no están en el servidor. Las copias de seguridad los conservan hasta que caducan.</p>'), h=(self.galleta(COOKIE, '', 0),))
+            if p == '/acceso' and yo['admin']:
+                m = f.get('correo', ''); x = self.otro(c, yo, m)
+                if x is None: return self.ir('/')
+                baja(c, x, m); return self.out(200, self.cuenta(c, yo, k=f'{m} ya no tiene acceso.' if x else f'Invitación de {m} anulada.'))
             if p == '/invitar' and yo['admin']:
                 m = f.get('correo', '').strip().lower()
                 if not MAIL.match(m): return self.out(400, self.cuenta(c, yo, 'Ese correo no es válido.'))
-                return self.out(200, self.cuenta(c, yo, k=f'Enlace para {m}: ' + invitar(c, m)))
+                return self.out(200, self.cuenta(c, yo, inv=invitado(m, invitar(c, m))))
             if p == '/enlazar':
                 cod = codigo(f.get('c')); si = f.get('ok') == '1'; en = c.execute('select * from enlace where codigo=? and caduca>? and usuario is null', (cod, now())).fetchone()
                 if not en: return self.out(404, p_enlazar(yo['correo'], e='Ese código no existe o ha caducado.'))

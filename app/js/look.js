@@ -66,7 +66,7 @@
   function day(l) { for (var i = 1; i < DAY.length; i++) if (l <= DAY[i][0]) { var a = DAY[i - 1], b = DAY[i]; return a[1] + (b[1] - a[1]) * (l - a[0]) / (b[0] - a[0]); } return 8; }
 
   /* Van sobre el vídeo, una carátula o la ficha de un logo: oscuros también en modo claro */
-  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\b|\.fv\b|\.po(\.sm)? \.(st|bar)|\.pv\b|#toast|\.face(?!\.plus)/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
+  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\b|\.fv\b|\.po(\.sm)? \.(st|bar)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
   function color(P, sel, prop, src) {
     var c = parse(src), a, L, t, dark, ink = prop === 'color'; if (!c || KEEP.test(sel) || (P.glass && /\.cnr/.test(sel))) return src;
     a = c.length > 3 ? c[3] : 1; if (a === 0) return P.dark || VIDEO.test(sel) ? src : 'rgba(' + WHITE + ',0)';

@@ -6,7 +6,7 @@
     ua: '', uaVia: 'auto',
     fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', theme: 'night', mode: 'dark', tint: '', seed: '', fps: 'auto',
     epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, fpsCut: {}, backup: 'all', h12: false,
-    vch: 'guide', vvod: 'posters',                                                        /* vistas: cada aparato tiene la suya */
+    vch: 'guide', vvod: 'posters',                                                        /* vistas: de cada perfil en cada aparato */
     lastCh: {},
     /* Perfiles: los ajustes del que está abierto van arriba; los de los demás, en perf. */
     pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true
@@ -16,7 +16,8 @@
   function write(k, v) { try { localStorage.setItem('faro.' + k, JSON.stringify(v)); } catch (e) { F.log('localStorage', e); } }
 
   var store = F.store = {};
-  store.PERF = ['theme', 'mode', 'tint', 'seed', 'h12', 'audioLang', 'resumeLast', 'autoNext', 'seekStep'];      /* de cada perfil */
+  store.PERF = ['theme', 'mode', 'tint', 'seed', 'h12', 'audioLang', 'resumeLast', 'autoNext', 'seekStep'];      /* de cada perfil, en todos sus dispositivos */
+  store.OWN = ['vch', 'vvod', 'aspect', 'okFull'];                                                           /* de cada perfil, solo en esta TV: no se sincronizan */
   store.HOUSE = ['ua', 'refreshHours', 'epgHours', 'backup', 'epgSource', 'epgOffset'];                       /* de toda la casa */
   store.set = function (patch) {
     if (!S) { S = read('settings', {}); Object.keys(DEF).forEach(function (k) { if (S[k] === undefined) S[k] = JSON.parse(JSON.stringify(DEF[k])); }); if (S.fps !== 'never') S.fps = 'auto'; }
@@ -45,8 +46,8 @@
   store.last = function (id) { return store.set().lastCh[store.ukey(id)]; };
   store.user = function (id, pid) {
     if (id) id = store.ukey(id, pid);
-    if (!id) return { fav: [], recent: [], vfav: [], prog: {}, hidden: {}, fps: {} };
-    if (!U[id]) { var u = read('u.' + id, {}); U[id] = { fav: u.fav || [], recent: u.recent || [], vfav: u.vfav || [], prog: u.prog || {}, hidden: u.hidden || {}, fps: u.fps || {} }; }
+    if (!id) return { fav: [], recent: [], vfav: [], prog: {}, hidden: {}, names: {}, pins: [], fps: {} };
+    if (!U[id]) { var u = read('u.' + id, {}); U[id] = { fav: u.fav || [], recent: u.recent || [], vfav: u.vfav || [], prog: u.prog || {}, hidden: u.hidden || {}, names: u.names || {}, pins: u.pins || [], fps: u.fps || {} }; }
     return U[id];
   };
   store.saveUser = function (id, pid) {
@@ -59,8 +60,8 @@
   store.profile = function () { var s = store.set(); return s.profs.filter(function (p) { return p.id === s.pid; })[0] || s.profs[0]; };
   store.useProfile = function (pid) {
     var s = store.set(), was = {}, n; if (pid === s.pid) return;
-    store.PERF.forEach(function (k) { was[k] = s[k]; }); s.perf[s.pid] = was; n = s.perf[pid] || {}; delete s.perf[pid];
-    s.pid = pid; store.PERF.forEach(function (k) { if (n[k] !== undefined) s[k] = n[k]; }); store.set({});
+    var ks = store.PERF.concat(store.OWN); ks.forEach(function (k) { was[k] = s[k]; }); s.perf[s.pid] = was; n = s.perf[pid] || {}; delete s.perf[pid];
+    s.pid = pid; ks.forEach(function (k) { if (n[k] !== undefined) s[k] = n[k]; }); store.set({});
   };
   store.addProfile = function (n, c) { var p = { id: 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), n: n, c: c }; store.set().profs.push(p); store.set({}); return p; };
   store.dropProfile = function (pid) {

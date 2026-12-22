@@ -23,7 +23,7 @@ def ok(t, v):
     if not v: s.terminate(); sys.exit(1)
 J = lambda x: json.loads(x[1])
 try:
-    for _ in range(50):
+    for _ in range(300):
         try: r('GET', '/api/salud'); break
         except OSError: time.sleep(.1)
     inv = lambda *a: subprocess.run(A + ['invitar', *a], env=env, capture_output=True, text=True).stdout.strip().replace(B, '')
@@ -51,6 +51,10 @@ try:
     sy(lt, 0, [{'k': 'q', 'v': 1, 't': T}]); ok('borrar exige el correo', r('POST', '/eliminar', {'correo': 'otro@x.es'}, ck=leo)[0] == 400 and len(J(sy(lt))['cambios']) == 1)
     import sqlite3; q = lambda t: sqlite3.connect(os.path.join(D, 'cuenta.db')).execute(t).fetchone()[0]; antes = q('select count(*) from cifrado')
     ok('borrar la cuenta', r('POST', '/eliminar', {'correo': 'leo@x.es'}, ck=leo)[0] == 200 and sy(lt)[0] == 401 and 'Iniciar sesión' in r('GET', '/', ck=leo)[1]); ok('no queda nada suyo y lo de otros sigue', q("select count(*) from usuario where correo='leo@x.es'") == 0 and q('select count(*) from cifrado') == antes - 1)
+    l = re.search(r'/invitacion/[\w-]+', r('POST', '/invitar', {'correo': 'eva@x.es'}, ck=ana)[1])[0]; ok('invitación pendiente a la vista', 'Invitación pendiente' in r('GET', '/', ck=ana)[1]); r('POST', '/acceso', {'correo': 'eva@x.es'}, ck=ana); ok('invitación anulada', r('GET', l)[0] == 404 and 'eva@x.es' not in r('GET', '/', ck=ana)[1])
+    l = re.search(r'/invitacion/[\w-]+', r('POST', '/invitar', {'correo': 'eva@x.es'}, ck=ana)[1])[0]; eva = r('POST', l, {'clave': 'clave-larga-2'})[2][0]; et = aparato('Tele de Eva', eva)[2]['token']; sy(et, 0, [{'k': 'q', 'v': 1, 't': T}]); antes = q('select count(*) from cifrado')
+    ok('quien no administra no quita accesos', r('GET', '/acceso?correo=ana@x.es', ck=eva)[0] == 404 and r('POST', '/acceso', {'correo': 'ana@x.es'}, ck=eva)[0] == 404 and 'Cuenta' in r('GET', '/', ck=ana)[1]); r('POST', '/acceso', {'correo': 'ana@x.es'}, ck=ana); ok('nadie se quita a sí mismo por error', q("select count(*) from usuario where correo='ana@x.es'") == 1)
+    ok('antes de quitar pregunta', 'eva@x.es' in r('GET', '/acceso?correo=eva%40x.es', ck=ana)[1] and sy(et)[0] == 200); r('POST', '/acceso', {'correo': 'eva@x.es'}, ck=ana); ok('acceso quitado al momento', sy(et)[0] == 401 and 'Iniciar sesión' in r('GET', '/', ck=eva)[1] and q("select count(*) from usuario where correo='eva@x.es'") == 0 and q('select count(*) from cifrado') == antes - 1)
     s.terminate(); s.wait(); os.rename(os.path.join(K, 'clave'), os.path.join(K, 'x')); ok('sin la clave no arranca ni crea otra', subprocess.run(A, env=env, capture_output=True, timeout=10).returncode != 0 and not os.path.exists(os.path.join(K, 'clave')))
     print(f'{n} comprobaciones correctas')
 finally: s.terminate()

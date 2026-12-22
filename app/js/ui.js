@@ -96,9 +96,37 @@
   };
   ui.editing = function () { return !!editing; };
 
+  /* Logo con las letras negras aclaradas. Se baja aparte porque una imagen de otro servidor no deja leer sus píxeles; si algo falla, el original. */
+  var inked = {}, inkN = 0;
+  function clear(u, cb) {
+    if (inked[u]) return cb(inked[u]);
+    function done(v) { if (inkN++ > 400) { inked = {}; inkN = 0; } inked[u] = v; cb(v); }
+    var x = new XMLHttpRequest();
+    try { x.open('GET', u, true); } catch (e) { return done(u); }
+    x.responseType = 'blob'; x.timeout = 12000; x.onerror = x.ontimeout = function () { done(u); };
+    x.onload = function () {
+      if (x.status >= 400 || !x.response || x.response.size > 4e6) return done(u);
+      var r = new FileReader(); r.onerror = function () { done(u); };
+      r.onload = function () {
+        var i = new Image(); i.onerror = function () { done(u); };
+        i.onload = function () {
+          try {
+            var k = Math.min(1, 256 / Math.max(i.naturalWidth, i.naturalHeight)), c = el('canvas'), g = c.getContext('2d'), d;
+            c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k)); g.drawImage(i, 0, 0, c.width, c.height);
+            d = g.getImageData(0, 0, c.width, c.height); if (!F.ink(d.data, c.width, c.height)) return done(u);
+            g.putImageData(d, 0, 0); done(c.toDataURL());
+          } catch (e) { done(u); }
+        };
+        i.src = r.result;
+      };
+      r.readAsDataURL(x.response);
+    };
+    x.send();
+  }
+
   /* ---- Logos: se piden cuando la lista se detiene ---- */
   var bad = {}, pend = [], imgT = 0;
-  ui.logo = function (cls) { var d = el('div', 'lg' + (cls ? ' ' + cls : '')), t = el('span'); d.appendChild(t); d.t = t; return d; };
+  ui.logo = function (cls) { var d = el('div', 'lg' + (cls ? ' ' + cls : '')), t = el('span'); d.appendChild(t); d.t = t; d.poster = cls === 'poster'; return d; };
   ui.setLogo = function (d, url, nameTxt) {
     if (d.u === url && d.nm === nameTxt) return;
     d.u = url; d.nm = nameTxt; d.t.textContent = F.initials(nameTxt);
@@ -114,7 +142,7 @@
       i.style.visibility = 'hidden';
       i.onload = function () { i.style.visibility = ''; };
       i.onerror = function () { bad[u] = 1; if (d.im === i) { d.removeChild(i); d.im = null; } };
-      d.im = i; d.appendChild(i); i.src = u;
+      d.im = i; d.appendChild(i); if (d.poster) i.src = u; else clear(u, function (v) { if (d.im === i) i.src = v; });
     });
   }
 

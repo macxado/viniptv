@@ -31,6 +31,8 @@ for u in set(re.findall(r'url\(([^)]+)\)', css)):
 # 3. Manifiesto
 cfg = leer(A + '/config.xml'); minidom.parseString(cfg.encode()); ver = re.search(r'<widget[^>]* version="([^"]+)"', cfg).group(1)
 if f"VERSION = '{ver}'" not in js['js/util.js']: fallos.append(f'La versión de config.xml ({ver}) no coincide con la de js/util.js')
+for f, que in (('package.json', f'"version": "{ver}"'), ('android/app/build.gradle.kts', f'versionName = "{ver}"')):
+    if que not in leer(os.path.join(R, f)): fallos.append(f'La versión de config.xml ({ver}) no coincide con la de {f}: todas las plataformas llevan la misma')
 if 'package="FaroIptv01"' not in cfg: fallos.append('No cambies package="FaroIptv01": la TV perdería las listas guardadas')
 if fallos: print('\n'.join('ERROR  ' + f for f in fallos)); sys.exit(1)
 

@@ -216,6 +216,8 @@ svg { display: block; fill: currentColor; }
 .po .bar { position: absolute; left: 32px; right: 36px; top: 322px; background: rgba(13,12,11,.7); }
 .po .st { position: absolute; right: 28px; top: 26px; width: 40px; height: 40px; padding: 10px; border-radius: 20px; background: rgba(13,12,11,.82); color: #efe9df; }
 .po .sb { display: none; }
+.rs { position: absolute; left: 28px; top: 28px; padding: 0 10px; border-radius: 8px; background: rgba(13,12,11,.82); color: #efe9df; font-size: 24px; font-weight: 600; line-height: 36px; }
+.pl .rs { display: none; } .po.sm .rs { left: 22px; top: 22px; }
 .po.sm .lg { left: 14px; top: 14px; width: 150px; height: 225px; line-height: 225px; font-size: 40px; } .po.sm .nm { left: 4px; right: 6px; top: 250px; } .po.sm .bar { left: 26px; right: 28px; top: 222px; } .po.sm .st { right: 22px; top: 20px; width: 34px; height: 34px; padding: 8px; }
 .pl .lg { left: 16px; top: 9px; width: 62px; height: 93px; line-height: 93px; font-size: 24px; border-radius: 6px; } .pl:before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: #221f1c; } .pl.sel:before { display: none; }
 .pl .nm { position: absolute; left: 108px; right: 90px; top: 16px; line-height: 42px; font-size: 31px; } .pl .sb { position: absolute; left: 108px; right: 90px; top: 58px; line-height: 34px; font-size: 25px; color: #9c958a; }
@@ -230,6 +232,8 @@ svg { display: block; fill: currentColor; }
 .det .tx { position: absolute; left: 498px; top: 92px; width: 1320px; }
 .det h1 { font-size: 62px; line-height: 72px; max-height: 144px; }
 .det .meta { margin: 12px 0 22px; font-size: 28px; color: #9c958a; }
+.bdg { font-size: 0; margin: -6px 0 20px; } .bdg span { display: inline-block; height: 42px; line-height: 40px; padding: 0 14px; margin-right: 10px; border-radius: 10px; border: 1px solid #6b6459; color: #efe9df; font-size: 24px; font-weight: 600; } .bdg .one { background: #efe9df; border-color: #efe9df; color: #12100e; }
+.tqr { width: 380px; height: 380px; margin: 0 auto 26px; border-radius: 16px; overflow: hidden; }
 .det p { font-size: 29px; line-height: 41px; width: 1080px; color: #cfc8bc; }
 .det .cast { margin-top: 14px; font-size: 26px; width: 1080px; color: #9c958a; }
 .det .ac { position: absolute; left: 498px; top: 526px; font-size: 0; white-space: nowrap; }
@@ -254,6 +258,13 @@ svg { display: block; fill: currentColor; }
 .note { font-size: 26px; line-height: 37px; color: #9c958a; margin: 0 8px 24px; width: 1120px; }
 .plc { border-radius: 16px; padding: 28px 34px 32px; margin-bottom: 22px; border: 1px solid #2a2622; }
 .plc h3 { font-size: 36px; line-height: 46px; margin-bottom: 4px; }
+.sts { margin: 16px 0 12px; font-size: 0; } .sts div { display: inline-block; width: 250px; } .sts b { display: block; font-size: 36px; line-height: 44px; font-weight: 600; } .sts span { display: block; }
+.ginf { position: absolute; left: 652px; top: 84px; width: 1160px; font-size: 26px; line-height: 40px; }
+.gk .n { position: absolute; left: 92px; right: 290px; line-height: 86px; font-size: 31px; } .gk .k { position: absolute; right: 30px; line-height: 86px; font-size: 26px; } .gk .pin { position: absolute; right: 150px; line-height: 86px; font-size: 25px; }
+.gk .ck { position: absolute; left: 28px; top: 26px; width: 34px; height: 34px; border-radius: 9px; background: #efe9df; } .gk .ck:after { content: ''; position: absolute; left: 12px; top: 5px; width: 7px; height: 15px; border: solid #12100e; border-width: 0 4px 4px 0; -webkit-transform: rotate(45deg); transform: rotate(45deg); }
+.gk.off .ck { background: transparent; border: 2px solid #6b6459; } .gk.off .ck:after { display: none; } .gk.off .n { color: #847e73; }
+.vl.foc > .gk.sel .n { color: #12100e; } .vl.foc > .gk.sel .k, .vl.foc > .gk.sel .pin { color: #6b6459; } .vl.foc > .gk.sel .ck { background: #12100e; } .vl.foc > .gk.sel .ck:after { border-color: #efe9df; } .vl.foc > .gk.off.sel .ck { background: transparent; }
+.scope { position: absolute; left: 152px; top: 224px; width: 1640px; font-size: 0; } .ui .scope .btn.on { box-shadow: inset 0 0 0 3px #efe9df; } .th-glass.ui .scope .btn.on { box-shadow: inset 0 0 0 3px #fff; }
 .plc .dim { font-size: 26px; line-height: 36px; } .plc .acx { margin-top: 22px; font-size: 0; }
 .frm .box { position: absolute; left: 138px; top: 118px; width: 1150px; height: 962px; overflow: hidden; padding: 12px 14px 60px; }
 .frm .help { position: absolute; left: 1356px; top: 136px; width: 470px; font-size: 27px; line-height: 39px; color: #9c958a; }
@@ -299,6 +310,7 @@ svg { display: block; fill: currentColor; }
 .modal { position: absolute; z-index: 20; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(13,12,11,.78); }
 .dlg { position: absolute; left: 540px; width: 840px; border-radius: 20px; padding: 42px 30px 30px; }
 .dlg h2 { font-size: 38px; line-height: 50px; margin: 0 26px 14px; }
+.dlg.read { left: 440px; width: 1040px; } .dlg.read .sub { margin: -14px 26px 18px; font-size: 26px; } .dlg.read p { max-height: 656px; }
 .dlg p { color: #cfc8bc; line-height: 41px; margin: 0 26px 24px; max-height: 420px; overflow: hidden; }
 /* Nueve opciones y media: la cortada avisa de que la lista sigue */
 .dlg .opts { position: relative; max-height: 684px; overflow: hidden; }

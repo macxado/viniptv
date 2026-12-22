@@ -79,8 +79,55 @@
     return s;
   };
 
+  /* ---- Grupos del proveedor: los marcados se ven en la app ---- */
+  F.screens.groups = function () {
+    var s = {}, e = s.el = el('div', 'screen set gset bg'), kind = 'live', q = '', all = null, zone = 'list', req = 0, info = el('div', 'dim ginf'), none = el('div', 'empty'), G = F.grp;
+    var KN = [['live', 'Canales'], ['movie', 'Películas'], ['series', 'Series']];
+    var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x.n; F.toggle(n, 'on', x.k === kind); } });
+    var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.n = el('div', 'n cut'); n.p = el('div', 'pin dim', 'Fijado'); n.k = el('div', 'k dim'); add(n, n.ck, n.n, n.p, n.k); },
+      fill: function (n, g) { var k = G.key(kind, g), u = F.store.user(F.src.pl.id); F.toggle(n, 'off', !!u.hidden[k]); n.n.textContent = g.n; F.show(n.p, u.pins.indexOf(k) >= 0); n.k.textContent = g.c ? F.num(g.c) : ''; } });
+    none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, el('h1', null, 'Grupos'), info, sl.el, vl.el, none);
+    function side() {
+      var l = KN.filter(function (x) { return x[0] === 'live' || F.src.kinds[x[0]]; }).map(function (x) { return { k: x[0], n: x[1] }; });
+      l.push({ k: 'find', n: q ? 'Buscar: ' + q : 'Buscar un grupo' }, { k: 'all', n: 'Mostrar todos' }, { k: 'none', n: 'Ocultar todos' }); sl.sync(l, sl.i);
+    }
+    function draw(at) {
+      var ws = F.norm(q).split(/\s+/).filter(Boolean), h = F.store.user(F.src.pl.id).hidden, l = G.dress(kind, all || []).filter(function (g) { var n = F.norm(g.n); return ws.every(function (w) { return n.indexOf(w) >= 0; }); });
+      if (at === undefined) vl.sync(l, vl.i); else vl.set(l, at);
+      info.textContent = all ? F.num(l.filter(function (g) { return !h[G.key(kind, g)]; }).length) + ' de ' + F.num(l.length) + ' visibles. OK muestra u oculta; manténgalo pulsado para más opciones.' : '';
+      none.textContent = !all ? 'Cargando…' : l.length ? '' : q ? 'Ningún grupo contiene «' + q + '».' : 'La lista no tiene grupos de este tipo.'; F.show(none, !!none.textContent); side();
+    }
+    function load(k, fresh) {
+      var me = ++req; kind = k; all = k === 'live' ? F.src.groups || [] : null; draw(0);
+      if (k !== 'live') F.src.vodCats(k).then(function (l) { if (me === req) { all = l; draw(0); if (fresh) toList(); } }, function (x) { if (me === req) none.textContent = x.message; });
+    }
+    function toSide() { zone = 'side'; vl.focus(false); sl.focus(true); }
+    function toList() { if (vl.items.length) { zone = 'list'; sl.focus(false); vl.focus(true); } }
+    function bulk(on) { G.hide(vl.items.map(function (g) { return G.key(kind, g); }), on); draw(); }
+    function menu(g) {
+      var k = G.key(kind, g), u = F.store.user(F.src.pl.id), at = u.pins.indexOf(k), o = [{ n: 'Cambiar el nombre', act: function () { ui.prompt('Nombre del grupo', g.n, '', function (v) { G.name(k, v); draw(); }); } }];
+      if (u.names[k]) o.push({ n: 'Recuperar el nombre original', act: function () { G.name(k, ''); draw(); } });
+      if (at < 0) o.push({ n: 'Fijar arriba', act: function () { G.pin(k); draw(); } }); else { if (at > 0) o.push({ n: 'Subir un puesto', act: function () { G.pin(k, at - 1); draw(); } }); o.push({ n: 'Dejar de fijar', act: function () { G.pin(k, null); draw(); } }); }
+      ui.choose(g.n, o);
+    }
+    s.key = function (k) {
+      var x;
+      if (zone === 'side') {
+        if (k === 'up') sl.move(-1); else if (k === 'down') sl.move(1); else if (k === 'back') F.app.back(); else if (k === 'right') toList();
+        else if (k === 'ok') { x = sl.cur().k; if (x === 'find') ui.prompt('Buscar un grupo', q, '', function (v) { q = v; draw(0); }); else if (x === 'all') bulk(false); else if (x === 'none') bulk(true); else load(x); }
+        return;
+      }
+      if (k === 'back') return F.app.back(); if (k === 'left') return toSide();
+      if (k === 'up') vl.move(-1); else if (k === 'down') vl.move(1); else if (k === 'chup') vl.page(-1); else if (k === 'chdn') vl.page(1);
+      else if (k === 'ok' && (x = vl.cur())) { x = G.key(kind, x); G.hide([x], !F.store.user(F.src.pl.id).hidden[x]); draw(); }
+      else if ((k === 'hold' || k === 'yellow') && vl.cur()) menu(vl.cur());
+    };
+    s.enter = function (a) { q = ''; sl.i = Math.max(0, KN.map(function (x) { return x[0]; }).indexOf(a.kind || kind)); load(a.kind || kind, true); if (vl.items.length) toList(); else toSide(); };
+    return s;
+  };
+
   F.screens.settings = function () {
-    var s = { rail: 'settings' }, e = s.el = el('div', 'screen set bg'), pane = el('div', 'pane'), fa = new ui.Focus(pane, pane), zone = 'sec', S = F.store.set;
+    var s = { rail: 'settings' }, e = s.el = el('div', 'screen set bg'), pane = el('div', 'pane'), fa = new ui.Focus(pane, pane), zone = 'sec', S = F.store.set, counting = false;
     var SEC = [['lists', 'Listas'], ['prof', 'Perfiles'], ['acc', 'Cuenta'], ['ua', 'User-Agent'], ['play', 'Reproducción'], ['epg', 'Guía'], ['look', 'Aspecto'], ['about', 'Acerca de']];
     var sl = new ui.VList({ x: 130, y: 130, w: 420, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x[1]; } });
     add(e, el('h1', null, 'Ajustes'), sl.el, pane);
@@ -92,22 +139,26 @@
       lists: function () {
         S().playlists.forEach(function (p) {
           var c = el('div', 'plc'), on = F.src.pl && F.src.pl.id === p.id, a = el('div', 'acx'), i = p.info || {};
-          add(c, el('h3', on ? 'amber cut' : 'cut', p.name), el('div', 'dim', (p.type === 'xtream' ? 'Xtream Codes' : 'M3U') + ', ' + F.num(p.count || 0) + ' canales' + (p.updated ? ', actualizada el ' + F.date(p.updated) + ' a las ' + F.time(p.updated) : '')));
+          add(c, el('h3', on ? 'amber cut' : 'cut', p.name), el('div', 'dim', (p.type === 'xtream' ? 'Xtream Codes' : 'Lista M3U') + (p.updated ? ', actualizada el ' + F.date(p.updated) + ' a las ' + F.time(p.updated) : '')));
           if (p.type === 'xtream') c.appendChild(el('div', 'dim', (i.exp ? 'Caduca el ' + F.date(i.exp * 1000) : 'Sin fecha de caducidad') + (i.max ? ', ' + i.act + ' de ' + i.max + ' conexiones en uso' : '')));
+          if (p.updated) { var sts = el('div', 'sts'); [[F.num(p.count || 0), p.count === 1 ? 'Canal' : 'Canales'], [p.counted ? F.num(p.movies || 0) : '…', p.counted && p.movies === 1 ? 'Película' : 'Películas'], [p.counted ? F.num(p.shows || 0) : '…', p.counted && p.shows === 1 ? 'Serie' : 'Series']].forEach(function (x) { var q = el('div'); add(q, el('b', null, x[0]), el('span', 'dim', x[1])); sts.appendChild(q); }); c.appendChild(sts); }
           if (p.ua) c.appendChild(el('div', 'dim cut', 'User-Agent: ' + p.ua));
           if (!on) a.appendChild(ui.btn('Usar esta lista', function () { S({ active: p.id }); F.app.start(); }));
-          add(a, ui.btn('Actualizar', function () { F.app.loading('Actualizando…'); F.src.refresh(p, F.app.loading).then(function (d) { F.app.loading(null); ui.toast('Lista actualizada: ' + F.num(d.chans.length) + ' canales'); draw(true); }, function (x) { F.app.loading(null); ui.toast(x.message); }); }), ui.btn('Editar', function () { F.app.go('form', { type: p.type, pl: p }); }),
+          add(a, ui.btn('Actualizar', function () { F.app.loading('Actualizando…'); F.src.refresh(p, F.app.loading).then(function (d) { F.app.loading(null); ui.toast('Lista actualizada: ' + F.num(d.chans.length) + (d.chans.length === 1 ? ' canal' : ' canales')); draw(true); }, function (x) { F.app.loading(null); ui.toast(x.message); }); }), ui.btn('Editar', function () { F.app.go('form', { type: p.type, pl: p }); }),
             ui.btn('Eliminar', function () { ui.choose('¿Eliminar «' + p.name + '»?', [{ n: 'Cancelar' }, { n: 'Eliminar', bad: true, act: function () { F.store.removePlaylist(p.id).then(function () { if (on) { F.player.stop(); F.src.pl = null; F.app.start(); } else draw(); }); } }], 'Se eliminarán también sus favoritos y su progreso' + (F.sync.on() ? ', en todos los dispositivos de la cuenta.' : '.')); }, 'bad'));
           c.appendChild(a); pane.appendChild(c);
         });
         var a = el('div'); add(a, F.canPair() ? ui.btn('Añadir con el móvil', function () { F.app.go('pair'); }) : null, ui.btn('Añadir Xtream Codes', function () { F.app.go('form', { type: 'xtream' }); }), ui.btn('Añadir lista M3U', function () { F.app.go('form', { type: 'm3u' }); })); pane.appendChild(a);
         a.style.marginBottom = '24px';
+        if (F.src.pl) { var nh = Object.keys(F.store.user(F.src.pl.id).hidden).length; opt('Gestionar grupos', nh ? nh + (nh === 1 ? ' oculto' : ' ocultos') : '', 'Ocultar, renombrar y fijar los grupos de la lista en uso.', function () { F.app.go('groups', { kind: 'live' }); }); }
+        /* El recuento descarga mucho en algunos servidores: solo aquí, de una en una y una vez por actualización */
+        if (!counting) { counting = true; S().playlists.slice().sort(function (x) { return F.src.pl && x.id === F.src.pl.id ? -1 : 1; }).reduce(function (w, p) { return w.then(function () { return F.src.tally(p).then(function (ok) { if (ok && F.app.screen === s && sl.cur() && sl.cur()[0] === 'lists' && !ui.modal()) draw(true); }, function (x) { F.log('Recuento', x); }); }); }, Promise.resolve()).then(function () { counting = false; }); }
         pick('Actualizar canales, películas y series', 'refreshHours', EVERY, 'No se actualiza durante la reproducción a pantalla completa.');
         pick('Actualizar la guía', 'epgHours', EVERY);
       },
       prof: function () {
         var s = S();
-        note('Cada perfil tiene sus favoritos, su progreso y su aspecto. Las listas son comunes.');
+        note('Cada perfil guarda sus favoritos, progreso, grupos, vistas y aspecto. Las listas y los ajustes técnicos son comunes.');
         s.profs.forEach(function (p) {
           opt(p.n, p.id === s.pid ? 'En uso' : '', '', function () {
             var o = [{ n: 'Cambiar el nombre', act: function () { ui.prompt('Nombre del perfil', p.n, '', function (v) { if (v) { p.n = v.slice(0, 24); S({}); ui.rail.refresh(); draw(true); } }); } },
@@ -150,13 +201,12 @@
         pick('Salto al avanzar o retroceder', 'seekStep', [[10, '10 segundos'], [30, '30 segundos'], [60, '1 minuto']]);
       },
       epg: function () {
-        var st = F.epg.state, u = F.src.pl && F.store.user(F.src.pl.id), hid = u ? Object.keys(u.hidden) : [];
+        var st = F.epg.state;
         pick('Guía en listas Xtream', 'epgSource', [['api', 'Canal a canal'], ['xmltv', 'Completa (XMLTV)']], 'La guía completa permite buscar programas, pero tarda más en cargar.', F.epg.restart);
         pick('Días de guía', 'epgDays', [[1, '1 día'], [2, '2 días'], [3, '3 días']], 'Más días requieren más memoria.', F.epg.restart);
         pick('Ajuste horario', 'epgOffset', [-12, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 12].map(function (n) { return [n, n ? (n > 0 ? '+' : '') + n + ' h' : 'Ninguno']; }), 'Corrige el desfase horario de la guía.', F.epg.restart);
         pick('Reloj', 'h12', [[false, '24 horas'], [true, '12 horas']]);
         opt('Actualizar la guía ahora', st.busy ? 'Descargando…' : st.t ? F.num(st.n) + ' programas' : '', st.err || (F.epg.mode() === 'api' ? 'Se descarga al recorrer los canales.' : st.t ? 'Última descarga: ' + F.date(st.t) + ' a las ' + F.time(st.t) : ''), function () { ui.toast('Actualizando la guía…'); F.epg.restart().then(function () { draw(true); }); });
-        if (hid.length) opt('Recuperar grupos ocultos', String(hid.length), '', function () { u.hidden = {}; F.store.saveUser(F.src.pl.id); ui.toast('Grupos recuperados'); draw(true); });
       },
       look: function () {
         var L = F.look, fx = function () { F.ui.fx(); }, tint = S().tint, known = L.SEEDS.filter(function (x) { return x[0] === tint; })[0], hue = L.parse(tint || '') ? Math.round(L.lch(L.parse(tint))[2]) : 200;

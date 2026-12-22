@@ -9,8 +9,11 @@ Reproductor IPTV para TV Samsung (Tizen 3.0 o posterior). App web empaquetada en
 - `android/`: la app nativa para móvil y tablet. Tiene sus propias reglas en `android/CLAUDE.md`; las de abajo son solo de la TV.
 - `servidor/`: cuentas y sincronización (Python y Docker). La copia en marcha está en `/var/lib/casaos/apps/viniptv-cuenta`: hay que copiar `cuenta.py` y hacer `docker compose up -d --build`. Pruebas: `python servidor/prueba.py`.
 - `app/js/sync.js`: qué se sincroniza y con qué claves; mismas que `android/…/data/Sync.kt`.
+- Ajustes por perfil: `PERF` (se sincronizan) y `OWN` (solo en ese aparato) en `store.js` y en `Sync.kt`. Comunes a todos: las listas y lo técnico (`HOUSE` y lo que no esté en ninguna de las dos). Un ajuste nuevo de gusto va en una de ellas.
 - `app/js/look.js`: tema, modo y color. Recalcula los colores de `app.css` en una segunda hoja; mismas cuentas que `android/…/ui/Theme.kt`. En `app.css` escribe siempre los colores del modo oscuro. **La interfaz es igual en todos los temas:** la forma va en `.ui`, y en `.th-glass` solo colores. Los temas son la tabla `look.THEMES`, igual que `THEMES` en `Theme.kt`. `js/css.js` lo generan el empaquetado y la vista previa.
 - `app/js/player.js` y `src.copies`/`src.bases` (`source.js`): reintentos, servidores de reserva y otras copias del canal. Misma lógica que `android/…/Playback.kt` y `Source.kt`. AVPlay no informa de los fps: `media.js` los mide con una segunda conexión.
+- `app/js/header.js`: calidad de películas y series, de los datos del proveedor o del principio del archivo (MKV, MP4, AVI), y títulos sin «[4K]». `app/js/ink.js`: aclara las letras negras de los logos. Mismas cuentas que `android/…/data/Header.kt` e `Ink.kt`. La lectura (`media.peek`) solo se hace sin nada en marcha: muchos proveedores admiten una sola conexión.
+- Grupos ocultos, renombrados y fijados: `F.grp` en `source.js`, pantalla `groups` en `settings.js`; en Android, `Source.dress/shown` y `ui/Groups.kt`. Claves `h/`, `g/` y `go` al sincronizar.
 - Logo: `ui.mark(variante, altura)` en `ui.js`, colores en `.lgo`; en Android, `ViniPtvLogo` (`ui/Logo.kt`). Mismos trazos en las dos, en `service/page.html` y en `servidor/cuenta.py`. Animación de entrada: `ui.intro` y `Intro`. El icono de la TV es un PNG (`icono-v3.png`): si cambia, cámbiale también el nombre, porque la TV guarda el anterior.
 - `dev/`: vista previa con datos inventados. No va en el paquete.
 
@@ -30,4 +33,4 @@ Reproductor IPTV para TV Samsung (Tizen 3.0 o posterior). App web empaquetada en
 - **TVs lentas.** Evita sombras grandes, filtros y animaciones continuas. Solo `transform` y `opacity`.
 - Las medidas de listas virtuales (`ui.VList`), filas y guía están en el JS: si cambias una altura en el CSS, cámbiala también allí.
 - No cambies `package="FaroIptv01"`, las claves `faro.*` ni la base de datos `faro`: se perderían las listas guardadas.
-- Al subir de versión, cambia `config.xml`, `js/util.js` y `package.json`.
+- **La misma versión en todas las plataformas.** Al subirla, cambia `config.xml`, `js/util.js`, `package.json` y `versionName` en `android/app/build.gradle.kts`; `empaquetar.py` falla si no coinciden.

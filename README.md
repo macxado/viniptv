@@ -12,13 +12,16 @@ No incluye canales ni contenidos: reproduce la lista de tu propio proveedor.
 - Vistas a elegir: guía por horas, lista o cuadrícula; carátulas grandes, pequeñas o lista.
 - Frecuencia de actualización de canales, películas, series y guía, desde cada hora hasta solo a mano.
 - Guía de TV con vista previa, grupos, favoritos, recientes y programas anteriores si el proveedor los ofrece.
-- Películas y series, con ficha y «Continuar viendo».
+- Películas y series, con ficha, calidad (4K, 1080p, HDR, códec, audio y subtítulos), tráiler, sinopsis de cada episodio y «Continuar viendo».
+- Grupos del proveedor a su gusto: ocultar varios a la vez, cambiarles el nombre y fijarlos arriba.
+- Búsqueda en todo o solo en canales, películas o series.
+- Logos con letras negras aclarados automáticamente para que se lean.
 - Alta de listas desde el móvil con un código QR.
-- Perfiles, cada uno con sus favoritos, recientes, lo que tiene a medias y su aspecto.
+- Perfiles, cada uno con sus favoritos, recientes, lo que tiene a medias, grupos, vistas, aspecto y preferencias de reproducción. Las listas son comunes.
 - Cuenta opcional en tu propio servidor para tener lo mismo en la TV, el móvil y Android TV.
 - Aspecto: ocho temas (Medianoche, Negro, Grafito, Bosque, Cristal, Océano, Atardecer y Burdeos), modo oscuro o claro, y color a elegir (en Android, también el del sistema).
 - Reloj de 12 o 24 horas.
-- En el móvil, el vídeo sigue en una ventana flotante al salir de la app, y se puede ocultar la barra de estado.
+- En el móvil se cambia de sección deslizando, el vídeo sigue en una ventana flotante al salir de la app, y se puede ocultar la barra de estado.
 
 ## Instalar en la TV
 
@@ -28,9 +31,11 @@ Actualizar encima de la versión instalada conserva las listas. Desinstalar las 
 
 ## Instalar en Android
 
-La misma `VINIPTV-Android-1.0.1.apk`, en **Releases**, vale para móvil, tablet y Android TV. Ábrela y permite instalar apps de ese origen. En una tele aparece la interfaz de mando.
+La misma `VINIPTV-Android-2.3.0.apk`, en **Releases**, vale para móvil, tablet y Android TV. Ábrela y permite instalar apps de ese origen. En una tele aparece la interfaz de mando.
 
 Sin cuenta, las listas de cada aparato son independientes.
+
+Desde la 2.3.0, el identificador es `es.macxado.viniptv`. Android trata las versiones 1.0.x como otra app: conecta la anterior a tu cuenta para conservar las listas, instala la nueva, entra con la misma cuenta y desinstala la anterior.
 
 ## Cuenta y sincronización
 

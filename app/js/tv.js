@@ -188,7 +188,7 @@
     }
     function gmenu(g) {
       if (/^(fav|recent|\*)$/.test(g.id)) return;
-      ui.choose(g.n, [{ n: 'Ocultar este grupo', act: function () { var u = F.store.user(F.src.pl.id); u.hidden[g.id] = 1; F.store.saveUser(F.src.pl.id); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puede mostrarlo en Ajustes, Guía'); } }, { n: 'Cancelar' }]);
+      ui.choose(g.n, [{ n: 'Ocultar este grupo', act: function () { F.grp.hide([g.id], true); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puede mostrarlo en Ajustes'); } }, { n: 'Gestionar grupos', act: function () { F.app.go('groups', { kind: 'live' }); } }, { n: 'Cancelar' }]);
     }
 
     s.key = function (k) {
@@ -254,7 +254,8 @@
   };
 
   /* ---- Pantalla completa ---- */
-  var LANG = { spa: 'Español', es: 'Español', esp: 'Español', cas: 'Español', eng: 'Inglés', en: 'Inglés', por: 'Portugués', pt: 'Portugués', glg: 'Gallego', gl: 'Gallego', cat: 'Catalán', ca: 'Catalán', eus: 'Euskera', baq: 'Euskera', eu: 'Euskera', fra: 'Francés', fre: 'Francés', fr: 'Francés', deu: 'Alemán', ger: 'Alemán', de: 'Alemán', ita: 'Italiano', it: 'Italiano', jpn: 'Japonés', ja: 'Japonés', qaa: 'Versión original', mul: 'Varios idiomas' };
+  var LANG = { spa: 'Español', es: 'Español', esp: 'Español', cas: 'Español', eng: 'Inglés', en: 'Inglés', por: 'Portugués', pt: 'Portugués', glg: 'Gallego', gl: 'Gallego', cat: 'Catalán', ca: 'Catalán', eus: 'Euskera', baq: 'Euskera', eu: 'Euskera', fra: 'Francés', fre: 'Francés', fr: 'Francés', deu: 'Alemán', ger: 'Alemán', de: 'Alemán', ita: 'Italiano', it: 'Italiano', jpn: 'Japonés', ja: 'Japonés',
+    ron: 'Rumano', rum: 'Rumano', ro: 'Rumano', nld: 'Neerlandés', dut: 'Neerlandés', nl: 'Neerlandés', swe: 'Sueco', sv: 'Sueco', nor: 'Noruego', nob: 'Noruego', no: 'Noruego', dan: 'Danés', da: 'Danés', fin: 'Finés', fi: 'Finés', pol: 'Polaco', pl: 'Polaco', rus: 'Ruso', ru: 'Ruso', ukr: 'Ucraniano', uk: 'Ucraniano', ces: 'Checo', cze: 'Checo', cs: 'Checo', hun: 'Húngaro', hu: 'Húngaro', ell: 'Griego', gre: 'Griego', el: 'Griego', tur: 'Turco', tr: 'Turco', ara: 'Árabe', ar: 'Árabe', heb: 'Hebreo', he: 'Hebreo', hin: 'Hindi', hi: 'Hindi', zho: 'Chino', chi: 'Chino', zh: 'Chino', kor: 'Coreano', ko: 'Coreano', tha: 'Tailandés', th: 'Tailandés', vie: 'Vietnamita', vi: 'Vietnamita', ind: 'Indonesio', id: 'Indonesio', bul: 'Búlgaro', bg: 'Búlgaro', hrv: 'Croata', hr: 'Croata', slk: 'Eslovaco', slo: 'Eslovaco', sk: 'Eslovaco', isl: 'Islandés', ice: 'Islandés', is: 'Islandés', qaa: 'Versión original', mul: 'Varios idiomas' };
   F.langName = function (c) { c = String(c || '').toLowerCase(); return LANG[c] || (c && c !== 'und' ? c : ''); };
   F.langMatch = function (c, want) { return F.langName(c) === F.langName(want); };
   var ASPECT = [['fit', 'Original'], ['fill', 'Llenar la pantalla'], ['auto', 'Automática de la TV']];
@@ -422,7 +423,7 @@
       if (!keep) { focus = 'seek'; fa.off(); } if (panel !== 'osd') show('osd'); stay(); draw(); label();
       clearTimeout(seekT); seekT = setTimeout(function () { var t = target; pl.seek(t, function () { target = null; }); setTimeout(function () { target = null; }, 2500); }, 600);
     }
-    function exit() { save(); if (live) { F.app.back('tv'); } else { pl.stop(); F.app.back(); } }
+    function exit() { save(); if (live && F.app.from() === 'search') { pl.stop(); F.app.back(); } else if (live) { F.app.back('tv'); } else { pl.stop(); F.app.back(); } }
 
     s.key = function (k, rep) {
       if (panel === 'list' || panel === 'groups') {

@@ -3,6 +3,8 @@
 Kotlin + Jetpack Compose (Material 3 Expressive) + Media3. Una sola APK para móvil, tablet y Android TV; en una tele se abre la interfaz de mando (`m.tv`, forzable en Ajustes › Aspecto › Interfaz). Android 8 o posterior. Interfaz en español de España.
 
 - `data/`: listas, guía, red y almacenamiento. Mismas reglas que `../app/js` (source, m3u, epg, store): si cambia una, revisa la otra.
+- `data/Header.kt`, `data/Ink.kt` y `ui/Groups.kt`: calidad leída del archivo, logos aclarados y gestor de grupos. Mismas reglas que `../app/js/header.js`, `ink.js` y `F.grp`.
+- El estado de la búsqueda y de la videoteca se crea en `Root`, por encima del reproductor: si baja de ahí, se pierde al volver de un canal.
 - `SteadyTs.kt`: reabre por debajo un directo MPEG-TS cortado y descarta lo que el servidor repite.
 - `Playback.kt`: ExoPlayer con direcciones alternativas, reintentos y otras copias del canal; mide los fps con las marcas de tiempo que entran al decodificador, no con lo que se pinta: un equipo lento se salta fotogramas y daría menos. Los textos siguen las reglas de `../CLAUDE.md`. `AppModel.kt`: estado y acciones. `ui/`: pantallas.
 - `ui/Tv*.kt`: interfaz de tele, en un lienzo fijo de 960 dp. `PairServer.kt` y `assets/movil.html`: alta desde el móvil por QR; `movil.html` es copia de `../app/service/page.html`, cámbialas a la vez.
@@ -19,11 +21,11 @@ Kotlin + Jetpack Compose (Material 3 Expressive) + Media3. Una sola APK para mó
 ## Límites
 
 - **La firma no está en el repositorio** (que es público): vive en `~/viniptv-firma`. Si se pierde, no se podrá actualizar la app instalada sin borrarla.
-- No cambies `applicationId`, los nombres de `Store` ni los campos de `Model.kt` sin valor por defecto: se perderían las listas guardadas.
+- El identificador es `es.macxado.viniptv` (hasta la 1.0.1 fue `es.vini.viniptv`, que Android trata como otra app). No cambies `applicationId`, los nombres de `Store` ni los campos de `Model.kt` sin valor por defecto: se perderían las listas guardadas.
 - Media3 va en la misma versión que `org.jellyfin.media3:media3-ffmpeg-decoder` (audio AC-3, E-AC-3, MP2, DTS por software; GPL-3.0).
 - Material 3 se queda en 1.5.0-alpha18 mientras compileSdk sea 36: la 1.5.0 pide Android 37 y AGP 9.1.
 - El registro de errores nunca muestra usuarios ni contraseñas (`Log.clean`).
-- Al subir de versión: `versionCode` y `versionName` en `app/build.gradle.kts`.
+- La versión es la misma que la de Samsung: `versionName` en `app/build.gradle.kts`; `versionCode` se calcula de ella.
 
 ## Diseño
 
@@ -47,4 +49,5 @@ Identidad de `../DESIGN.md`. De serie, Medianoche oscuro: el latón solo marca �
 - El símbolo de `ic_splash.xml` mide 104 dp y va centrado: `Intro` lo recoge en ese punto exacto. Si cambia uno, cambia el otro.
 - Al salir con un vídeo en marcha (Inicio o Atrás) pasa a la ventana flotante, salvo en Android TV o si se desactiva en Ajustes. `videoAt` indica de dónde sale.
 - Hueco superior: usar `topPadding()`, no `statusBarsPadding()`. Con la barra de estado oculta sigue respetando la cámara. Un diálogo nuevo necesita `QuietBar()` dentro, porque es otra ventana.
+- En el móvil se cambia de sección deslizando (`HorizontalPager` en `Root`). Lo que se desplaza en horizontal dentro de una sección no la cambia al llegar a su tope (`Stay`), y el vídeo solo se dibuja en la sección elegida.
 - En el móvil, «Cambiar la vista» va en la cabecera de cada sección; en Directo con un canal abierto, en el menú del canal. La búsqueda está solo en la barra inferior.

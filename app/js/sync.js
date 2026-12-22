@@ -4,7 +4,7 @@
      perfil/<perfil>                 {n, c}
      lista/<lista>                   datos de acceso
      aj/<ajuste>                     ajustes de la casa          aj/<perfil>/<ajuste>   ajustes del perfil
-     d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto
+     d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go grupos fijados
                        /v/<tipo>/<id> título favorito   vo orden   p/<id> progreso */
 (function (F) {
   'use strict';
@@ -40,6 +40,7 @@
         if (u.recent.length) put(b + 'r', u.recent);
         put(b + 'c', s.lastCh[store.ukey(l.id, p.id)]);
         Object.keys(u.hidden).forEach(function (g) { put(b + 'h/' + g, 1); });
+        Object.keys(u.names).forEach(function (g) { put(b + 'g/' + g, u.names[g]); }); if (u.pins.length) put(b + 'go', u.pins);
         u.vfav.forEach(function (f) { put(b + 'v/' + f.k + '/' + f.it.id, thin(f.it)); }); if (u.vfav.length) put(b + 'vo', u.vfav.map(function (f) { return f.k + '/' + f.it.id; }));
         Object.keys(u.prog).forEach(function (i) { var g = u.prog[i]; if (g.it) put(b + 'p/' + i, { t: Math.round(g.t), d: Math.round(g.d), at: g.at, done: g.done ? 1 : 0, k: g.k, it: thin(g.it), s: g.ep ? g.ep.s : 0, e: g.ep ? g.ep.e : 0 }); });
       });
@@ -95,6 +96,8 @@
         else if (a[3] === 'fo') order[b + 'f'] = { l: u.fav, v: v, id: function (y) { return y; } };
         else if (a[3] === 'r') u.recent = Array.isArray(v) ? v.slice(0, 40) : [];
         else if (a[3] === 'c') { if (v) s.lastCh[store.ukey(a[2], a[1])] = v; else delete s.lastCh[store.ukey(a[2], a[1])]; }
+        else if (a[3] === 'g') { if (v) u.names[id] = String(v); else delete u.names[id]; }
+        else if (a[3] === 'go') u.pins = Array.isArray(v) ? v : [];
         else if (a[3] === 'h') { if (v) u.hidden[id] = 1; else delete u.hidden[id]; }
         else if (a[3] === 'v') {
           p = id.slice(id.indexOf('/') + 1); for (i = 0; i < u.vfav.length; i++) if (u.vfav[i].k === a[4] && u.vfav[i].it.id === p) break;

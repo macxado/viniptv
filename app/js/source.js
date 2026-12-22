@@ -80,6 +80,7 @@
       if (pl.type === 'xtream' && !d.chans.length && pl.count) throw new Error('El servidor no ha enviado ningún canal. Se conserva la lista anterior');
       d.t = Date.now();
       pl.updated = d.t; pl.count = d.chans.length;
+      if (pl.type === 'm3u') { pl.movies = (d.mc || []).reduce(function (n, g) { return n + g.c; }, 0); pl.shows = (d.sc || []).reduce(function (n, g) { return n + g.c; }, 0); pl.counted = d.t; }
       F.store.savePlaylist(pl);
       return F.store.put(pl.id + ':live', d).then(function () { if (src.pl && src.pl.id === pl.id) use(pl, d); return d; });
     });
@@ -140,6 +141,7 @@
     src.groups = d.groups.filter(function (g) { g.c = cnt[g.id] || 0; return g.c; });
     src.kinds = { movie: d.movie, series: d.series };
     src.mem = {};
+    if (techOf !== pl.id) src.loadTech(pl);
     F.epg.reset(pl);
     F.emit('source');
   }
@@ -171,7 +173,7 @@
   src.liveGroups = function () {
     var u = F.store.user(src.pl && src.pl.id);
     return [{ id: 'fav', n: 'Favoritos', ic: 'star', c: src.channels('fav').length }, { id: 'recent', n: 'Recientes', ic: 'clock', c: src.channels('recent').length }, { id: '*', n: 'Todos los canales', ic: 'tv', c: src.channels('*').length }]
-      .concat((src.groups || []).filter(function (g) { return !u.hidden[g.id]; }));
+      .concat(F.grp.shown('live', F.grp.dress('live', src.groups || [])));
   };
 
   /* URL de directo. Devuelve las alternativas en orden de intento. */
@@ -234,8 +236,8 @@
   }
   function slim(kind, s) {
     return kind === 'movie'
-      ? { id: 'x' + s.stream_id, i: s.stream_id, n: String(s.name || '').trim(), l: img(s.stream_icon), r: parseFloat(s.rating) || 0, x: s.container_extension || 'mp4', y: String(s.year || '').slice(0, 4) }
-      : { id: 'x' + s.series_id, i: s.series_id, n: String(s.name || '').trim(), l: img(s.cover), r: parseFloat(s.rating) || 0, y: String(s.releaseDate || s.release_date || '').slice(0, 4) };
+      ? { id: 'x' + s.stream_id, i: s.stream_id, n: String(s.name || '').trim(), l: img(s.stream_icon), r: parseFloat(s.rating) || 0, x: s.container_extension || 'mp4', g: String(s.category_id || ''), y: String(s.year || '').slice(0, 4) }
+      : { id: 'x' + s.series_id, i: s.series_id, n: String(s.name || '').trim(), l: img(s.cover), r: parseFloat(s.rating) || 0, g: String(s.category_id || ''), y: String(s.releaseDate || s.release_date || '').slice(0, 4) };
   }
   src.vodCats = function (kind) {
     if (src.pl.type === 'm3u') return Promise.resolve(src.data[kind === 'movie' ? 'mc' : 'sc'] || []);
@@ -243,6 +245,50 @@
       return api(src.pl, kind === 'movie' ? 'get_vod_categories' : 'get_series_categories').then(function (l) { return arr(l).map(function (c) { return { id: String(c.category_id), n: c.category_name || 'Sin nombre' }; }); });
     });
   };
+  /* ---- Grupos: ocultos, con otro nombre y fijados arriba ----
+     Clave: la del canal tal cual; las demás, «movie/…» y «series/…». En una M3U el número del grupo cambia al actualizar: vale el nombre. */
+  var grp = F.grp = {};
+  function me() { return F.store.user(src.pl && src.pl.id); }
+  grp.key = function (kind, g) { return kind === 'live' ? g.id : kind + '/' + (src.pl.type === 'm3u' ? g.o || g.n : g.id); };
+  grp.dress = function (kind, l) {
+    var u = me(), at = {}; if (!u.pins.length && !Object.keys(u.names).length) return l;
+    u.pins.forEach(function (k, i) { at[k] = i; });
+    return l.map(function (g, i) { var k = grp.key(kind, g), n = u.names[k], o = g; if (n) { o = {}; Object.keys(g).forEach(function (q) { o[q] = g[q]; }); o.n = n; o.o = g.n; } return { g: o, i: at[k] === undefined ? 1e6 + i : at[k] }; })
+      .sort(function (a, b) { return a.i - b.i; }).map(function (x) { return x.g; });
+  };
+  grp.shown = function (kind, l) { var h = me().hidden; return l.filter(function (g) { return !h[grp.key(kind, g)]; }); };
+  function kept() { F.store.saveUser(src.pl.id); }
+  /* Cambia si se oculta, renombra o fija algo, aquí o en otro dispositivo */
+  grp.sign = function () { var u = me(); return JSON.stringify([src.pl.id, Object.keys(u.hidden), u.names, u.pins]); };
+  grp.hide = function (ks, on) { var h = me().hidden; ks.forEach(function (k) { if (on) h[k] = 1; else delete h[k]; }); kept(); };
+  grp.name = function (k, n) { if (n) me().names[k] = n; else delete me().names[k]; kept(); };
+  grp.pin = function (k, to) { var p = me().pins, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); if (to !== null) p.splice(to === undefined ? p.length : to, 0, k); kept(); };
+  /* Catálogo entero sin los grupos ocultos, para buscar */
+  src.findable = function (kind) {
+    var h = me().hidden; if (!Object.keys(h).some(function (k) { return k.indexOf(kind + '/') === 0; })) return src.vodAll(kind);
+    if (src.pl.type !== 'm3u') return src.vodAll(kind).then(function (l) { return l.filter(function (x) { return !h[kind + '/' + x.g]; }); });
+    return src.vodCats(kind).then(function (l) { return Promise.all(grp.shown(kind, l).map(function (c) { return src.vodItems(kind, c.id); })); }).then(function (l) { return [].concat.apply([], l); });
+  };
+  /* Cuántas películas y series tiene la lista. Una vez por actualización; se cuenta al vuelo, sin guardar ni interpretar el catálogo. */
+  src.tally = function (pl) {
+    if (pl.type !== 'xtream' || !pl.updated || pl.counted >= pl.updated) return Promise.resolve(false);
+    var t = pl.updated;
+    function n(action, key) {
+      var pat = '"' + key + '"', at = 0, c = 0, i;
+      return F.net.stream(src.base(pl) + '/player_api.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + '&action=' + action, src.ua(pl), function (b) {
+        for (i = 0; i < b.length; i++) if (b[i] === pat.charCodeAt(at)) { if (++at === pat.length) { c++; at = 0; } } else at = b[i] === 34 ? 1 : 0;
+      }).then(function () { return c; });
+    }
+    return n('get_vod_streams', 'stream_id').then(function (m) { return n('get_series', 'series_id').then(function (s) { var p = F.store.playlist(pl.id); if (!p) return false; p.movies = m; p.shows = s; p.counted = t; F.store.set({}); return true; }); });
+  };
+
+  /* ---- Calidad de películas y series: lo ya averiguado en esta lista ---- */
+  var tech = {}, techOf = null;
+  src.tech = function (id) { return techOf === (src.pl && src.pl.id) ? tech[id] : null; };
+  src.loadTech = function (pl) { techOf = pl.id; tech = {}; F.store.get(pl.id + ':tec').then(function (v) { if (v && techOf === pl.id) Object.keys(v).forEach(function (k) { if (!tech[k]) tech[k] = v[k]; }); }); };
+  src.keepTech = function (ids, t) { ids.forEach(function (i) { delete tech[i]; tech[i] = t; }); var k = Object.keys(tech); k.slice(0, Math.max(0, k.length - 800)).forEach(function (i) { delete tech[i]; }); F.store.put(techOf + ':tec', tech); };
+  src.resOf = function (x) { var t = src.tech(x.id); return F.header.titleRes(x.n) || (t ? F.header.res(t) : ''); };
+
   src.vodItems = function (kind, cat) {
     if (src.pl.type === 'm3u') return F.store.get(src.pl.id + ':vod:' + kind + ':' + cat).then(function (l) { return l || []; });
     return cached('items:' + kind + ':' + cat, ttl_(), function () {
@@ -259,7 +305,7 @@
         return cs.reduce(function (a, c) { return a.then(function () { return src.vodItems(kind, c.id); }).then(function (l) { out = out.concat(l); }); }, Promise.resolve()).then(function () { return out; });
       });
     }
-    return cached('all:' + kind, ttl_(), function () {
+    return cached('all2:' + kind, ttl_(), function () {
       return api(pl, kind === 'movie' ? 'get_vod_streams' : 'get_series').then(function (l) { return arr(l).map(function (s) { return slim(kind, s); }); });
     });
   };
@@ -275,7 +321,7 @@
     }
     if (kind === 'movie') return api(pl, 'get_vod_info', '&vod_id=' + it.i).then(function (r) {
       var f = (r && r.info) || {}, d = (r && r.movie_data) || {};
-      return { plot: f.plot || f.description || '', genre: f.genre || '', cast: f.cast || f.actors || '', dir: f.director || '', y: String(f.releasedate || f.release_date || it.y || '').slice(0, 4), dur: (+f.duration_secs || 0) * 1000, bd: backdrop(f.backdrop_path), l: img(f.movie_image) || it.l, x: d.container_extension, r: parseFloat(f.rating) || it.r };
+      return { plot: f.plot || f.description || '', genre: f.genre || '', cast: f.cast || f.actors || '', dir: f.director || '', y: String(f.releasedate || f.release_date || it.y || '').slice(0, 4), dur: (+f.duration_secs || 0) * 1000, bd: backdrop(f.backdrop_path), l: img(f.movie_image) || it.l, x: d.container_extension, r: parseFloat(f.rating) || it.r, tech: F.header.told(f), yt: F.header.yt(f.youtube_trailer || f.trailer) };
     });
     return api(pl, 'get_series_info', '&series_id=' + it.i).then(function (r) {
       var f = (r && r.info) || {}, by = {}, eps = (r && r.episodes) || {};
@@ -283,10 +329,10 @@
         arr(l).forEach(function (e) {
           var s = +e.season || 1, inf = e.info && !Array.isArray(e.info) ? e.info : {};
           var t = String(e.title || '').replace(/^.*?S\d+\s*E\d+\s*[-–:.]*\s*/i, '').trim();
-          (by[s] = by[s] || []).push({ id: 'e' + e.id, s: s, e: +e.episode_num || (by[s].length + 1), n: t || 'Episodio ' + e.episode_num, p: inf.plot || '', l: img(inf.movie_image), dur: (+inf.duration_secs || 0) * 1000, u: pl.server + '/series/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + e.id + '.' + (e.container_extension || 'mp4') });
+          (by[s] = by[s] || []).push({ id: 'e' + e.id, s: s, e: +e.episode_num || (by[s].length + 1), n: t || 'Episodio ' + e.episode_num, p: inf.plot || '', l: img(inf.movie_image), dur: (+inf.duration_secs || 0) * 1000, tech: F.header.told(inf), u: pl.server + '/series/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + e.id + '.' + (e.container_extension || 'mp4') });
         });
       });
-      return { plot: f.plot || '', genre: f.genre || '', cast: f.cast || '', y: String(f.releaseDate || f.release_date || it.y || '').slice(0, 4), bd: backdrop(f.backdrop_path), l: img(f.cover) || it.l, r: parseFloat(f.rating) || it.r, seasons: seasons(by) };
+      return { plot: f.plot || '', genre: f.genre || '', cast: f.cast || '', y: String(f.releaseDate || f.release_date || it.y || '').slice(0, 4), bd: backdrop(f.backdrop_path), l: img(f.cover) || it.l, r: parseFloat(f.rating) || it.r, yt: F.header.yt(f.youtube_trailer || f.trailer), seasons: seasons(by) };
     });
   };
   function seasons(by) {
