@@ -104,7 +104,7 @@ La función es nueva y se ha probado con un receptor simulado, todavía no con u
 
 ### TV Samsung
 
-El `.wgt` no va firmado: se instala con una herramienta que lo firme con un certificado propio, como [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) o Tizen Studio. Actualizar encima de la versión instalada conserva las listas; desinstalar las borra.
+El `.wgt` no va firmado: se instala con una herramienta que lo firme con un certificado propio, como [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) o Tizen Studio. Apps2Samsung se instala en el móvil (también en un ordenador) e indica cada paso. Actualizar encima de la versión instalada conserva las listas; desinstalar las borra.
 
 ### Android y Android TV
 
