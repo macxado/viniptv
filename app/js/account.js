@@ -36,7 +36,7 @@
     function open() {
       var me = ++run, name = 'Samsung TV'; F.clear(hole); addr.textContent = cod.textContent = ''; say('Preparando el código…'); buttons(false);
       try { name = 'TV ' + webapis.productinfo.getModel(); } catch (x) {}
-      F.sync.call('/api/enlace', { nombre: name, tipo: 'tizen' }).then(function (r) {
+      F.sync.call('/api/enlace', { nombre: name, tipo: 'tizen', equipo: F.sync.device(), listas: F.store.set().playlists.length }).then(function (r) {
         if (me !== run) return;
         hole.appendChild(F.qrCanvas(r.url, 560)); addr.textContent = 'o entra en ' + r.web; cod.textContent = r.codigo; say('Esperando confirmación…'); wait(me, r.secreto, 0);
       }).catch(function (x) { if (me === run) { F.log('Conectar la cuenta', x); fail(x.message + '.'); } });

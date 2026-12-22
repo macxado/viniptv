@@ -27,6 +27,8 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; LOG.write(f"{self.path} UA={self.headers.get('User-Agent')}\n")
+        if u.path == '/latest':                                            # versión inventada para -Pnovedades=http://10.0.2.2:8099/latest
+            return self.send(json.dumps({'tag_name': 'v9.9.9', 'body': '* Versión de prueba', 'assets': [{'name': 'VINIPTV-9.9.9.apk', 'size': 9, 'digest': 'sha256:' + '0' * 64, 'browser_download_url': 'http://10.0.2.2:8099/no.apk'}]}).encode())
         if u.path == '/player_api.php': return self.send(json.dumps(self.api(q)).encode())
         f = u.path.split('/')[-1]
         if u.path.startswith('/live/'):
@@ -41,8 +43,16 @@ class H(BaseHTTPRequestHandler):
         p = (f if u.path.startswith('/seg/') else 'v.mkv' if u.path.startswith(('/movie/', '/series/')) else 'a.ts' if u.path.startswith('/timeshift/') else '')
         if not p or not os.path.exists(D + '/' + p): return self.send(b'no', code=404)
         b = open(D + '/' + p, 'rb').read(); r = self.headers.get('Range')
+        if f.startswith('61.'): return self.slow(b, int(r[6:].split('-')[0]) if r else 0)      # «Película 12» baja despacio, para probar las descargas
         if r: a = int(r[6:].split('-')[0]); return self.send(b[a:], 'video/x-matroska', 206, [('Content-Range', f'bytes {a}-{len(b) - 1}/{len(b)}')])
         self.send(b, 'video/mp2t' if p.endswith('ts') else 'video/x-matroska', extra=[('Accept-Ranges', 'bytes')])
+    def slow(self, b, a):
+        self.send_response(206 if a else 200); self.send_header('Content-Type', 'video/x-matroska'); self.send_header('Content-Length', str(len(b) - a)); self.send_header('Accept-Ranges', 'bytes')
+        if a: self.send_header('Content-Range', f'bytes {a}-{len(b) - 1}/{len(b)}')
+        self.end_headers()
+        try:
+            for k in range(a, len(b), 1 + len(b) // 300): self.wfile.write(b[k:min(len(b), k + 1 + len(b) // 300)]); time.sleep(.1)
+        except OSError: self.close_connection = True
     def live(self, f):
         """Como un panel de verdad: sin longitud ni final, y a ritmo de emisión tras un primer empujón."""
         self.send_response(200); self.send_header('Content-Type', 'video/mp2t'); self.send_header('Connection', 'close'); self.end_headers(); self.close_connection = True
@@ -71,7 +81,7 @@ class H(BaseHTTPRequestHandler):
         if a.endswith('categories'): return [{'category_id': '1', 'category_name': 'General'}, {'category_id': '2', 'category_name': 'Otros'}]
         if a == 'get_live_streams': return [{'num': i + 1, 'name': 'Faro Música HD' if i == 11 else N[i % 6] + (f' {i // 6 + 1}' if i > 5 else ''), 'stream_id': 1000 + i, 'category_id': str(1 + i % 2), 'tv_archive': 1, 'tv_archive_duration': 3} for i in range(60)]
         if a in ('get_short_epg', 'get_simple_data_table'):
-            t = now // 1800 * 1800 - 7200; return {'epg_listings': [{'start_timestamp': t + 1800 * k, 'stop_timestamp': t + 1800 * (k + 1), 'title': e(P[(k + int(q['stream_id'])) % 5]), 'description': e('Descripción de prueba.')} for k in range(40)]}
+            t = now // 1800 * 1800 - (7200 if a == 'get_short_epg' else 3 * 86400); return {'epg_listings': [{'start_timestamp': t + 1800 * k, 'stop_timestamp': t + 1800 * (k + 1), 'title': e(P[(k + int(q['stream_id'])) % 5]), 'description': e('Descripción de prueba.')} for k in range(12 if a == "get_short_epg" else 150)]}
         if a == 'get_vod_streams': return [{'stream_id': 50 + i, 'name': f'Película {i + 1}', 'container_extension': 'mkv', 'rating': 7} for i in range(12)]
         if a == 'get_series': return [{'series_id': 9, 'name': 'Serie de prueba'}]
         if a == 'get_vod_info': return {'info': {'plot': 'Película de prueba con dos audios y subtítulos.', 'duration_secs': 60}, 'movie_data': {'container_extension': 'mkv'}}

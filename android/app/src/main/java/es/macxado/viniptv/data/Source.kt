@@ -186,6 +186,8 @@ class Source(private val store: Store, private val net: Net) {
     }
     /** [h]: horas; -1, al abrir la app; 0, solo a mano. */
     fun old(h: Int, t: Long, opening: Boolean = false) = if (h < 0) opening else h > 0 && System.currentTimeMillis() - t > h * 3_600_000L
+    /** La lista tiene canales con programas anteriores. */
+    val hasPast by derivedStateOf { live?.chans.orEmpty().any { it.a > 0 } }
     fun close() { playlist = null; live = null; raw = emptyList(); byKey = emptyMap() }
     /** La lista guardada cambió sin volver a descargarla (por ejemplo, el formato que funciona). */
     fun touch(p: Playlist) { if (playlist?.id == p.id) playlist = p; store.savePlaylist(p) }
@@ -196,6 +198,7 @@ class Source(private val store: Store, private val net: Net) {
             ALL -> if (u.hidden.isEmpty()) l else l.filter { it.g !in u.hidden }
             FAV -> u.fav.mapNotNull { byKey[it] }
             RECENT -> u.recent.mapNotNull { byKey[it] }
+            PAST -> l.filter { it.a > 0 && it.g !in u.hidden }
             else -> l.filter { it.g == gid }
         }
     }
@@ -220,30 +223,33 @@ class Source(private val store: Store, private val net: Net) {
             (pick(p, here) + (if (how == "list") emptyList() else lists.filter { it.id != p.id }.flatMap { o -> store.get(o.id + "-directo", LiveData.serializer())?.let { pick(o, it.chans) }.orEmpty() })).take(8) } }
     fun canArchive(ch: Channel, p: Programme, now: Long = System.currentTimeMillis()) = ch.a > 0 && p.start < now && p.start > now - ch.a * 86_400_000L
 
-    /** Los paneles Xtream aceptan una de estas dos direcciones, o las dos. */
-    fun archiveUrls(p: Playlist, ch: Channel, pr: Programme): List<String> { val a = archiveUrl(p, ch, pr); if (ch.ct != "xtream") return listOf(a)
-        val (mins, at) = a.substringAfter("/timeshift/").split('/').let { it[2] to it[3] }
-        return listOf(a, "${base(p)}/streaming/timeshift.php?username=${enc(p.user)}&password=${enc(p.pass)}&stream=${ch.i}&start=$at&duration=$mins") }
-    fun archiveUrl(p: Playlist, ch: Channel, pr: Programme, now: Long = System.currentTimeMillis() / 1000): String {
+    /** Direcciones para ver un programa ya emitido, por orden de preferencia. Un panel Xtream acepta una, dos o las tres. */
+    fun archiveUrls(p: Playlist, ch: Channel, pr: Programme, now: Long = System.currentTimeMillis() / 1000): List<Attempt> {
         val s = pr.start / 1000; val e = pr.end / 1000; val mins = (e - s + 59) / 60 + 5
-        fun stamp(off: Long) = Calendar.getInstance(TimeZone.getTimeZone("UTC")).run { timeInMillis = (s + off) * 1000; String.format(java.util.Locale.ROOT, "%tF:%<tH-%<tM", this) }
-        if (ch.ct == "xtream") return path(p, "timeshift", "$mins/${stamp(p.info?.off ?: 0)}/${ch.i}.ts")
-        if (ch.ct == "xc") Regex("^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.\\w+)?$").find(ch.u)?.destructured?.let { (h, u, w, id) ->
-            return "$h/timeshift/$u/$w/$mins/${stamp(TimeZone.getDefault().getOffset(pr.start) / 1000L)}/$id.ts"
+        fun panel(h: String, u: String, w: String, id: String, off: Long): List<Attempt> {
+            val at = Calendar.getInstance(TimeZone.getTimeZone("UTC")).run { timeInMillis = (s + off) * 1000; String.format(java.util.Locale.ROOT, "%tF:%<tH-%<tM", this) }
+            return listOf(Attempt("$h/timeshift/$u/$w/$mins/$at/$id.ts"), Attempt("$h/timeshift/$u/$w/$mins/$at/$id.m3u8", true), Attempt("$h/streaming/timeshift.php?username=$u&password=$w&stream=$id&start=$at&duration=$mins"))
         }
-        if ((ch.ct.startsWith("flussonic") || ch.ct.startsWith("fs")) && ".m3u8" in ch.u) return ch.u.replace(Regex("/([^/.]+)\\.m3u8")) { "/${it.groupValues[1]}-$s-${e - s}.m3u8" }
-        if (ch.cs.isNotEmpty()) return fill(ch.cs, s, e, now).let { if (it.startsWith("http", true)) it else if (it.startsWith("?") && '?' in ch.u) ch.u + "&" + it.drop(1) else ch.u + it }
-        return ch.u + (if ('?' in ch.u) "&" else "?") + "utc=$s&lutc=$now"
+        if (ch.ct == "xtream") return panel(base(p), enc(p.user), enc(p.pass), ch.i, p.info?.off ?: 0)
+        // Una M3U sacada de un panel Xtream se reconoce por sus direcciones, aunque no diga cómo es su archivo.
+        if (ch.ct == "xc" || ch.cs.isEmpty() && ch.ct in PLAIN) XC.find(ch.u)?.destructured?.let { (h, u, w, id) -> return panel(h, u, w, id, TimeZone.getDefault().getOffset(pr.start) / 1000L) }
+        val url = when {
+            (ch.ct.startsWith("flussonic") || ch.ct.startsWith("fs")) && ".m3u8" in ch.u -> ch.u.replace(Regex("/([^/.]+)\\.m3u8")) { "/${it.groupValues[1]}-$s-${e - s}.m3u8" }
+            (ch.ct.startsWith("flussonic") || ch.ct.startsWith("fs")) && Regex("/mpegts(\\?|$)").containsMatchIn(ch.u) -> ch.u.replace(Regex("/mpegts(?=\\?|$)"), "/timeshift_abs-$s.ts")
+            ch.cs.isNotEmpty() -> fill(ch.cs, s, e, now).let { if (it.startsWith("http", true)) it else if (it.startsWith("?") && '?' in ch.u) ch.u + "&" + it.drop(1) else ch.u + it }
+            else -> ch.u + (if ('?' in ch.u) "&" else "?") + "utc=$s&lutc=$now"
+        }
+        return listOf(Attempt(url, ".m3u8" in url))
     }
+    /** Variables de las listas M3U: {utc}, ${start}, {duration:60}, {utc:Y-m-d:H-M}… */
     private fun fill(t: String, s: Long, e: Long, now: Long): String {
-        val d = Calendar.getInstance().apply { timeInMillis = s * 1000 }; fun f(p: String) = String.format(java.util.Locale.ROOT, p, d)
-        val v = mapOf("utc" to s, "start" to s, "utcend" to e, "end" to e, "lutc" to now, "now" to now, "timestamp" to now, "duration" to e - s, "offset" to now - s,
-            "Y" to f("%tY"), "m" to f("%tm"), "d" to f("%td"), "H" to f("%tH"), "M" to f("%tM"), "S" to f("%tS"))
-        return Regex("\\$?\\{(\\w+)(?::(\\d+))?\\}").replace(t) { m ->
-            val k = m.groupValues[1]; val x = v[k]; val div = m.groupValues[2].toLongOrNull()
-            if (x == null) m.value else if (div != null && div > 0 && x is Long && (k == "duration" || k == "offset")) "${x / div}" else "$x"
-        }
+        fun date(at: Long, f: String) = Calendar.getInstance().run { timeInMillis = at * 1000; f.map { c -> if (c in "YmdHMS") String.format(java.util.Locale.ROOT, "%t$c", this) else "$c" }.joinToString("") }
+        val v = mapOf("utc" to s, "start" to s, "utcend" to e, "end" to e, "lutc" to now, "now" to now, "timestamp" to now, "duration" to e - s, "offset" to now - s)
+        return Regex("\\$?\\{(\\w+)(?::([^}]+))?\\}").replace(t) { m -> val k = m.groupValues[1]; val f = m.groupValues[2]; val x = v[k]; val div = f.toLongOrNull()
+            if (k.length == 1 && k in "YmdHMS") date(s, k) else if (x == null) m.value else if (f.isEmpty()) "$x" else if (k == "duration" || k == "offset") "${if (div != null && div > 0) x / div else x}" else date(x, f) }
     }
+    /** Dirección de una descarga; [n] va cambiando de servidor en cada intento. */
+    fun fileUrl(p: Playlist, from: String, n: Int) = bases(p).let { path(p, from.substringBefore('/'), from.substringAfter('/'), it[n % it.size]) }
     fun movieUrl(p: Playlist, m: VodItem, ext: String = "") = m.u.ifEmpty { path(p, "movie", m.i + "." + ext.ifEmpty { m.x.ifEmpty { "mp4" } }) }
 
     /* ---- Películas y series ---- */
@@ -342,7 +348,10 @@ class Source(private val store: Store, private val net: Net) {
     private fun seasons(l: List<Episode>) = l.groupBy { it.s }.toList().sortedBy { (s, _) -> if (s == 0) 999 else s }.map { (s, e) -> Season(s, e.sortedBy { it.e }) }
 
     companion object {
+        private val XC = Regex("^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.\\w+)?$"); private val PLAIN = setOf("", "1", "true", "default", "append", "timeshift")
         const val ALL = "*"; const val FAV = "fav"; const val RECENT = "recent"
+        /** Canales con programas anteriores. */
+        const val PAST = "past"
 
         /** Acepta «servidor:puerto», direcciones con /c/, player_api.php o un get.php completo. */
         fun parseServer(s0: String): String {

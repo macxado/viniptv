@@ -35,9 +35,13 @@ import kotlin.math.abs
 @Serializable data class Mark(val h: Long, val t: Long)
 @Serializable data class Shadow(val rev: Long = 0, val m: Map<String, Mark> = emptyMap(), val p: Set<String> = emptySet())
 @Serializable data class Change(val k: String, val v: JsonElement = JsonNull, val t: Long)
-@Serializable private data class Push(val desde: Long, val cambios: List<Change>, val ahora: Long, val espera: Int = 0)
+@Serializable private data class Push(val desde: Long, val cambios: List<Change>, val ahora: Long, val espera: Int = 0, val equipo: String = "")
 @Serializable data class Pull(val rev: Long, val cambios: List<Change>, val ahora: Long)
 @Serializable data class LinkCode(val codigo: String, val secreto: String, val url: String, val web: String)
+/** Huella de un dato que no debe salir del equipo. */
+fun digest(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(("viniptv " + s).toByteArray()).joinToString("") { "%02x".format(it) }
+/** Código a la espera de que se confirme en la web. Se guarda: Android puede cerrar la app mientras se está en el navegador. */
+@Serializable data class LinkWait(val code: LinkCode? = null, val at: Long = 0)
 @Serializable data class LinkState(val estado: String, val token: String = "", val correo: String = "")
 
 /** Qué cambió al recibir datos, para refrescar solo eso. */
@@ -48,7 +52,7 @@ data class Did(val open: Boolean = false, val epg: Boolean = false)
  * Lo que se comparte se aplana en claves; se guarda una huella con fecha de cada una y se envían las que cambian. Gana el cambio más reciente.
  * La tele Samsung usa las mismas claves (app/js/sync.js, donde está la lista): si cambias una, cambia la otra.
  */
-class Sync(private val store: Store, private val src: Source, http: OkHttpClient, private val scope: CoroutineScope, private val base: String = BuildConfig.CUENTA, private val show: (Did) -> Unit) {
+class Sync(private val store: Store, private val src: Source, http: OkHttpClient, private val scope: CoroutineScope, private val base: String = BuildConfig.CUENTA, private val device: String = "", private val show: (Did) -> Unit) {
     private val http = http.newBuilder().readTimeout(45, TimeUnit.SECONDS).build()
     private var seat by mutableStateOf(store.load("cuenta", Seat.serializer()) ?: Seat())
     private var sh = store.load("sombra", Shadow.serializer()) ?: Shadow()
@@ -149,7 +153,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     private suspend fun loop() { var fails = 0
         while (on) {
             val send = batch(diff()); if (send.isEmpty() && !awake) return
-            val push = Push(sh.rev, send, now(), if (send.isEmpty()) 25 else 0)
+            val push = Push(sh.rev, send, now(), if (send.isEmpty()) 25 else 0, device)
             val r = try {
                 if (send.isNotEmpty()) sync(push) else coroutineScope { val poll = async { runCatching { sync(push) } }; select { poll.onAwait { it }; kick.onReceive { null } }.also { poll.cancel() } }?.getOrThrow() ?: continue
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
@@ -173,13 +177,13 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     fun wake() { awake = true; run() }
     fun rest() { awake = false; run() }
 
-    suspend fun code(name: String, kind: String) = json.decodeFromString(LinkCode.serializer(), post("/api/enlace", buildJsonObject { put("nombre", name); put("tipo", kind) }.toString()))
+    suspend fun code(name: String, kind: String) = json.decodeFromString(LinkCode.serializer(), post("/api/enlace", buildJsonObject { put("nombre", name); put("tipo", kind); put("equipo", device); put("listas", store.settings.playlists.size) }.toString()))
     suspend fun state(secret: String) = json.decodeFromString(LinkState.serializer(), post("/api/enlace/estado", buildJsonObject { put("secreto", secret) }.toString()))
 
     /** Primer enlace: manda lo que ya haya en la cuenta y lo de este dispositivo se suma. */
     suspend fun join(token: String, mail: String) {
         job?.cancel(); seat = Seat(token, mail); sh = Shadow()
-        val r = try { sync(Push(0, emptyList(), System.currentTimeMillis())) } catch (e: Exception) { seat = Seat(); throw e }
+        val r = try { sync(Push(0, emptyList(), System.currentTimeMillis(), equipo = device)) } catch (e: Exception) { seat = Seat(); throw e }
         clock(r); val had = r.cambios.associate { it.k to it.v }
         store.settings.playlists.forEach { p -> if (had["lista/${p.id}"].let { it == null || it == JsonNull }) had.entries.firstOrNull { (k, v) -> k.startsWith("lista/") && v is JsonObject && store.playlist(k.substring(6)) == null && same(p, Playlist("", v.str("type"), server = v.str("server"), user = v.str("user"), pass = v.str("pass"), url = v.str("url"))) }?.let { if ("lista/${p.id}" !in had) store.renamePlaylist(p.id, it.key.substring(6)) } }
         val f = flat(true)

@@ -66,6 +66,8 @@ class Store(private val dir: File, scope: CoroutineScope) {
         if (u.prog.size > 200) u = u.copy(prog = u.prog.entries.sortedByDescending { it.value.at }.take(200).associate { it.key to it.value })
         put(key, u); user = u; dirty()
     }
+    /** Lo mismo en una lista que quizá no sea la abierta. */
+    fun updateUserOf(id: String, f: (UserData) -> UserData) { if (id == listId) return updateUser(f); if (playlist(id) == null) return; val was = userOf(id, settings.pid); val u = f(was); if (u != was) { put(ukey(id, settings.pid), u); dirty() } }
     private fun put(k: String, u: UserData) { users[k] = u; save("$k-usuario", UserData.serializer(), u) }
     /** Aplica de una vez lo recibido de la cuenta. [gone] son datos de usuario que se borran; [stale], listas cuya copia descargada ya no vale. */
     fun commit(s: Settings, u: Map<String, UserData>, gone: List<String> = emptyList(), stale: List<String> = emptyList()) {
@@ -76,8 +78,9 @@ class Store(private val dir: File, scope: CoroutineScope) {
     fun addProfile(n: String): Profile { val used = settings.profs.map { it.c }; val p = Profile("u" + java.lang.Long.toString(System.currentTimeMillis(), 36) + (0..1295).random().toString(36), n.take(24), (0..5).firstOrNull { it !in used } ?: 5); update { it.copy(profs = it.profs + p) }; return p }
     fun dropProfile(pid: String) { var s = settings; if (s.profs.size < 2) return; if (s.pid == pid) s = s.swap(s.profs.first { it.id != pid }.id)
         val gone = s.playlists.map { ukey(it.id, pid) }; commit(s.copy(profs = s.profs.filter { it.id != pid }, perf = s.perf - pid, lastCh = s.lastCh - gone.toSet()), emptyMap(), gone) }
+    var renamed: (String, String) -> Unit = { _, _ -> }
     /** La misma lista ya estaba en la cuenta con otro identificador: se adopta aquel sin perder lo de aquí. */
-    fun renamePlaylist(a: String, b: String) { val s = settings; val old = s.profs.associate { ukey(a, it.id) to ukey(b, it.id) }; val u = s.profs.associate { ukey(b, it.id) to userOf(a, it.id) }
+    fun renamePlaylist(a: String, b: String) { renamed(a, b); val s = settings; val old = s.profs.associate { ukey(a, it.id) to ukey(b, it.id) }; val u = s.profs.associate { ukey(b, it.id) to userOf(a, it.id) }
         if (listId == a) listId = b
         commit(s.copy(playlists = s.playlists.map { if (it.id == a) it.copy(id = b) else it }, active = if (s.active == a) b else s.active, lastCh = s.lastCh.mapKeys { (k, _) -> old[k] ?: k }), u, old.keys.toList(), listOf(a)) }
 

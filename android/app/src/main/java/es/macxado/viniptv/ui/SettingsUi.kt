@@ -85,7 +85,9 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
 
         item { Section("Reproducción") }
         item { Toggle("Abrir con el último canal", s.resumeLast) { v -> set { it.copy(resumeLast = v) } } }
-        item { Toggle("Encadenar episodios", s.autoNext) { v -> set { it.copy(autoNext = v) } } }
+        item { Toggle("Encadenar episodios", s.autoNext, "También los programas anteriores de un canal.") { v -> set { it.copy(autoNext = v) } } }
+        item { Row_("Descargas", if (m.dl.all.isEmpty()) "" else bytes(m.dl.used), "Películas y episodios guardados en este dispositivo.") { m.pages += Page.Downloads } }
+        if (!tv && !PC) item { Toggle("Descargar solo con Wi-Fi", s.dlWifi) { v -> set { it.copy(dlWifi = v) }; m.dl.start() } }
         if (!tv) item { Toggle(if (PC) "Ventana flotante al minimizar" else "Ventana flotante al salir", s.pip, if (PC) "El vídeo continúa en una ventana pequeña, siempre visible." else "El vídeo continúa en una ventana al cambiar de aplicación.") { v -> set { it.copy(pip = v) } } }
         item { pick("Imagen", s.aspect, ASPECTS) { v -> set { it.copy(aspect = v) } } }
         item { pick("Salto al avanzar o retroceder", s.seekStep, listOf(10 to "10 segundos", 30 to "30 segundos", 60 to "1 minuto")) { v -> set { it.copy(seekStep = v) } } }
@@ -127,7 +129,7 @@ val BuildVersion = BuildConfig.VERSION_NAME
     val on = m.src.playlist?.id == p.id; val i = p.info; val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc
     fun options() { m.sheet = Sheet(p.name, buildList {
         if (!on) add(Option("Usar esta lista") { m.use(p) }); add(Option("Actualizar") { m.refresh(p) }); if (tv) add(Option("Editar con el móvil") { m.pages += Page.Pair(p) }); add(Option("Editar") { m.pages += Page.Form(p, false) })
-        add(Option("Eliminar", danger = true) { m.sheet = Sheet("¿Eliminar «${p.name}»?", listOf(Option("Eliminar", danger = true) { m.remove(p) }, Option("Cancelar")), body = "Se eliminarán también sus favoritos y su progreso" + everywhere(m)) })
+        add(Option("Eliminar", danger = true) { m.sheet = Sheet("¿Eliminar «${p.name}»?", listOf(Option("Eliminar", danger = true) { m.remove(p) }, Option("Cancelar")), body = "Se eliminarán también sus favoritos y su progreso" + everywhere(m) + if (m.dl.all.any { it.list == p.id && it.done }) " Las descargas se conservan en este dispositivo." else "") })
     }) }
     Lit(lit) { Column(Modifier.fillMaxWidth().padding(horizontal = if (tv) 0.dp else 20.dp, vertical = 5.dp).clip(if (tv) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge).background(focusFill(lit, if (on) color.surfaceContainerHigh else color.surfaceContainerLow)).clickable(src, if (tv) null else LocalIndication.current, enabled = tv || !on, onClickLabel = if (tv) "Opciones" else "Usar esta lista") { if (tv) options() else m.use(p) }.padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

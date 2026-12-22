@@ -82,10 +82,15 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
     }.sortedBy { it.start }
 
     /** Programación con días pasados, para el archivo. */
-    suspend fun full(ch: Channel): List<Programme> {
+    suspend fun full(ch: Channel) = whole(ch).also { past = ch.k to it }
+    private suspend fun whole(ch: Channel): List<Programme> {
         val p = src.playlist ?: return emptyList(); if (!p.xtream || ch.i.isEmpty()) return of(ch)
-        return try { conv(src.api(p, "get_simple_data_table", "&stream_id=" + ch.i)) } catch (e: NetError) { of(ch).ifEmpty { throw e } }
+        return try { conv(src.api(p, "get_simple_data_table", "&stream_id=" + ch.i)).ifEmpty { of(ch) } } catch (e: NetError) { Log.add("Guía de días anteriores", e); of(ch) }
     }
+    /** El programa que sigue a [pr] en el archivo; sin guía, la hora siguiente. */
+    fun after(ch: Channel, pr: Programme): Programme { val l = (past?.takeIf { it.first == ch.k }?.second ?: of(ch)); val n = l.firstOrNull { it.start >= pr.end - 60_000 }
+        return n?.takeIf { it.start < pr.end + 600_000 } ?: block(pr.end, minOf(pr.end + 3_600_000, n?.start ?: Long.MAX_VALUE)) }
+    private var past: Pair<String, List<Programme>>? = null
     fun search(q: String, max: Int, now: Long = System.currentTimeMillis()): List<Pair<Channel, Programme>> = src.live?.chans.orEmpty().asSequence().mapNotNull { c ->
         of(c).firstOrNull { it.end > now && it.start < now + 86_400_000L && norm(it.title).contains(q) }?.let { c to it }
     }.take(max).toList()
@@ -108,12 +113,30 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
     }
 }
 
+/** Medianoche de hace [back] días, en la hora del dispositivo. */
+fun dayStart(back: Int, now: Long): Long = Calendar.getInstance().run { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); add(Calendar.DAY_OF_MONTH, -back); timeInMillis }
+/**
+ * Lo que se puede ver de un día, de lo más reciente a lo más antiguo. Donde la guía no llega se ofrecen tramos de una hora:
+ * muchos proveedores guardan la emisión, pero no la programación.
+ */
+fun archiveDay(l: List<Programme>, days: Int, back: Int, now: Long): List<Programme> {
+    val lo = maxOf(dayStart(back, now), now - days * 86_400_000L + 60_000); val hi = minOf(dayStart(back - 1, now), now); val out = ArrayList<Programme>(); var t = lo
+    fun fill(to: Long, end: Long) { while (to - t >= 1_800_000 || t == lo && to - t >= 600_000) { val e = minOf(hourAfter(t), end); if (e - t >= 600_000) out += block(t, e); t = e } }
+    for (p in l) { if (p.end <= lo || p.start >= hi) continue; if (p.start > t) fill(p.start, p.start); if (p.start >= lo) out += p; t = maxOf(t, p.end) }
+    if (hi > t) fill(hi, Long.MAX_VALUE)
+    return out.asReversed()
+}
+private fun hourAfter(t: Long) = Calendar.getInstance().run { timeInMillis = t; set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); timeInMillis + 3_600_000 }
+fun block(a: Long, b: Long) = Programme(a, b, "Emisión de las ${time(a)}")
+
 /** Lector XMLTV por flujo. Tolera ficheros mal formados, que un analizador XML estricto rechazaría. */
 class Xmltv(chans: List<Channel>, days: Int, private val off: Long, now: Long = System.currentTimeMillis()) {
     val map = HashMap<String, List<Programme>>(); val alias = HashMap<String, String>(); var n = 0
     private val raw = HashMap<String, ArrayList<Programme>>()
-    private val want = chans.mapNotNullTo(HashSet()) { c -> c.e.lowercase().ifEmpty { null } }; private val names = chans.mapTo(HashSet()) { chanKey(it.n) }
-    private val lo = now - maxOf(3 * 3_600_000L, chans.maxOfOrNull { minOf(it.a, 3) * 86_400_000L } ?: 0); private val hi = now + days * 86_400_000L + 6 * 3_600_000L
+    private val want = HashMap<String, Int>(); private val names = HashMap<String, Int>()
+    // Días pasados: solo de los canales con archivo, y una semana como mucho.
+    init { for (c in chans) { if (c.e.isNotEmpty()) want.merge(c.e.lowercase(), c.a, ::maxOf); names.merge(chanKey(c.n), c.a, ::maxOf) } }
+    private val now = now; private fun lo(days: Int) = now - maxOf(3 * 3_600_000L, minOf(days, 7) * 86_400_000L); private val hi = now + days * 86_400_000L + 6 * 3_600_000L
 
     fun read(s0: InputStream): Xmltv {
         val s = PushbackInputStream(s0, 2); val b = ByteArray(2); val got = s.read(b).coerceAtLeast(0); s.unread(b, 0, got)
@@ -137,14 +160,14 @@ class Xmltv(chans: List<Channel>, days: Int, private val off: Long, now: Long = 
     }
     private fun programme(x: String) {
         val gt = x.indexOf('>'); if (gt < 0 || n >= 400_000) return
-        val head = x.substring(0, gt); val id = unent(attr(head, "channel")).lowercase(); if (id !in want) return
+        val head = x.substring(0, gt); val id = unent(attr(head, "channel")).lowercase(); val a = want[id] ?: return
         val s = stamp(attr(head, "start")); if (s == 0L) return; val f = stamp(attr(head, "stop")).let { if (it > 0) it + off else 0 }
-        if (s + off >= hi || (if (f > 0) f else s + off + 3_600_000) <= lo) return
+        if (s + off >= hi || (if (f > 0) f else s + off + 3_600_000) <= lo(a)) return
         raw.getOrPut(id) { ArrayList() } += Programme(s + off, if (f > s + off) f else 0, tidy(tag(x, "title")).ifEmpty { "Sin título" }, tidy(tag(x, "desc")).take(600)); n++
     }
     private fun channel(x: String) {
         val id = unent(attr(x, "id")).lowercase()
-        NAME.findAll(x).forEach { val k = chanKey(unent(it.groupValues[1])); if (k.isNotEmpty() && k in names) { want += id; alias.putIfAbsent(k, id) } }
+        NAME.findAll(x).forEach { val k = chanKey(unent(it.groupValues[1])); if (k.isNotEmpty() && k in names) { want.merge(id, names.getValue(k), ::maxOf); alias.putIfAbsent(k, id) } }
     }
     /** Ordena, completa los finales que faltan y recorta los solapes. */
     private fun close(l: List<Programme>): List<Programme> {

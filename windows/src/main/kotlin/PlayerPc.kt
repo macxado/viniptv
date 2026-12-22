@@ -31,6 +31,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.*
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -150,8 +154,10 @@ private fun loudIcon(pb: Playback) = if (pb.mute || pb.volume == 0f) Icons.AutoM
                 Spacer(Modifier.width(8.dp))
                 if (roomy) { if (live && pb.lagging) FilledTonalButton({ pb.toLive() }, shapes = ButtonDefaults.shapes()) { Text("Volver al directo") }
                     else if (live && pr != null && m.src.canArchive(p.channel!!, pr)) TextButton({ m.playArchive(p.channel, pr) }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.Replay, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Desde el principio", color = white) }
+                    if (p.mode == Mode.ARCHIVE) { TextButton({ m.nextProgramme() }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.SkipNext, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Siguiente", color = white) }; TextButton({ m.tune(p.channel!!) }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.LiveTv, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Directo", color = white) } }
                     p.vod?.next?.let { n -> TextButton({ m.nextEpisode() }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.SkipNext, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Siguiente, E${n.e}", color = white) } } }
                 Spacer(Modifier.weight(1f))
+                if ((p.channel?.a ?: 0) > 0) RoundIcon(Icons.Rounded.EventRepeat, "Programas anteriores", tint = white) { m.showArchive(p.channel!!) }
                 if (p.channel != null) RoundIcon(Icons.AutoMirrored.Rounded.ViewList, "Lista de canales", tint = white) { playerKeys.list = true }
                 if (!pb.cast.on) RoundIcon(Icons.Rounded.GraphicEq, "Audio", tint = white) { tracks(m, AUDIO) }
                 if (!pb.cast.on) RoundIcon(if (pb.subsOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", tint = white) { tracks(m, TEXT) }
@@ -175,15 +181,19 @@ private fun loudIcon(pb: Playback) = if (pb.mute || pb.volume == 0f) Icons.AutoM
     }
 }
 
-/** Panel único de escritorio: elegir, confirmar, detalles del programa y datos técnicos. Va centrado, dentro de la misma ventana. */
+/** Panel único de escritorio: elegir, confirmar, detalles del programa y datos técnicos. Va centrado, dentro de la misma ventana. Mientras está abierto, el teclado no sale de él: Intro no puede actuar en lo de detrás. */
 @Composable fun SheetHost(s: Sheet?, video: Boolean = false, close: () -> Unit) {
     var last by remember { mutableStateOf<Sheet?>(null) }; val see = remember { MutableTransitionState(false) }; if (s != null) last = s; see.targetState = s != null
     if (s == null && see.isIdle && !see.currentState) { last = null; return }; val x = last ?: return
     if (s != null) OnBack { close() }
     AnimatedVisibility(see, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (brand.dark) .42f else .22f)).pointerInput(Unit) { detectTapGestures { close() } }, Alignment.Center) {
-            val sh = RoundedCornerShape(28.dp); val glass = canBlur()
-            Surface(Modifier.padding(24.dp).widthIn(max = if (x.body.length > 240 || x.facts.isNotEmpty()) 560.dp else 460.dp).animateEnterExit(scaleIn(motion.fastSpatialSpec(), .94f), scaleOut(motion.fastEffectsSpec(), .97f)).pointerInput(Unit) { detectTapGestures {} }.pane(sh) { if (video) .86f else if (glass) .72f else .97f }, color = Color.Transparent, contentColor = color.onSurface) {
+            val sh = RoundedCornerShape(28.dp); val glass = canBlur(); val foco = remember { androidx.compose.ui.focus.FocusRequester() }; val fm = androidx.compose.ui.platform.LocalFocusManager.current; val open by rememberUpdatedState(s != null)
+            // El foco va al panel, no a la primera opción: abrirlo con el ratón y pulsar Intro no elige nada. Las flechas y el tabulador entran en la lista.
+            LaunchedEffect(x) { runCatching { foco.requestFocus() } }
+            val keys = Modifier.onPreviewKeyEvent { e -> if (e.key != Key.DirectionDown && e.key != Key.DirectionUp) false else { if (e.type == KeyEventType.KeyDown) fm.moveFocus(if (e.key == Key.DirectionDown) androidx.compose.ui.focus.FocusDirection.Next else androidx.compose.ui.focus.FocusDirection.Previous); true } }
+                .focusProperties { onExit = { if (open) cancelFocusChange() } }.focusGroup().focusRequester(foco).focusable()
+            Surface(Modifier.padding(24.dp).widthIn(max = if (x.body.length > 240 || x.facts.isNotEmpty()) 560.dp else 460.dp).animateEnterExit(scaleIn(motion.fastSpatialSpec(), .94f), scaleOut(motion.fastEffectsSpec(), .97f)).pointerInput(Unit) { detectTapGestures {} }.then(keys).pane(sh) { if (video) .86f else if (glass) .72f else .97f }, color = Color.Transparent, contentColor = color.onSurface) {
                 key(x) { Box(Modifier.padding(top = 22.dp)) { SheetBody(x, close) } } }
         }
     }

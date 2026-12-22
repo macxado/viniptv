@@ -267,7 +267,7 @@
     F.store.saveUser(list.id);
     var lc = F.store.set().lastCh; lc[F.store.ukey(list.id)] = ch.k; F.store.set({ lastCh: lc });
   };
-  pl.archive = function (list, ch, p) { begin({ mode: 'archive', pl: list, item: ch, prog: p, name: ch.n, urls: F.src.archiveUrls(list, ch, p), ua: ch.ua || F.src.ua(list), cookie: ch.ck }); };
+  pl.archive = function (list, ch, p, start) { begin({ mode: 'archive', pl: list, item: ch, prog: p, start: start || 0, name: ch.n, urls: F.src.archiveUrls(list, ch, p), ua: ch.ua || F.src.ua(list), cookie: ch.ck }); };
   pl.vod = function (list, v, start) { begin({ mode: 'vod', pl: list, item: v, name: v.title, urls: [v.url], ua: v.ua || F.src.ua(list), cookie: v.cookie, start: start || 0 }); };
   pl.retry = function (auto) { if (cur) { if (!auto) cur.back = 0; if (cur.mode === 'live') origin(cur); pl.tries = 0; cur.ui = 0; cur.t0 = 0; open(); } };
   /* Al volver la red no se espera al siguiente intento */

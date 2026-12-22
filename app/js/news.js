@@ -1,7 +1,7 @@
 /* VINIPTV · versiones nuevas. Una app de TV no puede instalarse a sí misma: aquí solo se avisa. En Android y Windows sí se instala (Update.kt). */
 (function (F) {
   'use strict';
-  var N = F.news = { found: '', at: 0, url: 'https://api.github.com/repos/macxado/viniptv/releases/latest' }, asked = 0;
+  var N = F.news = { found: '', at: 0, url: 'https://api.github.com/repos/macxado/viniptv/releases/latest' }, asked = 0, failed = false, due = '', tm;
   /* Por números: 2.10.0 es posterior a 2.9.1. Las mismas cuentas que newer() en Update.kt. */
   N.newer = function (a, b) {
     var x = String(a).split('.'), y = String(b).split('.');
@@ -22,9 +22,14 @@
       x.onerror = function () { ko(new Error('Sin conexión')); }; x.ontimeout = x.onerror; x.send();
     });
   };
-  /* Dos veces al día, y un solo aviso por versión. app.js solo lo llama fuera del reproductor. */
-  N.auto = function () {
-    var s = F.store.set(); if (s.autoUp === false || Date.now() - N.at < 432e5 || Date.now() - asked < 36e5) return;
-    N.check().then(function (v) { if (v && F.store.set().upSeen !== v) { F.store.set({ upSeen: v }); F.ui.toast('Versión ' + v + ' disponible. Más información en Ajustes › Acerca de'); } }, function (e) { F.log('Buscar actualizaciones', e); });
+  /* Al instante al abrir la app (open) y dos veces al día si sigue abierta; un solo aviso por versión. Sin conexión, se repite al poco. Mismos plazos que news() en AppModel.kt. */
+  N.auto = function (open) {
+    var s = F.store.set(), t = Date.now(); if (s.autoUp === false || t - asked < (failed ? 6e4 : 6e5) || (!open && !failed && t - N.at < 432e5)) return;
+    N.check().then(function (v) { failed = false; if (v && F.store.set().upSeen !== v) { due = v; tell(); } }, function (e) { failed = true; F.log('Buscar actualizaciones', e); });
   };
+  /* El aviso espera a que no haya nada delante: la entrada, la elección de perfil, el reproductor… */
+  function tell() {
+    clearTimeout(tm); if (!due) return; if (!F.app.free()) { tm = setTimeout(tell, 1000); return; }
+    F.store.set({ upSeen: due }); F.ui.toast('Versión ' + due + ' disponible. Más información en Ajustes › Acerca de', 7000); due = '';
+  }
 })(window.F);

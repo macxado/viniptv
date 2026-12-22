@@ -6,6 +6,10 @@ import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okio.source
+import okio.buffer
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody.Companion.asResponseBody
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -30,7 +34,9 @@ class CastError(msg: String) : IOException(msg)
 class CastItem(val path: String, val type: String, val hls: String? = null, val cut: Cutter? = null)
 
 class CastServer(http: OkHttpClient, private val dir: File, private val lang: () -> String, private val sound: (String) -> Unit = {}) {
-    private val http = http.newBuilder().readTimeout(20, TimeUnit.SECONDS).build()
+    private val http = http.newBuilder().readTimeout(20, TimeUnit.SECONDS).addInterceptor { c -> c.request().tag(File::class.java)?.let { disk(it, c.request()) } ?: c.proceed(c.request()) }.build()
+    /** Descarga de este dispositivo que se está transmitiendo. Es el único archivo que se puede pedir. */
+    @Volatile private var local = ""
     private val key = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private var sock: ServerSocket? = null
     /** Direcciones que se pueden pedir. Solo las de la emisión en curso: no sirve para llegar a ninguna otra. */
@@ -56,7 +62,7 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
 
     /** Prepara una emisión. [at] y [dur] solo cuentan en un archivo MPEG-TS, donde el punto de entrada se calcula por tamaño. */
     suspend fun open(a: Attempt, ua: String, cookie: String, live: Boolean, at: Long = 0, dur: Long = 0): CastItem = withContext(Dispatchers.IO) {
-        reset(); this@CastServer.ua = ua; this@CastServer.cookie = cookie; val t = turn
+        reset(); this@CastServer.ua = ua; this@CastServer.cookie = cookie; local = if (a.url.startsWith("http", true)) "" else a.url; val t = turn
         if (a.hls) return@withContext list(a.url)
         if (live) return@withContext cut(a.url, true, 0, 0, t)
         val head = ByteArray(512); var n = 0; var kind = ""; var where = a.url
@@ -93,12 +99,21 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
 
     private fun get(u: String, range: String?) = ask(u, range).second
     private fun ask(u: String, range: String?): Pair<Call, Response> {
-        val q = try { Request.Builder().url(u).header("User-Agent", ua).apply { if (cookie.isNotEmpty()) header("Cookie", cookie); if (range != null) { header("Range", range); header("Accept-Encoding", "identity") } }.build() } catch (e: IllegalArgumentException) { throw CastError("La dirección de esta emisión no es válida") }
+        val q = try { (if (local.isNotEmpty() && u == local) File(u).let { Request.Builder().url("http://descarga/video." + it.extension).tag(File::class.java, it) } else Request.Builder().url(u)).header("User-Agent", ua).apply { if (cookie.isNotEmpty()) header("Cookie", cookie); if (range != null) { header("Range", range); header("Accept-Encoding", "identity") } }.build() } catch (e: IllegalArgumentException) { throw CastError("La dirección de esta emisión no es válida") }
         val c = http.newCall(q); calls += c
         val r = try { c.execute() } catch (e: IOException) { calls -= c; if (c.isCanceled()) throw e; throw fail(if (e is SocketTimeoutException) "El servidor tarda demasiado en responder" else "No hay conexión con el servidor") }
         if (r.isSuccessful) return c to r
         r.close(); calls -= c
         throw fail(when (r.code) { 404 -> "El servidor no encuentra esta emisión"; 401, 403 -> "El servidor rechaza la reproducción (HTTP ${r.code}). Compruebe el límite de conexiones y el User-Agent"; else -> "El servidor respondió HTTP ${r.code}" })
+    }
+    private fun disk(f: File, q: Request): Response {
+        val all = f.length(); val m = q.header("Range")?.let { Regex("bytes=(\\d+)-(\\d*)").find(it) }; val a = m?.groupValues?.get(1)?.toLongOrNull() ?: 0; val b = (m?.groupValues?.get(2)?.toLongOrNull() ?: (all - 1)).coerceAtMost(all - 1)
+        val r = Response.Builder().request(q).protocol(okhttp3.Protocol.HTTP_1_1); if (!f.exists() || a > b) return r.code(if (f.exists()) 416 else 404).message("-").body("".toResponseBody()).build()
+        val s = f.inputStream(); s.channel.position(a); val n = b - a + 1
+        val some = object : java.io.FilterInputStream(s) { var left = n
+            override fun read(): Int { if (left <= 0) return -1; val c = super.read(); if (c >= 0) left--; return c }
+            override fun read(x: ByteArray, o: Int, l: Int): Int { if (left <= 0) return -1; val k = super.read(x, o, minOf(l.toLong(), left).toInt()); if (k > 0) left -= k; return k } }
+        return r.code(if (m == null) 200 else 206).message("OK").apply { if (m != null) header("Content-Range", "bytes $a-$b/$all") }.body(some.source().buffer().asResponseBody(null, n)).build()
     }
     private fun fail(m: String) = CastError(m).also { trouble = m }
 

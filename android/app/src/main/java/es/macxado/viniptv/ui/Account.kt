@@ -35,9 +35,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import es.macxado.viniptv.AppModel
 import es.macxado.viniptv.data.*
+import es.macxado.viniptv.sys.PC
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Los mismos tonos apagados y en el mismo orden que en la tele Samsung (ui.TINTS). */
 val TINTS = listOf("Arcilla" to Color(0xFF8F5A48), "Salvia" to Color(0xFF5F7360), "Pizarra" to Color(0xFF4D6475), "Arena" to Color(0xFF8A744E), "Vino" to Color(0xFF7A434C), "Ceniza" to Color(0xFF625D56))
@@ -82,18 +87,21 @@ private fun cardBrush(c: Color): Brush { val t = Tones.of(c); return Brush.linea
 /** Conecta el aparato con un código que se aprueba en la web. En la tele se escanea; en el móvil se abre el navegador. */
 @Composable fun LinkScreen(m: AppModel) {
     val tv = LocalTv.current; var turn by remember { mutableIntStateOf(0) }; var code by remember { mutableStateOf<LinkCode?>(null) }; var say by remember { mutableStateOf("Preparando el código…") }; var bad by remember { mutableStateOf(false) }
-    fun web() { code?.let { c -> if (!m.host.open(c.url)) m.say("No hay ningún navegador instalado") } }
+    fun web() { code?.let { c -> if (!m.host.open(c.url + if (PC || tv) "" else "&a=1")) m.say("No hay ningún navegador instalado") } }
     LaunchedEffect(turn) {
         code = null; bad = false; say = "Preparando el código…"; var miss = 0
         try {
-            val c = m.sync.code(m.host.name, m.host.kind(tv)); code = c; say = "Esperando confirmación…"
+            var old = turn == 0; var c = (if (old) m.linkWait() else null) ?: m.sync.code(m.host.name, m.host.kind(tv)).also { old = false; m.keepLink(it) }; var first = old; code = c; say = "Esperando confirmación…"
             while (true) {
-                delay(2500); val r = try { m.sync.state(c.secreto).also { miss = 0 } } catch (e: NetError) { if (++miss > 5) throw e; continue }
+                if (!first) withTimeoutOrNull(2000) { m.seen.receive() }; first = false
+                // Una petición que se quedó a medias con la app en segundo plano se abandona al volver; el servidor la repite.
+                val r = try { coroutineScope { val ask = async { runCatching { m.sync.state(c.secreto) } }; select { ask.onAwait { it }; m.seen.onReceive { null } }.also { ask.cancel() } }?.getOrThrow()?.also { miss = 0 } ?: continue } catch (e: NetError) { if (++miss > 5) throw e; delay(1000); continue }
                 if (r.estado == "espera") continue
-                if (r.estado != "ok") { code = null; bad = true; say = "El código ha caducado o ha sido rechazado."; break }
+                if (r.estado != "ok" && old) { old = false; c = m.sync.code(m.host.name, m.host.kind(tv)); m.keepLink(c); code = c; continue }
+                m.keepLink(null); if (r.estado != "ok") { code = null; bad = true; say = "El código ha caducado o ha sido rechazado."; break }
                 say = "Cuenta conectada. Sincronizando…"
                 // Fuera de esta pantalla: si se cierra a medias, el enlace se completa igual.
-                m.scope.launch { try { m.sync.join(r.token, r.correo); m.joined(r.correo) } catch (e: NetError) { m.say("${e.message}. Prueba otra vez."); turn++ } }; break
+                m.scope.launch { try { m.sync.join(r.token, r.correo); m.joined(r.correo) } catch (e: NetError) { m.say("${e.message}. Inténtelo de nuevo."); turn++ } }; break
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Conectar la cuenta", e); code = null; bad = true; say = (e.message ?: "No se pudo conectar") + "." }
     }

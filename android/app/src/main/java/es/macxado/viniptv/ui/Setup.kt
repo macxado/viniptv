@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -75,14 +76,19 @@ internal fun blank(type: String) = Playlist("p" + java.lang.Long.toString(System
         ViniPtvLogo(LogoVariant.Full, Modifier.topPadding().then(edge).padding(top = if (wide) 0.dp else 20.dp), if (wide) 34.dp else 50.dp)
         Column(Modifier.align(Alignment.BottomStart).navigationBarsPadding().then(edge).widthIn(max = 440.dp)) {
             val tv = LocalTv.current
-            Text("Empezar", style = type.displaySmallEmphasized)
-            Text("Inicie sesión para recuperar sus listas o añada la de su proveedor.", Modifier.padding(top = 12.dp, bottom = 28.dp), color.onSurfaceVariant, style = type.bodyLarge)
+            // Con la cuenta conectada pero sin listas se dice: si no, parece que el inicio de sesión ha fallado.
+            val on = m.sync.on
+            Text(if (on) "Cuenta conectada" else "Empezar", style = type.displaySmallEmphasized)
+            if (on) Line(m.sync.mail, type.titleMedium, color.secondary, Modifier.padding(top = 12.dp))
+            Text(if (on) "Aún no tiene listas: añada la de su proveedor aquí o en la web de la cuenta." else "Inicie sesión para recuperar sus listas o añada la de su proveedor.", Modifier.padding(top = 12.dp, bottom = 28.dp), color.onSurfaceVariant, style = type.bodyLarge)
             @Composable fun way(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, first: Boolean = false, go: () -> Unit) = Act(text, Modifier.padding(top = if (first) 0.dp else 10.dp).fillMaxWidth(), icon, big = true, soft = !first, left = true, click = go)
             // En la tele se inicia sesión con un código QR; en el móvil, en el navegador.
-            way("Iniciar sesión", if (tv) Icons.Rounded.QrCode2 else Icons.Rounded.AccountCircle, true) { m.pages += Page.Link }
-            if (tv) way("Móvil con código QR", Icons.Rounded.PhoneAndroid) { m.pages += Page.Pair(null) }
-            way("Xtream Codes", Icons.Rounded.Dns) { m.pages += Page.Form(blank("xtream"), true) }
+            if (!on) way("Iniciar sesión", if (tv) Icons.Rounded.QrCode2 else Icons.Rounded.AccountCircle, true) { m.pages += Page.Link }
+            if (tv) way("Móvil con código QR", Icons.Rounded.PhoneAndroid, on) { m.pages += Page.Pair(null) }
+            way("Xtream Codes", Icons.Rounded.Dns, on && !tv) { m.pages += Page.Form(blank("xtream"), true) }
             way("Lista M3U", Icons.AutoMirrored.Rounded.PlaylistPlay) { m.pages += Page.Form(blank("m3u"), true) }
+            if (on) way("Usar otra cuenta", Icons.AutoMirrored.Rounded.Logout) { m.sheet = Sheet("¿Desconectar de la cuenta?", listOf(Option("Desconectar", danger = true) { m.sync.leave() }, Option("Cancelar"))) }
+            if (m.dl.all.isNotEmpty()) way("Descargas", Icons.Rounded.Download) { m.pages += Page.Downloads }
         }
     }
 }

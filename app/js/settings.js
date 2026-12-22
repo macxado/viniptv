@@ -26,9 +26,15 @@
     var s = { norail: true }, e = s.el = el('div', 'screen welcome bg'), c = el('div', 'c1'), b = el('div'), fa = new ui.Focus(b), m = ui.mark('icon', 400, 'huge');
     e.appendChild(ui.mark('full', 68, 'top'));
     function way(ic, n, to, a) { var x = ui.btn(n, function () { F.app.go(to, a); }); x.insertBefore(ui.icon(ic), x.firstChild); return x; }
-    add(b, way('qr', 'Iniciar sesión', 'link'), F.canPair() ? way('phone', 'Móvil con código QR', 'pair') : null, way('tv', 'Xtream Codes', 'form', { type: 'xtream' }), way('list', 'Lista M3U', 'form', { type: 'm3u' }));
-    add(c, el('h1', null, 'Empezar'), el('p', null, 'Inicie sesión para recuperar sus listas o añada la de su proveedor.'), b); add(e, m, c);
-    s.enter = function () { fa.on(); }; s.key = function (k) { if (k === 'back') return F.app.askExit(); fa.key(k); };
+    /* Con la cuenta conectada pero sin listas se dice: si no, parece que el inicio de sesión ha fallado. */
+    function build() {
+      var on = F.sync.on(); F.clear(b); F.clear(c); fa.cur = null;
+      add(b, on ? null : way('qr', 'Iniciar sesión', 'link'), F.canPair() ? way('phone', 'Móvil con código QR', 'pair') : null, way('tv', 'Xtream Codes', 'form', { type: 'xtream' }), way('list', 'Lista M3U', 'form', { type: 'm3u' }));
+      if (on) { var o = ui.btn('Usar otra cuenta', function () { ui.choose('¿Desconectar esta TV de la cuenta?', [{ n: 'Cancelar' }, { n: 'Desconectar', bad: true, act: function () { F.sync.leave(); build(); fa.on(); } }]); }); o.insertBefore(ui.icon('out'), o.firstChild); b.appendChild(o); }
+      add(c, el('h1', null, on ? 'Cuenta conectada' : 'Empezar'), el('p', null, on ? 'Conectada como ' + F.sync.mail() + '. Aún no tiene listas: añada la de su proveedor aquí o en la web de la cuenta.' : 'Inicie sesión para recuperar sus listas o añada la de su proveedor.'), b);
+    }
+    add(e, m, c);
+    s.enter = function () { build(); fa.on(); }; s.key = function (k) { if (k === 'back') return F.app.askExit(); fa.key(k); };
     return s;
   };
 

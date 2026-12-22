@@ -75,12 +75,16 @@ class Host(val dir: File) {
     val isTv get() = false
     val name get() = (System.getenv("COMPUTERNAME") ?: runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrNull())?.ifEmpty { null } ?: "Ordenador"
     fun page() = String(res("movil.html"))
+    /** Huella del equipo, igual aunque se reinstale la app: así la cuenta no lo muestra dos veces. El dato original no sale de aquí. */
+    val device by lazy { runCatching { com.sun.jna.platform.win32.Advapi32Util.registryGetStringValue(com.sun.jna.platform.win32.WinReg.HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Cryptography", "MachineGuid", com.sun.jna.platform.win32.WinNT.KEY_WOW64_64KEY) }
+        .getOrNull()?.ifEmpty { null }?.let { es.macxado.viniptv.data.digest(it + "|" + System.getProperty("user.name")) }.orEmpty() }
     fun kind(tv: Boolean) = "windows"
     /** La ventana ocupa la pantalla entera, sin barra de título. */
     var filled by mutableStateOf(false); private set
     fun fill(on: Boolean) { filled = on }
     val packageEnd = "-windows.exe"
     val cache get() = dir
+    val metered get() = false
     /** Cierra la app; lo pone Main. */
     var quit: () -> Unit = {}
     /** Lanza el instalador en silencio y cierra: él espera a que la app termine, cambia los archivos y la vuelve a abrir. */

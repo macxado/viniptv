@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0c0b">
+<title>Descargas · VINIPTV</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="VINIPTV para Android, Android TV, TV Samsung y Windows.">
+<style>
+@font-face{font-family:Geist;font-weight:500;font-display:swap;src:url({{web:geist-latin-500.woff2}}) format("woff2")}
+@font-face{font-family:Geist;font-weight:600;font-display:swap;src:url({{web:geist-latin-600.woff2}}) format("woff2")}
+/* Colores de DESIGN.md. Marfil: el foco. Latón: solo lo que está sonando. */
+:root{color-scheme:dark;--laca:#0d0c0b;--panel:#161412;--alto:#1d1b18;--filete:#2a2622;--marfil:#efe9df;--tinta:#12100e;--segundo:#cfc8bc;--gris:#a8a196;--laton:#c8a46a;--sale:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;margin:0}
+html{background:var(--laca);overflow-x:hidden;-webkit-text-size-adjust:100%}
+body{font:500 17px/1.5 Geist,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--marfil);font-feature-settings:"tnum";overflow-x:hidden;overflow-x:clip}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--laton);outline-offset:3px}
+.ancho{max-width:1200px;margin:0 auto;padding:0 max(22px,env(safe-area-inset-right)) 0 max(22px,env(safe-area-inset-left))}
+
+.cab{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:max(26px,env(safe-area-inset-top))}
+.cab svg{display:block;height:30px}
+.sec{display:flex;gap:4px;padding:4px;border-radius:26px;background:var(--panel)}
+.sec a{min-height:44px;padding:0 20px;display:flex;align-items:center;border-radius:22px;color:var(--gris);text-decoration:none}
+.sec a:hover{color:var(--marfil)}
+.sec a[aria-current]{background:var(--filete);color:var(--marfil);font-weight:600}
+
+.hero{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px 48px;align-items:end;margin-top:clamp(44px,7vw,84px)}
+h1{font-size:clamp(38px,6vw,68px);line-height:1.02;letter-spacing:-.045em;font-weight:600;max-width:14ch;text-wrap:balance}
+.intro{max-width:56ch;padding-bottom:6px;font-size:19px;color:var(--segundo);text-wrap:pretty}
+
+/* Plataformas: un solo panel, y el foco es un bloque marfil que se mueve, como en la app */
+.plat{position:relative;display:grid;grid-template-columns:repeat(4,1fr);margin-top:40px;padding:8px;border-radius:36px;background:var(--panel)}
+.foco{position:absolute;left:0;top:0;border-radius:28px;background:var(--marfil);opacity:0;transition:transform .38s var(--sale),width .38s var(--sale),height .38s var(--sale),opacity .15s}
+.plat a{position:relative;z-index:1;display:grid;grid-template-columns:1fr auto;align-items:start;row-gap:34px;padding:22px;border-radius:28px;text-decoration:none;transition:color .15s}
+.plat .ic{width:44px;height:44px;fill:currentColor}
+.plat .baja{width:24px;height:24px;fill:currentColor;opacity:.75}
+.plat b{display:block;font-weight:600;font-size:21px;line-height:1.2;letter-spacing:-.02em}
+.plat small{display:block;margin-top:4px;font-size:15px;color:var(--gris);transition:color .15s}
+.plat .tx{grid-column:1/-1}
+.plat a.on{color:var(--tinta)}.plat a.on small{color:#5d564c}
+.ver{margin-top:16px;padding-left:30px;font-size:15px;color:var(--gris);min-height:1.5em}
+
+/* Pase de capturas */
+.pase{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:28px;align-items:center;margin-top:clamp(64px,9vw,112px)}
+.luz{position:absolute;inset:-90px -160px;pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(closest-side,#000 30%,transparent);mask-image:radial-gradient(closest-side,#000 30%,transparent)}
+.luz img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(70px) saturate(1.3);opacity:0;transition:opacity 1s}
+.luz img.on{opacity:.34}
+.visor{grid-area:1/1;position:relative;aspect-ratio:16/9;border-radius:28px;overflow:hidden;background:var(--panel);touch-action:pan-y}
+.visor:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff1c;pointer-events:none}
+.toma{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .45s,visibility 0s .45s}
+.toma.on{opacity:1;visibility:visible;transition:opacity .45s}
+.toma>img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.movil{display:flex;justify-content:center;gap:3.2%;padding:4.5% 5% 0;background:linear-gradient(#24201c,#161412)}
+.movil img{width:25.5%;height:auto;align-self:flex-start;border-radius:18px;box-shadow:0 0 0 1px #ffffff1a,0 18px 40px #00000073}
+.movil img:nth-child(2){margin-top:3.5%}
+.movil img:nth-child(3){margin-top:7%}
+
+.lista{grid-area:1/2;position:relative;list-style:none;padding:0;display:grid;gap:4px}
+.lista button{position:relative;display:block;width:100%;padding:13px 20px;border:0;border-radius:20px;background:none;color:var(--segundo);font:inherit;text-align:left;cursor:pointer;overflow:hidden}
+.lista button:hover{color:var(--marfil);background:#ffffff0a}
+.lista b{display:block;font-weight:600;font-size:18px;letter-spacing:-.015em}
+.lista span{display:none;margin-top:4px;font-size:15px;line-height:1.45;color:var(--segundo)}
+.lista [aria-current]{background:#1d1b18e6;color:var(--marfil);padding-bottom:22px}
+.lista [aria-current] span{display:block}
+.lista i{display:none;position:absolute;left:20px;right:20px;bottom:11px;height:3px;border-radius:2px;background:#3a3530;overflow:hidden}
+.lista [aria-current] i{display:block}
+.lista i:after{content:"";display:block;height:100%;border-radius:2px;background:var(--laton);transform-origin:left;animation:avanza 7s linear forwards}
+.quieto .lista i:after{animation-play-state:paused}
+@keyframes avanza{from{transform:scaleX(0)}}
+.pausa{position:relative;grid-area:1/1;align-self:end;justify-self:end;margin:0 14px 14px 0;opacity:0;transition:opacity .2s;width:48px;height:48px;display:grid;place-items:center;border:0;border-radius:24px;background:#0d0c0bcc;color:var(--marfil);cursor:pointer}
+.pausa svg{width:22px;height:22px;fill:currentColor}
+.pase:hover .pausa,.pausa:focus-visible,.parado .pausa{opacity:1}
+.pausa .ir,.parado .pausa .no{display:none}.parado .pausa .ir{display:block}
+.pie{display:none}
+
+h2{font-size:clamp(28px,3.4vw,40px);line-height:1.1;letter-spacing:-.035em;font-weight:600;text-wrap:balance}
+.inst{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:28px;margin-top:clamp(80px,11vw,140px)}
+.inst>div>p{margin-top:14px;color:var(--gris);max-width:34ch}
+details{border-radius:24px;background:var(--panel)}
+details+details{margin-top:6px}
+summary{display:flex;align-items:center;gap:16px;min-height:68px;padding:0 22px;border-radius:24px;font-weight:600;font-size:18px;letter-spacing:-.015em;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary svg{width:26px;height:26px;fill:currentColor;flex:none}
+summary .mas{width:20px;height:20px;margin-left:auto;color:var(--gris);transition:transform .25s var(--sale)}
+details[open] .mas{transform:rotate(180deg)}
+summary:hover{background:var(--alto)}
+ol{padding:2px 28px 24px 64px;color:var(--segundo);max-width:68ch}
+li::marker{color:var(--gris)}
+ol li{padding-left:6px}ol li+li{margin-top:8px}
+ol a{color:var(--marfil);text-underline-offset:3px}
+ol b{font-weight:600;color:var(--marfil);overflow-wrap:anywhere}
+
+footer.ancho{margin-top:clamp(80px,11vw,140px);padding-top:28px;padding-bottom:max(48px,env(safe-area-inset-bottom));color:var(--gris);font-size:15px;display:flex;flex-wrap:wrap;gap:10px 40px;justify-content:space-between}
+footer p{max-width:62ch}
+
+@media (max-width:980px){
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .plat{grid-template-columns:1fr 1fr}
+  .pase{grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
+  .visor{grid-area:1/1/2/3}.lista{grid-area:2/1/3/3}.pie{grid-area:3/1}
+  .pausa{grid-area:3/2;align-self:start;margin:0;opacity:1;background:var(--alto)}
+  .lista{display:flex;overflow-x:auto;scrollbar-width:none;gap:4px;margin:0 -22px;padding:4px 22px}
+  .lista::-webkit-scrollbar{display:none}
+  .lista li{flex:none}
+  .lista button{padding:11px 18px;white-space:nowrap}
+  .lista b{font-size:16px}
+  .lista [aria-current]{padding-bottom:17px}
+  .lista [aria-current] span{display:none}
+  .lista i{left:18px;right:18px;bottom:8px}
+  .pie{display:block;position:relative;min-height:4.6em;color:var(--segundo);max-width:60ch}
+  .inst{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:600px){
+  .cab svg{height:23px}.sec a{padding:0 14px;font-size:15px}
+  .intro{font-size:18px}
+  .plat{grid-template-columns:1fr;border-radius:32px}
+  .plat a{grid-template-columns:auto 1fr auto;align-items:center;column-gap:14px;padding:14px;border-radius:24px}
+  .plat .ic{width:36px;height:36px}.plat .tx{grid-column:auto;order:1}.plat .baja{order:2}
+  .plat b{font-size:18px}.plat small{margin-top:1px;font-size:14px;letter-spacing:-.01em}
+  .foco{border-radius:24px}
+  .plat a.mio{order:-1}
+  .ver{padding-left:18px}
+  .visor{border-radius:20px;aspect-ratio:4/3}
+  .toma>img{object-position:left top}
+  .movil{gap:4%;padding:6% 6% 0}.movil img{width:42%;border-radius:14px}.movil img:nth-child(3){display:none}
+  .luz{inset:-60px -40px}
+  ol{padding-left:44px;padding-right:20px}
+}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}.lista i:after{animation:none}.pausa{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="android" viewBox="0 0 48 48"><path fill-rule="evenodd" d="M13.1 10.3a1.6 1.6 0 0 1 2.8-1.6l3.5 6.100a22 22 0 0 1 9.200 0l3.500-6.100a1.600 1.600 0 0 1 2.800 1.600l-3.400 5.900C38.600 20 43.300 27.200 44 35.500H4c.7-8.300 5.400-15.500 12.500-19.300zM15 29.600a2.100 2.100 0 1 0 0-4.200 2.100 2.100 0 0 0 0 4.200zm18 0a2.100 2.100 0 1 0 0-4.200 2.100 2.100 0 0 0 0 4.200z"/></symbol>
+  <symbol id="androidtv" viewBox="0 0 48 48"><path fill-rule="evenodd" d="M8 7h32a5 5 0 0 1 5 5v21a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V12a5 5 0 0 1 5-5zm0 3.500A1.500 1.500 0 0 0 6.500 12v21A1.500 1.500 0 0 0 8 34.500h32a1.500 1.500 0 0 0 1.500-1.500V12a1.500 1.500 0 0 0-1.500-1.500zM16 40.500h16a1.750 1.750 0 0 1 0 3.500H16a1.750 1.750 0 0 1 0-3.500z"/><path fill-rule="evenodd" d="M18 15.200a.9.900 0 0 1 1.550-.9l1.900 3.250a12 12 0 0 1 5.100 0l1.900-3.250a.9.900 0 0 1 1.550.9l-1.850 3.200A13 13 0 0 1 35 29H13a13 13 0 0 1 6.850-10.600zM19 26a1.200 1.200 0 1 0 0-2.400 1.200 1.200 0 0 0 0 2.400zm10 0a1.200 1.200 0 1 0 0-2.400 1.200 1.200 0 0 0 0 2.400z"/></symbol>
+  <symbol id="samsung" viewBox="0 0 48 48"><path fill-rule="evenodd" d="M6 8h36a4 4 0 0 1 4 4v21a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4zm0 3.500a.5.500 0 0 0-.5.500v21a.5.500 0 0 0 .5.500h36a.5.500 0 0 0 .5-.5V12a.5.500 0 0 0-.5-.5zM12.500 38.500h3.700l-1.700 4.400a1.700 1.700 0 0 1-3.200-1.200zm19.300 0h3.700l1.200 3.200a1.700 1.700 0 0 1-3.200 1.200z"/><path d="M20 16.700v11.600a1 1 0 0 0 1.500.9l9.900-5.800a1 1 0 0 0 0-1.800l-9.900-5.800a1 1 0 0 0-1.500.9z"/></symbol>
+  <symbol id="windows" viewBox="0 0 48 48"><path d="M5 6h18v17H5zM25 6h18v17H25zM5 25h18v17H5zM25 25h18v17H25z"/></symbol>
+  <symbol id="baja" viewBox="0 0 24 24"><path d="M12 3a1.200 1.200 0 0 1 1.200 1.200v8.700l3-3a1.200 1.200 0 0 1 1.700 1.700l-5.050 5.050a1.200 1.200 0 0 1-1.700 0L6.100 11.600a1.200 1.200 0 0 1 1.700-1.700l3 3V4.200A1.200 1.200 0 0 1 12 3zM5.200 19h13.600a1.200 1.200 0 0 1 0 2.400H5.200a1.200 1.200 0 0 1 0-2.400z"/></symbol>
+  <symbol id="mas" viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m5 7.500 5 5 5-5"/></symbol>
+</defs></svg>
+
+<header class="ancho cab">
+  <a href="/" aria-label="VINIPTV">{{logo}}</a>
+  <nav class="sec" aria-label="Secciones"><a href="/">Cuenta</a><a href="/descargas" aria-current="page">Descargas</a></nav>
+</header>
+
+<main class="ancho">
+  <div class="hero"><h1>Su lista, en todas las pantallas</h1>
+  <p class="intro">VINIPTV reproduce los canales, las películas y las series de su proveedor de IPTV. Con una cuenta, las listas, los favoritos y el progreso son los mismos en la TV, el móvil, la tablet y el ordenador.</p></div>
+
+  <nav class="plat" id="plat" aria-label="Descargar">
+    <span class="foco" id="foco"></span>
+    <a href="/descargar/android" data-p="android"><svg class="ic" aria-hidden="true"><use href="#android"/></svg><svg class="baja" aria-hidden="true"><use href="#baja"/></svg><span class="tx"><b>Android</b><small>Android 8 o posterior{{mb:apk}}</small></span></a>
+    <a href="/descargar/androidtv" data-p="androidtv"><svg class="ic" aria-hidden="true"><use href="#androidtv"/></svg><svg class="baja" aria-hidden="true"><use href="#baja"/></svg><span class="tx"><b>Android TV</b><small>Android 8 o posterior{{mb:apk}}</small></span></a>
+    <a href="/descargar/samsung" data-p="samsung"><svg class="ic" aria-hidden="true"><use href="#samsung"/></svg><svg class="baja" aria-hidden="true"><use href="#baja"/></svg><span class="tx"><b>TV Samsung</b><small>Tizen 3.0 o posterior{{mb:wgt}}</small></span></a>
+    <a href="/descargar/windows" data-p="windows"><svg class="ic" aria-hidden="true"><use href="#windows"/></svg><svg class="baja" aria-hidden="true"><use href="#baja"/></svg><span class="tx"><b>Windows</b><small>Windows 10 o posterior{{mb:exe}}</small></span></a>
+  </nav>
+  <p class="ver">{{version}}</p>
+
+  <section class="pase" id="pase" aria-label="Funciones principales">
+    <div class="luz" id="luz" aria-hidden="true"></div>
+    <div class="visor" id="visor">
+      <div class="toma on"><img src="{{web:guia.webp}}" alt="Guía de canales por horas en la TV"></div>
+      <div class="toma"><img src="{{web:carta.webp}}" alt="Programas anteriores de un canal, por días"></div>
+      <div class="toma movil"><img src="{{web:pelis.webp}}" alt="Películas en el móvil"><img src="{{web:ficha.webp}}" alt="Ficha de una película"><img src="{{web:serie.webp}}" alt="Episodios de una serie"></div>
+      <div class="toma"><img src="{{web:descargas.webp}}" alt="Descargas en curso y películas guardadas en una tablet"></div>
+      <div class="toma"><img src="{{web:rep.webp}}" alt="Reproductor en la TV con sus controles"></div>
+      <div class="toma"><img src="{{web:perfiles.webp}}" alt="Elección de perfil en la TV"></div>
+      <div class="toma movil"><img src="{{web:t1.webp}}" alt="Tema Océano"><img src="{{web:t2.webp}}" alt="Tema Atardecer en modo claro"><img src="{{web:t3.webp}}" alt="Tema Cristal"></div>
+    </div>
+    <ul class="lista" id="lista">
+      <li><button aria-current="true"><b>Directo y guía</b><span>Programación por horas, vista previa del canal y búsqueda. También en lista o cuadrícula.</span><i></i></button></li>
+      <li><button><b>TV a la carta</b><span>Programas de los últimos días, si el proveedor los guarda, y el actual desde el principio.</span><i></i></button></li>
+      <li><button><b>Películas y series</b><span>Sinopsis, reparto, tráiler y calidad de cada título. Se continúa donde se dejó.</span><i></i></button></li>
+      <li><button><b>Descargas</b><span>Películas, episodios y temporadas para ver sin conexión en Android y Windows.</span><i></i></button></li>
+      <li><button><b>Reproductor</b><span>Audio, subtítulos y calidad a la vista. Si un canal falla, busca una emisión alternativa.</span><i></i></button></li>
+      <li><button><b>Perfiles</b><span>Cada persona, con sus favoritos, su progreso y su aspecto, en todos los dispositivos.</span><i></i></button></li>
+      <li><button><b>Ocho temas</b><span>Modo claro u oscuro y color a elegir.</span><i></i></button></li>
+    </ul>
+    <p class="pie" id="pie"></p>
+    <button class="pausa" id="pausa" aria-label="Pausar el pase de imágenes"><svg class="no" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg><svg class="ir" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+  </section>
+
+  <section class="inst" id="instalar">
+    <div><h2>Cómo se instala</h2><p>En Android y Windows, las versiones siguientes se instalan desde la propia aplicación.</p></div>
+    <div>
+      <details data-p="android"><summary><svg aria-hidden="true"><use href="#android"/></svg>Android<svg class="mas" aria-hidden="true"><use href="#mas"/></svg></summary><ol><li>Descargue el archivo y ábralo.</li><li>Si el sistema lo pide, permita instalar aplicaciones de ese origen.</li><li>Seleccione «Instalar».</li></ol></details>
+      <details data-p="androidtv"><summary><svg aria-hidden="true"><use href="#androidtv"/></svg>Android TV<svg class="mas" aria-hidden="true"><use href="#mas"/></svg></summary><ol><li>En la TV, abra <b>{{web}}/descargar/androidtv</b> con un navegador o con una aplicación como Downloader. El archivo es el mismo que el del móvil.</li><li>Permita instalar aplicaciones de ese origen y seleccione «Instalar».</li><li>Abra VINIPTV e inicie sesión con el código QR.</li></ol></details>
+      <details data-p="samsung"><summary><svg aria-hidden="true"><use href="#samsung"/></svg>TV Samsung<svg class="mas" aria-hidden="true"><use href="#mas"/></svg></summary><ol><li>Descargue el archivo en un ordenador conectado a la misma red que la TV.</li><li>Active el modo de desarrollador de la TV.</li><li>Instálelo con <a href="https://github.com/Apps2Samsung/Apps2Samsung" target="_blank" rel="noopener">Apps2Samsung</a> o Tizen Studio, que lo firman con su propio certificado.</li><li>Para actualizar, instale la versión nueva encima: las listas se conservan.</li></ol></details>
+      <details data-p="windows"><summary><svg aria-hidden="true"><use href="#windows"/></svg>Windows<svg class="mas" aria-hidden="true"><use href="#mas"/></svg></summary><ol><li>Descargue el archivo y ábralo. No necesita permisos de administrador.</li><li>La primera vez, Windows avisa de que no reconoce el editor: seleccione «Más información» y «Ejecutar de todas formas».</li></ol></details>
+    </div>
+  </section>
+</main>
+
+<footer class="ancho"><p>VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de cada usuario. Las imágenes usan datos inventados.</p><a href="https://github.com/macxado/viniptv">Código en GitHub</a></footer>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.getElementById(s); }, todos = function (s, e) { return Array.prototype.slice.call((e || document).querySelectorAll(s)); };
+
+  /* ---- Plataforma de quien visita ---- */
+  var ua = navigator.userAgent, mia = /Tizen|SMART-TV.*Samsung/i.test(ua) ? 'samsung' : /Android/i.test(ua) ? (/TV|BRAVIA|AFT[A-Z]|SHIELD|Chromecast/i.test(ua) ? 'androidtv' : 'android') : /Windows NT/i.test(ua) ? 'windows' : '';
+  var plat = $('plat'), foco = $('foco'), celdas = todos('a', plat);
+  function mira(a, ya) {
+    celdas.forEach(function (c) { c.classList.toggle('on', c === a); });
+    if (!a) { foco.style.opacity = 0; return; }
+    if (ya || foco.style.opacity !== '1') foco.style.transition = 'opacity .15s';
+    foco.style.width = a.offsetWidth + 'px'; foco.style.height = a.offsetHeight + 'px'; foco.style.transform = 'translate(' + a.offsetLeft + 'px,' + a.offsetTop + 'px)'; foco.style.opacity = '1';
+    foco.offsetWidth; foco.style.transition = '';
+  }
+  var suya = celdas.filter(function (a) { return a.getAttribute('data-p') === mia; })[0], ahora = suya;
+  if (suya) suya.classList.add('mio');
+  function va(a) { ahora = a; mira(a); }
+  celdas.forEach(function (a) {
+    a.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') va(a); });
+    a.addEventListener('focus', function () { va(a); });
+    a.addEventListener('click', function () { todos('details').forEach(function (d) { d.open = d.getAttribute('data-p') === a.getAttribute('data-p'); }); });
+  });
+  plat.addEventListener('pointerleave', function () { va(suya); });
+  plat.addEventListener('focusout', function (e) { if (!plat.contains(e.relatedTarget)) va(suya); });
+  var pasos = todos('details').filter(function (d) { return d.getAttribute('data-p') === mia; })[0]; if (pasos) pasos.open = true;
+
+  /* ---- Pase de capturas: la barra de latón marca el tiempo y, al llenarse, pasa a la siguiente ---- */
+  var pase = $('pase'), tomas = todos('.toma'), botones = todos('button', $('lista')), n = 0, parado = false, encima = false, visible = false;
+  var luces = tomas.map(function (t) { var i = new Image(); i.src = t.querySelector('img').src; $('luz').appendChild(i); return i; });
+  function pon(k) {
+    n = (k + tomas.length) % tomas.length;
+    tomas.forEach(function (t, i) { t.classList.toggle('on', i === n); luces[i].classList.toggle('on', i === n); if (i === n) botones[i].setAttribute('aria-current', 'true'); else botones[i].removeAttribute('aria-current'); });
+    $('pie').textContent = botones[n].querySelector('span').textContent;
+    var l = $('lista'), b = botones[n]; if (l.scrollWidth > l.clientWidth) l.scrollTo({ left: b.offsetLeft - (l.clientWidth - b.offsetWidth) / 2, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  }
+  function marcha() { pase.classList.toggle('quieto', parado || encima || !visible); pase.classList.toggle('parado', parado); $('pausa').setAttribute('aria-label', (parado ? 'Reanudar' : 'Pausar') + ' el pase de imágenes'); }
+  botones.forEach(function (b, i) { b.addEventListener('click', function () { pon(i); }); });
+  $('lista').addEventListener('animationend', function () { pon(n + 1); });
+  $('pausa').addEventListener('click', function () { parado = !parado; marcha(); });
+  pase.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { encima = true; marcha(); } });
+  pase.addEventListener('pointerleave', function () { encima = false; marcha(); });
+  var x0 = null; $('visor').addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+  $('visor').addEventListener('touchend', function (e) { var d = e.changedTouches[0].clientX - x0; if (Math.abs(d) > 40) pon(n + (d < 0 ? 1 : -1)); });
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (v) { visible = v[0].isIntersecting; marcha(); }, { threshold: .4 }).observe($('visor')); else visible = true;
+  pon(0); marcha();
+
+  mira(suya, true); addEventListener('resize', function () { mira(ahora, true); }); if (document.fonts) document.fonts.ready.then(function () { mira(ahora, true); });
+})();
+</script>
+</body>
+</html>

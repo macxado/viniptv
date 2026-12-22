@@ -2,7 +2,7 @@
 window.F = window.F || {};
 (function (F) {
   'use strict';
-  F.VERSION = '2.5.0';
+  F.VERSION = '2.6.0';
 
   F.el = function (tag, cls, text) {
     var e = document.createElement(tag);

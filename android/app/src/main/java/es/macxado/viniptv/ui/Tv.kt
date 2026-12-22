@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -140,7 +141,7 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
             full -> OnVideo { TvPlayer(m, s) }
             m.choosing -> { OnBack { if (!m.back()) askExit(m) { quit() } }; TvPane { WhoScreen(m) } }
             m.store.settings.playlists.isEmpty() && m.pages.isEmpty() -> { TvPane { Welcome(m, true) } }
-            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
+            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); is Page.Past -> PastScreen(m, p); Page.Downloads -> DownloadsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
             else -> TvMain(m, s, preview)
         }
         DialView(s.dial, Modifier.align(Alignment.TopEnd))
@@ -170,7 +171,7 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
             when {
                 m.busy != null -> Loading(Modifier.fillMaxSize(), m.busy, true)
                 m.tab == Tab.SETTINGS -> TvSettings(m)
-                m.problem.isNotEmpty() && kinds == null -> Blank("No se pudo abrir la lista", m.problem + ".", action = "Reintentar") { m.start() }
+                m.problem.isNotEmpty() && kinds == null -> Blank("No se pudo abrir la lista", m.problem + ".", action = "Reintentar", other = m.offline()) { m.start() }
                 kinds == null -> Loading(Modifier.fillMaxSize(), logo = true)
                 m.tab == Tab.LIVE -> TvGuide(m, s, preview) { rail.requestFocus() }
                 m.tab == Tab.MOVIES -> LibraryScreen(m, MOVIE, s.libs[MOVIE]!!, 0.dp)
@@ -276,9 +277,9 @@ val MENU_ROW = 50.dp; const val MENU_ROWS = 6
     Row((if (menu) modifier.height(MENU_ROW).padding(vertical = 2.dp) else modifier.heightIn(min = 52.dp).padding(vertical = 1.dp)).glow(on, RoundedCornerShape(if (menu) 16.dp else 12.dp)).focusProperties { canFocus = false }.clickable(remember { MutableInteractionSource() }, null, onClick = click).semantics { selected = on }.padding(horizontal = if (menu) 14.dp else 12.dp, vertical = if (menu) 0.dp else 6.dp), Arrangement.spacedBy(if (menu) 18.dp else 12.dp), Alignment.CenterVertically, content)
 }
 data class GroupRow(val id: String, val n: String, val c: Int?)
-private fun GroupRow.icon() = when (id) { Source.ALL -> Icons.Rounded.LiveTv; Source.FAV -> Icons.Rounded.Star; Source.RECENT -> Icons.Rounded.History; else -> null }
-fun groupRows(m: AppModel): List<GroupRow> = listOf(GroupRow(Source.ALL, "Todos los canales", m.src.live?.chans?.size), GroupRow(Source.FAV, "Favoritos", m.store.user.fav.size), GroupRow(Source.RECENT, "Recientes", null)) + m.src.groups.filter { it.id !in m.store.user.hidden }.map { GroupRow(it.id, it.n, it.c) }
-fun groupName(m: AppModel) = when (m.gid) { Source.ALL -> "Todos los canales"; Source.FAV -> "Favoritos"; Source.RECENT -> "Recientes"; else -> m.src.groups.firstOrNull { it.id == m.gid }?.n.orEmpty() }
+private fun GroupRow.icon() = when (id) { Source.ALL -> Icons.Rounded.LiveTv; Source.FAV -> Icons.Rounded.Star; Source.RECENT -> Icons.Rounded.History; Source.PAST -> Icons.Rounded.Replay; else -> null }
+fun groupRows(m: AppModel): List<GroupRow> = listOf(GroupRow(Source.ALL, "Todos los canales", m.src.live?.chans?.size), GroupRow(Source.FAV, "Favoritos", m.store.user.fav.size), GroupRow(Source.RECENT, "Recientes", null)) + (if (m.src.hasPast) listOf(GroupRow(Source.PAST, "TV a la carta", m.src.channels(Source.PAST).size)) else emptyList()) + m.src.groups.filter { it.id !in m.store.user.hidden }.map { GroupRow(it.id, it.n, it.c) }
+fun groupName(m: AppModel) = when (m.gid) { Source.ALL -> "Todos los canales"; Source.FAV -> "Favoritos"; Source.RECENT -> "Recientes"; Source.PAST -> "TV a la carta"; else -> m.src.groups.firstOrNull { it.id == m.gid }?.n.orEmpty() }
 @Composable fun RowScope.GroupLine(m: AppModel, g: GroupRow) { g.icon()?.let { Icon(it, null, Modifier.size(22.dp)) }; Line(g.n, if (g.id == m.gid) type.titleMediumEmphasized else type.titleMedium, modifier = Modifier.weight(1f)); if (g.c != null) Text("${g.c}", color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) }
 
 /** Redondea las esquinas del hueco del vídeo pintando el fondo por encima, porque el vídeo va en otro plano. */

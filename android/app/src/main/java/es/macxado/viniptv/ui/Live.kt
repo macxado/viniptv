@@ -89,6 +89,7 @@ val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boole
             }
             val fav = m.isFav(c)
             RoundIcon(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (fav) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(c) }
+            if (c.a > 0) RoundIcon(Icons.Rounded.EventRepeat, "Programas anteriores") { m.showArchive(c) }
             RoundIcon(Icons.Rounded.MoreVert, "Más opciones de ${c.n}") { m.showChannel(c) }
         }
         if (pr != null) {
@@ -113,12 +114,13 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
 /** Grupos en píldoras, a todo el ancho. En pantallas anchas, que no tienen cabecera, llevan al lado el cambio de vista. */
 @Composable private fun Filters(m: AppModel, wide: Boolean) {
     val st = rememberLazyListState(); val u = m.store.user; val gs = m.src.groups.filter { it.id !in u.hidden }; val many = gs.size > 6
-    LaunchedEffect(m.gid, gs.size) { val i = gs.indexOfFirst { it.id == m.gid }; if (i >= 0) st.reveal(i + (if (many) 4 else 3)) }
+    LaunchedEffect(m.gid, gs.size) { val i = gs.indexOfFirst { it.id == m.gid }; if (i >= 0) st.reveal(i + (if (many) 4 else 3) + (if (m.src.hasPast) 1 else 0)) }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f).then(if (wide) Modifier.fadeEnd() else Modifier).sideways(st, true), st, contentPadding = PaddingValues(start = 20.dp, end = if (wide) 12.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item(Source.ALL) { Pill("Todos", m.gid == Source.ALL) { m.gid = Source.ALL } }
             item(Source.FAV) { Pill("Favoritos", m.gid == Source.FAV, icon = Icons.Rounded.Star) { m.gid = Source.FAV } }
             item(Source.RECENT) { Pill("Recientes", m.gid == Source.RECENT, icon = Icons.Rounded.History) { m.gid = Source.RECENT } }
+            if (m.src.hasPast) item(Source.PAST) { Pill("TV a la carta", m.gid == Source.PAST, icon = Icons.Rounded.Replay) { m.gid = Source.PAST } }
             if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(LIVE, gs, m.gid) { m.gid = it } } }
             items(gs, { it.id }) { g -> Pill(g.n, m.gid == g.id, count = g.c.takeIf { m.gid == g.id }) { m.gid = g.id } }
         }
@@ -148,6 +150,9 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     }
 }
 
+/** El canal guarda sus programas anteriores. */
+@Composable private fun PastMark(modifier: Modifier) = Icon(Icons.Rounded.Replay, "TV a la carta", modifier, tint = color.onSurfaceVariant)
+
 /** Canal en cuadrado: el logo manda; debajo, el nombre y lo que echan. */
 @Composable private fun ChannelTile(m: AppModel, c: Channel, on: Boolean, now: Long) {
     LaunchedEffect(c.k) { m.epg.want(c) }
@@ -156,7 +161,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
         .menu { m.showChannel(c) }.combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on && m.pb.state != PState.ERROR) m.full = true else m.tune(c) }.padding(10.dp)) {
         Box(Modifier.fillMaxWidth()) {
             ChannelLogo(c.l, c.n, Modifier.size(52.dp), if (on) CircleShape else MaterialTheme.shapes.medium, if (on) b.plateOn else b.plate)
-            Row(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); Text("${c.num}", style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = b.past) }
+            Row(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { if (c.a > 0) PastMark(Modifier.size(13.dp)); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); Text("${c.num}", style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = b.past) }
         }
         Line(c.n, type.titleSmallEmphasized, modifier = Modifier.padding(top = 9.dp))
         Line(p?.title ?: "Sin guía", type.bodySmall, if (p == null) b.past else color.secondary, Modifier.padding(top = 1.dp))
@@ -172,6 +177,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Line(c.n, type.titleMediumEmphasized, modifier = Modifier.weight(1f, false))
+                if (c.a > 0) PastMark(Modifier.padding(start = 6.dp).size(14.dp))
                 if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.padding(start = 6.dp).size(14.dp), tint = color.onSurfaceVariant)
             }
             Line(p?.title ?: "Sin guía", type.bodyMedium, if (p == null) brand.past else color.secondary, Modifier.padding(top = 1.dp))

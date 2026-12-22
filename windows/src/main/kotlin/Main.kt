@@ -80,7 +80,7 @@ private val icon by lazy { BitmapPainter(org.jetbrains.skia.Image.makeFromEncode
     LaunchedEffect(Unit) { snapshotFlow { listOf(st.size.width.value, st.size.height.value, st.position.x.value, st.position.y.value, st.placement, st.isMinimized) }.collect { delay(600)
         if (!st.isMinimized && st.placement != WindowPlacement.Fullscreen) p.keep { q -> q.max = st.placement == WindowPlacement.Maximized; if (!q.max) { q.w = st.size.width.value.toInt(); q.h = st.size.height.value.toInt(); if (st.position.isSpecified) { q.x = st.position.x.value.toInt(); q.y = st.position.y.value.toInt() } } } } }
     Window(quit, st, visible = !m.pipMode, title = title(m), icon = icon, onPreviewKeyEvent = { e -> preview(m, e) }, onKeyEvent = { e -> keys(m, e) }) {
-        LaunchedEffect(Unit) { window.minimumSize = Dimension(400, 520); window.background = java.awt.Color(0x0F0E0C); one.wake = { java.awt.EventQueue.invokeLater { m.pipMode = false; st.isMinimized = false; window.toFront(); window.requestFocus() } }
+        LaunchedEffect(Unit) { window.minimumSize = Dimension(400, 520); window.background = java.awt.Color(0x0F0E0C); one.wake = { java.awt.EventQueue.invokeLater { m.news(true); m.pipMode = false; st.isMinimized = false; window.toFront(); window.requestFocus() } }
             window.addWindowFocusListener(object : java.awt.event.WindowAdapter() { override fun windowLostFocus(e: java.awt.event.WindowEvent?) = Keys.clear() }) }
         LaunchedEffect(m.pipMode) { if (!m.pipMode && floated) { floated = false; window.toFront(); window.requestFocus() } }
         Life(m)
@@ -96,9 +96,9 @@ private fun title(m: AppModel) = m.pb.play?.takeIf { m.full || it.mode == Mode.L
 
 /** Lo que hacía la actividad de Android: pantalla encendida, tareas periódicas y sincronización. */
 @Composable private fun Life(m: AppModel) {
-    val far = m.pb.cast.on && m.pb.play != null
-    LaunchedEffect(m.pb.watching, far) { while (true) { if (WINDOWS) Win.awake(m.pb.watching || far, !far); if (!m.pb.watching && !far) break; delay(30_000) } }
-    LaunchedEffect(Unit) { m.sync.wake(); delay(8000); m.news(); while (true) { delay(300_000); m.auto() } }
+    val far = m.pb.cast.on && m.pb.play != null || m.dl.run != null
+    LaunchedEffect(m.pb.watching, far) { while (true) { if (WINDOWS) Win.awake(m.pb.watching || far, m.pb.watching && !m.pb.cast.on); if (!m.pb.watching && !far) break; delay(30_000) } }
+    LaunchedEffect(Unit) { m.sync.wake(); m.news(true); while (true) { delay(300_000); m.auto() } }
     // La red ha vuelto: no se espera al siguiente reintento.
     LaunchedEffect(m.pb.state) { if (m.pb.state == PState.ERROR) { var had = online(); while (true) { delay(4000); val on = online(); if (on && !had) m.pb.online(); had = on } } }
 }

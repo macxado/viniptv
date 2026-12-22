@@ -43,7 +43,7 @@ class M3u {
                 cur = Cur(
                     name.trim().ifEmpty { a["tvg-name"].orEmpty() }.ifEmpty { "Sin nombre" }, a["tvg-logo"] ?: a["logo"].orEmpty(), a["tvg-id"].orEmpty(), a["group-title"].orEmpty(),
                     (a["tvg-chno"] ?: a["channel-number"])?.toIntOrNull() ?: 0, a["user-agent"] ?: a["http-user-agent"].orEmpty(), "",
-                    a["catchup"] ?: a["catchup-type"].orEmpty(), a["catchup-source"].orEmpty(),
+                    mode(a["catchup"] ?: a["catchup-type"]), a["catchup-source"].orEmpty(),
                     listOf("catchup-days", "tvg-rec", "timeshift").firstNotNullOfOrNull { a[it]?.toIntOrNull()?.takeIf { n -> n > 0 } } ?: 0,
                     (a["tvg-type"] ?: a["type"].orEmpty()).lowercase(),
                 )
@@ -80,7 +80,7 @@ class M3u {
         if (known.add(g)) groups += Group("g:$g", g)
         val k = c.n + "|" + c.e; var kk = k; var i = 2
         while (!seen.add(kk)) kk = k + "#" + i++
-        val ct = c.ct.ifEmpty { head["catchup"].orEmpty() }; val cs = c.cs.ifEmpty { head["catchup-source"].orEmpty() }
+        val ct = c.ct.ifEmpty { mode(head["catchup"] ?: head["catchup-type"]) }; val cs = c.cs.ifEmpty { head["catchup-source"].orEmpty() }
         val arch = ct.isNotEmpty() || cs.isNotEmpty() || c.a > 0
         chans += Channel(
             kk, c.n, c.l, "g:$g", c.e, if (c.num > 0) c.num else chans.size + 1, u = url, ua = c.ua, ck = c.ck,
@@ -89,6 +89,8 @@ class M3u {
     }
 
     companion object {
+        /** «Sin archivo», dicho de varias maneras. */
+        private fun mode(s: String?) = s.orEmpty().lowercase().let { if (it in setOf("0", "false", "no", "none", "disabled")) "" else it }
         private val SCHEME = Regex("^[a-z]+://", RegexOption.IGNORE_CASE)
         private val VOD = Regex("\\.(mp4|mkv|avi|mov|m4v|wmv|flv|mpg|mpeg|webm|divx)(\\?|$)", RegexOption.IGNORE_CASE)
         private val EP = Regex("^(.*?)[\\s._\\-]*(?:S|T)(\\d{1,2})\\s*[\\s._x\\-]*E(\\d{1,4})\\b[\\s._\\-:]*(.*)$", RegexOption.IGNORE_CASE)

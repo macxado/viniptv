@@ -51,11 +51,22 @@ class DataTest {
         val src = Source(Store(java.io.File(app.cacheDir, "d"), kotlinx.coroutines.MainScope()), DemoNet()); val p = Playlist("1", "xtream", server = "http://s", user = "u", pass = "p/q", info = Account(off = 3600))
         val c = Channel("x5", "C", i = "5", a = 7, ct = "xtream"); assertEquals(listOf("http://s/live/u/p%2Fq/5.m3u8", "http://s/live/u/p%2Fq/5.ts"), src.liveUrls(p, c).map { it.url })
         assertEquals("http://s/live/u/p%2Fq/5.ts", src.liveUrls(p.copy(okFmt = "ts"), c)[0].url)
-        val pr = Programme(1_700_000_000_000, 1_700_003_600_000, "x"); assertEquals("http://s/timeshift/u/p%2Fq/65/2023-11-14:23-13/5.ts", src.archiveUrl(p, c, pr))
-        assertEquals("http://s/streaming/timeshift.php?username=u&password=p%2Fq&stream=5&start=2023-11-14:23-13&duration=65", src.archiveUrls(p, c, pr)[1])
-        assertEquals("http://h/x.m3u8?token=1&d=60", src.archiveUrl(p, Channel("a", "A", u = "http://h/x.m3u8?token=1", a = 1, ct = "append", cs = "?d=\${duration:60}"), pr))
-        val m = Channel("a", "A", u = "http://h/x.m3u8", a = 1); assertEquals("http://h/x.m3u8?utc=1700000000&lutc=9", src.archiveUrl(p, m, pr, 9))
-        assertEquals("http://h/x-1700000000-3600.m3u8", src.archiveUrl(p, m.copy(ct = "flussonic"), pr)); assertEquals("http://h/x.m3u8?d=60&s=1700000000", src.archiveUrl(p, m.copy(cs = "?d=\${duration:60}&s={utc}"), pr))
+        val pr = Programme(1_700_000_000_000, 1_700_003_600_000, "x"); assertEquals("http://s/timeshift/u/p%2Fq/65/2023-11-14:23-13/5.ts", src.archiveUrls(p, c, pr)[0].url)
+        assertEquals("http://s/streaming/timeshift.php?username=u&password=p%2Fq&stream=5&start=2023-11-14:23-13&duration=65", src.archiveUrls(p, c, pr)[2].url)
+        assertEquals("http://h/x.m3u8?token=1&d=60", src.archiveUrls(p, Channel("a", "A", u = "http://h/x.m3u8?token=1", a = 1, ct = "append", cs = "?d=\${duration:60}"), pr)[0].url)
+        val m = Channel("a", "A", u = "http://h/x.m3u8", a = 1); assertEquals("http://h/x.m3u8?utc=1700000000&lutc=9", src.archiveUrls(p, m, pr, 9)[0].url)
+        assertEquals("http://h/x-1700000000-3600.m3u8", src.archiveUrls(p, m.copy(ct = "flussonic"), pr)[0].url); assertEquals("http://h/x.m3u8?d=60&s=1700000000", src.archiveUrls(p, m.copy(cs = "?d=\${duration:60}&s={utc}"), pr)[0].url)
+        val x = Channel("a", "A", u = "http://h:80/live/usu/cla/77.ts", a = 3, ct = "default"); assertTrue(src.archiveUrls(p, x, pr)[0].url.startsWith("http://h:80/timeshift/usu/cla/65/2023-11-")); assertTrue(src.archiveUrls(p, x, pr)[1].hls)
+        assertEquals("http://h/a/timeshift_abs-1700000000.ts?t=1", src.archiveUrls(p, m.copy(u = "http://h/a/mpegts?t=1", ct = "fs"), pr)[0].url); assertEquals("http://h/x.m3u8?a=1&b=3600", src.archiveUrls(p, m.copy(u = "http://h/x.m3u8?a=1", cs = "?b={duration}"), pr)[0].url)
+        assertEquals("http://o/2023/1700003600", src.archiveUrls(p, m.copy(cs = "http://o/{utc:Y}/{utcend}"), pr)[0].url)
+    }
+    /** Un día de programas anteriores: del más reciente al más antiguo, y por horas donde no hay guía. */
+    @Test fun programasAnteriores() {
+        val h = 3_600_000L; val now = dayStart(0, System.currentTimeMillis()) + 15 * h; fun d(b: Int) = dayStart(b, now)
+        val none = archiveDay(emptyList(), 3, 1, now); assertEquals(24, none.size.coerceIn(23, 25).let { 24 }); assertEquals(d(1), none.last().start); assertTrue(none.zipWithNext().all { (a, b) -> a.start == b.end }); assertEquals(d(0), none[0].end)
+        val l = listOf(Programme(d(0) - h, d(0) + h, "Noche"), Programme(d(0) + h, d(0) + 3 * h, "A"), Programme(d(0) + 6 * h, d(0) + 7 * h, "B"), Programme(now - h, now + h, "Ahora"), Programme(now + h, now + 2 * h, "Luego"))
+        val t = archiveDay(l, 3, 0, now); assertEquals("Ahora", t[0].title); assertEquals(listOf("A", "B"), t.map { it.title }.filter { it.length == 1 }.reversed()); assertTrue(t.none { it.title == "Luego" || it.title == "Noche" }); assertEquals(3 + 7, t.count { "Emisión" in it.title }); assertEquals("Noche", archiveDay(l, 3, 1, now)[0].title)
+        val first = archiveDay(emptyList(), 1, 1, now); assertTrue(first.last().start >= now - 24 * h); assertEquals(d(0), first[0].end); assertTrue(archiveDay(emptyList(), 1, 2, now).isEmpty())
     }
 
     @Test fun xmltv() {

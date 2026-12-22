@@ -167,13 +167,14 @@
     var u = F.store.user(src.pl && src.pl.id), l = src.live || [];
     if (gid === '*') return Object.keys(u.hidden).length ? l.filter(function (c) { return !u.hidden[c.g]; }) : l;
     if (gid === 'fav') return u.fav.map(function (k) { return src.byKey[k]; }).filter(Boolean);
+    if (gid === 'past') return l.filter(function (c) { return c.a > 0 && !u.hidden[c.g]; });
     if (gid === 'recent') return u.recent.map(function (k) { return src.byKey[k]; }).filter(Boolean);
     return l.filter(function (c) { return c.g === gid; });
   };
   src.liveGroups = function () {
-    var u = F.store.user(src.pl && src.pl.id);
+    var past = src.channels('past');
     return [{ id: 'fav', n: 'Favoritos', ic: 'star', c: src.channels('fav').length }, { id: 'recent', n: 'Recientes', ic: 'clock', c: src.channels('recent').length }, { id: '*', n: 'Todos los canales', ic: 'tv', c: src.channels('*').length }]
-      .concat(F.grp.shown('live', F.grp.dress('live', src.groups || [])));
+      .concat(past.length ? [{ id: 'past', n: 'TV a la carta', ic: 'back', c: past.length }] : []).concat(F.grp.shown('live', F.grp.dress('live', src.groups || [])));
   };
 
   /* URL de directo. Devuelve las alternativas en orden de intento. */
@@ -199,26 +200,30 @@
     var f = url.split('.').pop(), b = pl.type === 'xtream' && src.bases(pl).filter(function (x) { return url.indexOf(x + '/') === 0; })[0];
     if (!b || !/^(ts|m3u8)$/.test(f)) return; good[pl.id] = b; if (pl.okFmt !== f || (pl.okSrv || pl.server) !== b) { pl.okFmt = f; pl.okSrv = b; F.store.savePlaylist(pl); }
   };
-  function fill(t, s, e) {
-    var d = new Date(s * 1000), now = Math.floor(Date.now() / 1000), dur = e - s;
-    var v = { utc: s, start: s, utcend: e, end: e, lutc: now, now: now, timestamp: now, duration: dur, offset: now - s, Y: d.getFullYear(), m: F.p2(d.getMonth() + 1), d: F.p2(d.getDate()), H: F.p2(d.getHours()), M: F.p2(d.getMinutes()), S: F.p2(d.getSeconds()) };
-    return t.replace(/\$?\{(\w+)(?::(\d+))?\}/g, function (m, k, div) { return v[k] === undefined ? m : div && /duration|offset/.test(k) ? Math.floor(v[k] / +div) : v[k]; });
+  /* Variables de las listas M3U: {utc}, ${start}, {duration:60}, {utc:Y-m-d:H-M}… */
+  function fill(t, s, e, now) {
+    var v = { utc: s, start: s, utcend: e, end: e, lutc: now, now: now, timestamp: now, duration: e - s, offset: now - s };
+    function date(at, f) { var d = new Date(at * 1000), x = { Y: d.getFullYear(), m: F.p2(d.getMonth() + 1), d: F.p2(d.getDate()), H: F.p2(d.getHours()), M: F.p2(d.getMinutes()), S: F.p2(d.getSeconds()) }; return f.replace(/[YmdHMS]/g, function (c) { return x[c]; }); }
+    return t.replace(/\$?\{(\w+)(?::([^}]+))?\}/g, function (m, k, f) {
+      if (/^[YmdHMS]$/.test(k)) return date(s, k); if (v[k] === undefined) return m; if (!f) return v[k];
+      return k === 'duration' || k === 'offset' ? (+f > 0 ? Math.floor(v[k] / +f) : v[k]) : date(v[k], f);
+    });
   }
   src.canArchive = function (ch, p) { return !!(ch.a && p && p[0] < Date.now() && p[0] > Date.now() - ch.a * 864e5); };
-  /* Los paneles Xtream aceptan una de estas dos direcciones, o las dos */
-  src.archiveUrls = function (pl, ch, p) {
-    var a = src.archiveUrl(pl, ch, p), q; if (ch.ct !== 'xtream') return [a];
-    q = a.split('/timeshift/')[1].split('/');
-    return [a, src.base(pl) + '/streaming/timeshift.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + '&stream=' + ch.i + '&start=' + q[3] + '&duration=' + q[2]];
-  };
-  src.archiveUrl = function (pl, ch, p) {
-    var s = Math.floor(p[0] / 1000), e = Math.floor(p[1] / 1000), mins = Math.ceil((e - s) / 60) + 5, x, d;
-    function stamp(off) { d = new Date((s + off) * 1000); return d.getUTCFullYear() + '-' + F.p2(d.getUTCMonth() + 1) + '-' + F.p2(d.getUTCDate()) + ':' + F.p2(d.getUTCHours()) + '-' + F.p2(d.getUTCMinutes()); }
-    if (ch.ct === 'xtream') return src.base(pl) + '/timeshift/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + mins + '/' + stamp((pl.info && pl.info.off) || 0) + '/' + ch.i + '.ts';
-    if (ch.ct === 'xc' && (x = /^(https?:\/\/[^\/]+)\/(?:live\/)?([^\/]+)\/([^\/]+)\/(\d+)(?:\.\w+)?$/.exec(ch.u))) return x[1] + '/timeshift/' + x[2] + '/' + x[3] + '/' + mins + '/' + stamp(-new Date(p[0]).getTimezoneOffset() * 60) + '/' + x[4] + '.ts';
-    if (/^(flussonic|fs)/.test(ch.ct) && /\/[^\/]+\.m3u8/.test(ch.u)) return ch.u.replace(/\/([^\/.]+)\.m3u8/, '/$1-' + s + '-' + (e - s) + '.m3u8');
-    if (ch.cs) { x = fill(ch.cs, s, e); return /^https?:/i.test(x) ? x : x.charAt(0) === '?' && ch.u.indexOf('?') >= 0 ? ch.u + '&' + x.slice(1) : ch.u + x; }
-    return ch.u + (ch.u.indexOf('?') < 0 ? '?' : '&') + 'utc=' + s + '&lutc=' + Math.floor(Date.now() / 1000);
+  /* Direcciones de un programa anterior, en orden de intento. Mismas que Source.archiveUrls en Android */
+  src.archiveUrls = function (pl, ch, p, now) {
+    var s = Math.floor(p[0] / 1000), e = Math.floor(p[1] / 1000), mins = Math.ceil((e - s) / 60) + 5, x, fs = /^(flussonic|fs)/.test(ch.ct); now = now || Math.floor(Date.now() / 1000);
+    function panel(h, u, w, id, off) {
+      var d = new Date((s + off) * 1000), at = d.getUTCFullYear() + '-' + F.p2(d.getUTCMonth() + 1) + '-' + F.p2(d.getUTCDate()) + ':' + F.p2(d.getUTCHours()) + '-' + F.p2(d.getUTCMinutes()), b = h + '/timeshift/' + u + '/' + w + '/' + mins + '/' + at + '/' + id;
+      return [b + '.ts', b + '.m3u8', h + '/streaming/timeshift.php?username=' + u + '&password=' + w + '&stream=' + id + '&start=' + at + '&duration=' + mins];
+    }
+    if (ch.ct === 'xtream') return panel(src.base(pl), encodeURIComponent(pl.user), encodeURIComponent(pl.pass), ch.i, (pl.info && pl.info.off) || 0);
+    /* Una M3U sacada de un panel Xtream se reconoce por sus direcciones, aunque no diga cómo es su archivo */
+    if ((ch.ct === 'xc' || (!ch.cs && /^(1|true|default|append|timeshift)?$/.test(ch.ct || ''))) && (x = /^(https?:\/\/[^\/]+)\/(?:live\/)?([^\/]+)\/([^\/]+)\/(\d+)(?:\.\w+)?$/.exec(ch.u))) return panel(x[1], x[2], x[3], x[4], -new Date(p[0]).getTimezoneOffset() * 60);
+    if (fs && ch.u.indexOf('.m3u8') >= 0) return [ch.u.replace(/\/([^\/.]+)\.m3u8/, '/$1-' + s + '-' + (e - s) + '.m3u8')];
+    if (fs && /\/mpegts(\?|$)/.test(ch.u)) return [ch.u.replace(/\/mpegts(?=\?|$)/, '/timeshift_abs-' + s + '.ts')];
+    if (ch.cs) { x = fill(ch.cs, s, e, now); return [/^https?:/i.test(x) ? x : x.charAt(0) === '?' && ch.u.indexOf('?') >= 0 ? ch.u + '&' + x.slice(1) : ch.u + x]; }
+    return [ch.u + (ch.u.indexOf('?') < 0 ? '?' : '&') + 'utc=' + s + '&lutc=' + now];
   };
 
   /* ---- Películas y series ---- */

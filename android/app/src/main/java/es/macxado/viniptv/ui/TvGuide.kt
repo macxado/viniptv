@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -78,7 +79,7 @@ class GuideState {
         if (g.groups) { when (e.k) {
             K.UP -> g.gi = (g.gi - 1).coerceAtLeast(0); K.DOWN -> g.gi = (g.gi + 1).coerceAtMost(rows.size - 1); K.CHUP -> g.gi = (g.gi - 7).coerceAtLeast(0); K.CHDN -> g.gi = (g.gi + 7).coerceAtMost(rows.size - 1)
             K.OK, K.RIGHT -> pickGroup(m, g, rows); K.LEFT -> toMenu()
-            K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT)) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos") { g.groups = false; m.pages += Page.Groups(LIVE) }, Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puede mostrarlo en Ajustes") }, Option("Cancelar"))) }
+            K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT, Source.PAST)) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos") { g.groups = false; m.pages += Page.Groups(LIVE) }, Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puede mostrarlo en Ajustes") }, Option("Cancelar"))) }
             else -> return false }; return true }
         val l = c?.let { m.epg.of(it) }.orEmpty()
         when (e.k) {
@@ -124,7 +125,7 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { rows.g
 
 /** Lo que hay bajo el foco, junto a la vista previa. */
 @Composable private fun TvInfo(m: AppModel, c: Channel, p: Programme?, now: Long) = Column(Modifier.offset(INFO_X, INFO_Y).width(440.dp).height(180.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) { val q = if (m.pb.play?.let { it.mode == Mode.LIVE && it.channel?.k == c.k } == true) m.pb.quality() else ""; Line("${c.num}  ${c.n}" + if (q.isEmpty()) "" else "  ·  $q", type.titleSmall.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.widthIn(max = 330.dp)); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant) }
+    Row(verticalAlignment = Alignment.CenterVertically) { val q = if (m.pb.play?.let { it.mode == Mode.LIVE && it.channel?.k == c.k } == true) m.pb.quality() else ""; Line("${c.num}  ${c.n}" + if (q.isEmpty()) "" else "  ·  $q", type.titleSmall.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.widthIn(max = 330.dp)); if (c.a > 0) Icon(Icons.Rounded.Replay, "TV a la carta", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant) }
     Text(p?.title ?: "Sin información del programa", Modifier.padding(top = 6.dp), style = type.headlineSmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (p == null) return@Column
     val live = p.start <= now && p.end > now

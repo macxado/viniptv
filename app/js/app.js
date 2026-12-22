@@ -16,6 +16,7 @@
     show(n, a);
   };
   app.back = function (to) { var n = to || hist.pop() || 'tv'; if (to) hist = []; show(n, {}); };
+  app.at = function (n) { return made[n]; };
   app.from = function () { return hist[hist.length - 1]; };
   app.askExit = function () { F.ui.choose('¿Salir de VINIPTV?', [{ n: 'Salir', act: app.exit }, { n: 'Cancelar' }]); };
   app.exit = function () {
@@ -42,10 +43,14 @@
     });
   };
 
+  /* Hay una pantalla normal a la vista, sin nada delante. */
+  app.free = function () { return !document.hidden && !!app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && cur !== 'who' && !F.ui.modal() && !document.getElementById('intro'); };
+
   function boot() {
     root = document.getElementById('app'); ld = document.getElementById('load');
     if (window.innerWidth && window.innerWidth !== 1920) document.documentElement.style.zoom = window.innerWidth / 1920;
-    ld.appendChild(F.ui.mark('full', 88)); F.player.init(); F.ui.fx(); F.ui.intro(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false); F.sync.init();
+    ld.appendChild(F.ui.mark('full', 88)); F.player.init(); F.ui.fx(); F.ui.intro(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false); F.sync.init(); F.news.auto(true);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) F.news.auto(true); });
     setInterval(function () { if (F.store.set().mode === 'auto') F.look.apply(); if (app.screen && app.screen.tick && !document.hidden) app.screen.tick();
       if (!document.hidden && app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && !F.ui.modal()) { F.src.auto(); F.epg.auto(); F.news.auto(); } }, 20000);
     if (F.store.active() && F.store.set().askWho && F.store.set().profs.length > 1) app.go('who', { boot: true }); else app.start();

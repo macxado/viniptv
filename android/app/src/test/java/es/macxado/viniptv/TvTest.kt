@@ -30,7 +30,11 @@ private const val U = KeyEvent.KEYCODE_DPAD_UP; private const val D = KeyEvent.K
 
 class TvLiveTest : TvBase() {
     @Test fun guia() { open { watch() }; snap("30-tv-guia"); keys(D, R, R); snap("31-tv-guia-programa"); keys(OK); assertNotNull(m.sheet); snap("32-tv-panel-programa") }
-    @Test fun grupos() { open { watch(2) }; keys(L); snap("33-tv-grupos"); keys(D, D, D, OK); assertEquals("10", m.gid); keys(L, L); snap("34-tv-menu") }
+    @Test fun anteriores() { open { watch(0) }; val c = m.src.live!!.chans[0]; rule.runOnUiThread { m.showArchive(c) }; idle(12); snap("80-tv-anteriores"); keys(R, OK, D, D); snap("81-tv-anteriores-ayer"); assertEquals(1, (m.pages.last() as Page.Past).back)
+        keys(OK); assertEquals(Mode.ARCHIVE, m.pb.play?.mode); val a = m.pb.play!!.prog!!; m.pb.fake(m.pb.play!!, PState.PLAYING, 600_000, 1_800_000); idle(); keys(D); snap("82-tv-anteriores-reproductor"); assertTrue(m.nextProgramme()); assertTrue(m.pb.play!!.prog!!.start >= a.end - 60_000)
+        rule.runOnUiThread { m.back() }; idle(12); assertTrue(m.pages.last() is Page.Past); snap("83-tv-anteriores-vuelta") }
+    @Test fun descargas() { open { saved(); pages += Page.Downloads }; idle(8); snap("84-tv-descargas"); keys(D, D, OK); assertNotNull(m.sheet); snap("85-tv-descargas-opciones") }
+    @Test fun grupos() { open { watch(2) }; keys(L); snap("33-tv-grupos"); keys(D, D, D, D, OK); assertEquals("10", m.gid); keys(L, L); snap("34-tv-menu") }
     /** Del panel de grupos al menú principal y vuelta: el fondo sigue desenfocado y los grupos esperan donde estaban. */
     @Test fun entreMenus() { open { store.update { it.copy(theme = "glass") }; watch(2) }; keys(L); snap("33-tv-grupos-cristal"); keys(D)
         rule.onAllNodes(isRoot())[0].performKeyInput { pressKey(Key(L)) }

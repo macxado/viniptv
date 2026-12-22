@@ -230,7 +230,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
             "Formato" to if (u.hls) "HLS" else u.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5),
             "Velocidad" to if (speed > 0) String.format(java.util.Locale.GERMANY, "%.1f Mb/s", speed * 8 / 1e6) else "",
             "Emisión alternativa" to p.via?.let { it.ch.n + if (it.list.id != p.list.id) " (${it.list.name})" else "" }.orEmpty(),
-            "Servidor" to runCatching { java.net.URI(u.url).host }.getOrNull().orEmpty(), "User-Agent" to p.ua,
+            "Servidor" to if (u.url.startsWith("http", true)) runCatching { java.net.URI(u.url).host }.getOrNull().orEmpty() else "Ninguno, es una descarga", "User-Agent" to p.ua,
         ).filter { it.second.isNotEmpty() }
     }
     private fun codec(c: String) = when (c) { "h264" -> "H.264"; "hevc" -> "HEVC"; "av1" -> "AV1"; "mpeg2video" -> "MPEG-2"; "aac", "aac_latm" -> "AAC"; "ac3" -> "Dolby Digital"; "eac3" -> "Dolby Digital+"; "mp3", "mp3float" -> "MP3"; "mp2", "mp2float" -> "MP2"; else -> c.uppercase() }

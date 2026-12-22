@@ -109,6 +109,8 @@ data class Settings(
     val tv: String = "auto",
     /** Avisar de versiones nuevas. [upSeen] y [upAt]: la última que se dejó para más tarde y cuándo. De este dispositivo. */
     val autoUp: Boolean = true, val upSeen: String = "", val upAt: Long = 0,
+    /** Descargar solo con redes sin límite de datos. De este dispositivo. */
+    val dlWifi: Boolean = true,
     /** Los ajustes del perfil abierto van arriba; los de los demás, en [perf]. */
     val pid: String = "p1", val profs: List<Profile> = listOf(Profile("p1", "Principal")), val perf: Map<String, Map<String, JsonPrimitive>> = emptyMap(), val askWho: Boolean = true,
 )

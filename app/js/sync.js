@@ -128,6 +128,9 @@
   }
   sy.call = function (path, data) { return new Promise(function (ok, ko) { call(path, data, 15000, function (e, r) { if (e) ko(e); else ok(r); }); }); };
 
+  /* Huella del equipo, igual aunque se reinstale la app: así la cuenta no lo muestra dos veces */
+  var eq = ''; try { eq = webapis.productinfo.getDuid(); } catch (e) {} eq = eq ? 'tizen-' + hash('viniptv ' + eq) + '-' + hash(eq + ' viniptv') : '';
+  sy.device = function () { return eq; };
   function lost() { on = false; acc = {}; sh = { rev: 0, m: {}, p: {} }; keepAcc(); keep(); F.emit('sync'); }
   function go(ms) { clearTimeout(turn); turn = setTimeout(cycle, ms || 0); }
   function cycle() {
@@ -139,7 +142,7 @@
       send.push({ k: k, v: v, t: sh.m[k] ? sh.m[k][1] : now() });
     });
     sy.busy = send.length > 0;
-    poll = call('/api/sync', { desde: sh.rev, cambios: send, ahora: now(), espera: send.length ? 0 : 25 }, 45000, function (e, r, st) {
+    poll = call('/api/sync', { desde: sh.rev, cambios: send, ahora: now(), espera: send.length ? 0 : 25, equipo: eq }, 45000, function (e, r, st) {
       poll = null; sy.busy = false;
       if (e) { sy.err = e.message; if (st === 401) { lost(); F.ui.toast('Esta TV ya no está conectada a la cuenta'); return; } if (!fails++) { F.log('Sincronizar', e); F.emit('sync'); } return go(Math.min(6e4, 4e3 * Math.pow(2, fails))); }
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0; keepAcc();

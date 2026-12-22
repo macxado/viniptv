@@ -6,6 +6,7 @@ La misma app que en Android: `build.gradle.kts` compila `../android/app/src/main
 - `Mpv.kt`: puente con libmpv por JNA. mpv pinta cada fotograma en memoria y la app lo dibuja como una imagen, así que nada se superpone al vídeo. **Todo bloque de memoria que se pase a mpv debe seguir referenciado**: Java lo libera en cuanto nadie lo nombra y falla al azar (`PlaybackTest.arrancaSiempre`).
 - `MpvPlayback.kt`: la clase `Playback`, con la misma interfaz y las mismas reglas que la de Android.
 - `PlayerPc.kt`: reproductor con ratón y teclado, y hojas de opciones. `Main.kt`: ventanas, atajos, instancia única. `Win.kt`: barra de título, pantalla encendida.
+- `SheetHost` (`PlayerPc.kt`): con un panel abierto el teclado no sale de él y ninguna opción está elegida de entrada, para que Intro no actúe en lo de detrás (`SheetTest`).
 - `src/shim`: las pocas clases de Android que usa el código común.
 - `src/main/resources/font`: Geist con un archivo por grosor, sacados de la variable de Android con fontTools (`wght=400…700`). Con la variable, Windows engordaba la letra a mano.
 - Datos en `%LOCALAPPDATA%\VINIPTV`; programa en `%LOCALAPPDATA%\Programs\VINIPTV`, sin permisos de administrador.

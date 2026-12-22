@@ -73,7 +73,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
         if (live) add(Option("Emisiones alternativas", if (p.via != null) "En uso" else "") { m.chooseCopy() })
         if (p.vod == null) add(Option("Imagen") { picture(m) })
         if (live && c != null && pr != null) add(Option("Detalles del programa", pr.title) { m.showProgramme(c, pr) })
-        if (p.vod == null && c != null && c.a > 0) add(Option("Programas anteriores", "${c.a} días") { m.showArchive(c) })
+        if (p.vod == null && c != null && c.a > 0) add(Option("Programas anteriores", m.daysText(c)) { m.showArchive(c) })
     }) }
     val paused = pb.state == PState.PAUSED || pb.state == PState.ERROR || pb.state == PState.ENDED
     val btns = buildList {
@@ -83,6 +83,8 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
         else add(Btn("rew", Icons.Rounded.FastRewind, "Retroceder", 1) { nudge(-1, false); at = At.ACTS })
         add(Btn("pp", if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (pb.state == PState.ERROR) "Reintentar" else if (paused) "Reanudar" else "Pausar", 1, big = true) { pb.toggle() })
         if (live) add(Btn("ffw", Icons.Rounded.SkipNext, "Volver al directo", 1, off = !pb.lagging) { if (pb.lagging) pb.toLive() else m.say("Ya se está reproduciendo en directo") }) else add(Btn("ffw", Icons.Rounded.FastForward, "Avanzar", 1) { nudge(1, false); at = At.ACTS })
+        if (p.mode == Mode.ARCHIVE) { add(Btn("next", Icons.Rounded.SkipNext, "Programa siguiente", 1) { m.nextProgramme() }); add(Btn("live", Icons.Rounded.LiveTv, "Volver al directo", 2) { m.tune(ch!!) }) }
+        if (p.vod == null && (ch?.a ?: 0) > 0) add(Btn("past", Icons.Rounded.EventRepeat, "Programas anteriores", 2) { m.showArchive(ch!!) })
         p.vod?.next?.let { n -> add(Btn("next", Icons.Rounded.SkipNext, "Siguiente, E${n.e}", 1) { m.nextEpisode() }) }
         if (p.vod == null) { add(Btn("list", Icons.AutoMirrored.Rounded.ViewList, "Lista de canales", 2) { openList() }); add(Btn("guide", Icons.Rounded.ViewTimeline, "Guía de TV", 2) { toGuide(m) }) }
         add(Btn("more", Icons.Rounded.MoreHoriz, "Más opciones", 2) { more() })

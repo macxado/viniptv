@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import es.macxado.viniptv.data.*
 import es.macxado.viniptv.sys.Host
 import es.macxado.viniptv.sys.PC
@@ -14,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
@@ -30,6 +32,9 @@ sealed interface Page {
     data object Link : Page
     /** Ocultar, ordenar y renombrar grupos. */
     data class Groups(val kind: String) : Page
+    /** Programas anteriores de un canal. [back]: cuántos días atrás. Recuerda dónde estaba al volver del reproductor. */
+    class Past(val ch: Channel) : Page { var back by mutableStateOf(0); var list by mutableStateOf<List<Programme>?>(null); var last = 0L }
+    data object Downloads : Page
 }
 val CH_VIEWS = listOf("guide" to "Guía por horas", "list" to "Lista", "grid" to "Cuadrícula"); val VOD_VIEWS = listOf("posters" to "Carátulas", "small" to "Carátulas pequeñas", "list" to "Lista")
 data class Option(val label: String, val value: String = "", val on: Boolean = false, val danger: Boolean = false, val main: Boolean = false, val act: () -> Unit = {})
@@ -39,8 +44,9 @@ data class Sheet(val title: String, val options: List<Option> = emptyList(), val
 class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet(http), val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
     val store = Store(dir, scope); val src = Source(store, net); val epg = Epg(store, src, net, scope)
     val pb = Playback(host, store, http, scope)
+    val dl = Downloads(host, store, src, http, scope, File(dir, "descargas"))
 
-    val sync = Sync(store, src, http, scope) { did -> if (did.open) reopen() else if (did.epg && src.playlist != null) scope.launch { epg.restart() } }
+    val sync = Sync(store, src, http, scope, device = host.device) { did -> if (did.open) reopen() else if (did.epg && src.playlist != null) scope.launch { epg.restart() } }
     val update = Update(host, http, scope)
     /** «¿Quién está viendo?» a la vista. */
     var choosing by mutableStateOf(false)
@@ -68,13 +74,22 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         pb.findCopies = { p -> copies(p) }
         pb.onCopy = { p -> p.via?.let { say("Emisión alternativa: " + it.ch.n + if (it.list.id != p.list.id) " (${it.list.name})" else "") } }
         pb.onSave = ::saveProgress
-        pb.onEnded = { p -> val n = p.vod?.next; if (n != null && store.settings.autoNext) playEpisode(p.vod.item, p.vod.queue, p.vod.qi + 1, 0) else if (n == null) { full = false; pb.stop() } }
+        pb.onEnded = { p -> val n = p.vod?.next; if (p.mode == Mode.ARCHIVE && store.settings.autoNext) { if (!nextProgramme()) exitFull() } else if (n != null && store.settings.autoNext) playEpisode(p.vod.item, p.vod.queue, p.vod.qi + 1, 0, p.list) else if (n == null) { full = false; pb.stop() } }
+        dl.onDone = { d -> say("Descarga terminada: ${if (d.kind == SERIES) d.n else d.title}") }
+        // Se espera un poco antes de seguir descargando: el servidor tarda en dar por libre la conexión.
+        scope.launch { snapshotFlow { watchingOnline }.collectLatest { on -> if (!on) delay(3000); dl.hold(on) } }
+        scope.launch { delay(5000); dl.start() }
     }
 
     fun say(t: String) { toast = t }
-    fun boot() { if (store.active != null && store.settings.askWho && store.settings.profs.size > 1) choosing = true else start() }
+    /** El código que ya se estaba confirmando en la web, si no ha caducado. */
+    fun linkWait() = store.load("enlace", LinkWait.serializer())?.takeIf { System.currentTimeMillis() - it.at in 0..840_000 }?.code
+    fun keepLink(c: LinkCode?) = store.save("enlace", LinkWait.serializer(), LinkWait(c, if (c == null) 0 else System.currentTimeMillis()))
+    /** La app vuelve a estar a la vista: se pregunta ya, sin esperar al siguiente turno. */
+    val seen = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    fun boot() { if (!sync.on && linkWait() != null) pages += Page.Link; if (store.active != null && store.settings.askWho && store.settings.profs.size > 1) choosing = true else start() }
     /** La lista o el perfil cambiaron: se vuelve a abrir desde cero. */
-    fun reopen() { pb.stop(); full = false; job?.cancel(); busy = null; src.close(); epg.reset(); if (!choosing) start() }
+    fun reopen() { calm(); pb.stop(); full = false; job?.cancel(); busy = null; src.close(); epg.reset(); if (!choosing) start() }
     fun profile(id: String) { choosing = false; pages.clear(); store.useProfile(id); tab = Tab.LIVE; reopen() }
     fun dropProfile(id: String) { val on = store.settings.pid == id; store.dropProfile(id); if (on) reopen() }
     fun joined(mail: String) { say("Conectado como $mail"); pages.clear(); tab = Tab.LIVE; choosing = store.active != null && store.settings.profs.size > 1; reopen() }
@@ -93,13 +108,17 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         if (c != null && store.settings.resumeLast && pb.play == null) tune(c)
     }
     /** Se llama cada pocos minutos con la app abierta. A pantalla completa no se descarga nada. */
-    fun auto() { news(); val d = src.live ?: return; if (full || updating || busy != null) return
+    fun auto() { news(); if (dl.run == null) dl.online(); val d = src.live ?: return; if (full || updating || busy != null) return
         if (System.currentTimeMillis() - tried > 1_800_000 && src.old(store.settings.refreshHours, d.t)) scope.launch { quietRefresh() } else epg.auto() }
     private var tried = 0L
-    /** Busca una versión nueva dos veces al día y la ofrece, sin interrumpir lo que se esté viendo. */
-    fun news() { val s = store.settings; if (!s.autoUp || full || pipMode || System.currentTimeMillis() - update.checked < 43_200_000 || System.currentTimeMillis() - asked < 3_600_000) return; asked = System.currentTimeMillis()
-        update.check { r -> val t = store.settings; if (sheet == null && !full && pages.isEmpty() && !choosing && !(t.upSeen == r.v && System.currentTimeMillis() - t.upAt < 259_200_000)) offer(r) } }
+    /** Busca una versión nueva al instante al abrir la app ([open]) y dos veces al día si sigue abierta. Sin conexión, se repite a los pocos minutos. GitHub admite 60 consultas por hora. */
+    fun news(open: Boolean = false) { val t = System.currentTimeMillis(); val failed = update.state == Update.S.ERROR
+        if (!store.settings.autoUp || t - asked < (if (failed) 60_000 else 600_000) || !open && !failed && t - update.checked < 43_200_000) return; asked = t
+        update.check { r -> val s = store.settings; if (!(s.upSeen == r.v && System.currentTimeMillis() - s.upAt < 259_200_000)) fresh = r } }
     private var asked = 0L
+    /** Versión nueva por ofrecer. Espera a que no haya nada delante ni un vídeo a pantalla completa (lo mira `Root`). */
+    var fresh by mutableStateOf<Release?>(null)
+    val free get() = sheet == null && !full && !pipMode && pages.isEmpty() && !choosing
     fun offer(r: Release) { sheet = Sheet("Versión ${r.v} disponible", listOf(Option("Descargar e instalar", main = true) { update.install() }, Option("Más tarde") { store.update { it.copy(upSeen = r.v, upAt = System.currentTimeMillis()) } }),
         "Versión instalada: ${BuildConfig.VERSION_NAME}" + if (r.size > 0) " · ${(r.size + 524_288) / 1_048_576} MB" else "", r.notes) }
     private suspend fun quietRefresh() {
@@ -123,9 +142,18 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     }
 
     /* ---- Directo ---- */
+    /** Se está viendo algo que viene del proveedor. */
+    private val watchingOnline get() = pb.play?.let { it.urls[0].url.startsWith("http", true) } == true && !pb.parked
+    /** La conexión del proveedor está ocupada: muchas cuentas admiten una sola. */
+    val lineBusy get() = pb.play != null && !pb.parked || dl.run != null
+    private var opening: Job? = null
+    private fun calm() { if (opening?.isActive == true) { opening?.cancel(); dl.hold(false) }; opening = null }
+    /** Abre el reproductor. Si una descarga ocupa la única conexión, primero se suelta. */
+    private fun begin(p: Play) { val net = p.urls[0].url.startsWith("http", true); val was = opening?.isActive == true; opening?.cancel(); opening = null
+        if (net && (dl.hold(true) || was)) { say("Descarga en pausa durante la reproducción"); opening = scope.launch { delay(1200); opening = null; pb.start(p) } } else pb.start(p) }
     fun tune(c: Channel) {
         val p = src.playlist ?: return; if (pb.play?.mode == Mode.LIVE && pb.play?.channel?.k == c.k && pb.play?.via == null && pb.state != PState.ERROR && pb.state != PState.IDLE) return
-        pb.start(Play(Mode.LIVE, p, c.n, c.l, src.liveUrls(p, c), c.ua.ifEmpty { src.ua(p) }, c.ck, c))
+        begin(Play(Mode.LIVE, p, c.n, c.l, src.liveUrls(p, c), c.ua.ifEmpty { src.ua(p) }, c.ck, c))
         store.updateUser { u -> u.copy(recent = (listOf(c.k) + (u.recent - c.k)).take(40)) }
         store.update { it.copy(lastCh = it.lastCh + (ukey(p.id, it.pid) to c.k)) }
     }
@@ -151,8 +179,14 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         if (i < 0 || gid == Source.RECENT) { l = src.channels(Source.ALL); i = l.indexOfFirst { it.k == c.k } }
         if (l.isNotEmpty()) tune(l[(i + d + l.size) % l.size])
     }
-    fun playArchive(c: Channel, pr: Programme) { val p = src.playlist ?: return
-        pb.start(Play(Mode.ARCHIVE, p, c.n, c.l, src.archiveUrls(p, c, pr).map { Attempt(it, ".m3u8" in it) }, c.ua.ifEmpty { src.ua(p) }, c.ck, c, pr)); full = true }
+    fun playArchive(c: Channel, pr: Programme, start: Long = 0) { val p = src.playlist ?: return
+        begin(Play(Mode.ARCHIVE, p, c.n, c.l, src.archiveUrls(p, c, pr), c.ua.ifEmpty { src.ua(p) }, c.ck, c, pr, start = start)); full = true }
+    /** El programa que sigue al que se está viendo. Al llegar al presente se pasa al directo. */
+    fun nextProgramme(): Boolean { val p = pb.play ?: return false; val c = p.channel ?: return false; val pr = p.prog ?: return false; val now = System.currentTimeMillis()
+        if (pr.end > now - 60_000) { tune(c); full = true; return true }
+        // Lo pedido lleva unos minutos de más por si el programa se retrasó: el siguiente empieza donde quedó este.
+        val over = (pb.position - (pr.end - pr.start)).takeIf { pb.state == PState.ENDED && it in 1..600_000 } ?: 0
+        playArchive(c, epg.after(c, pr), over); return true }
     fun isFav(c: Channel) = c.k in store.user.fav
     fun toggleFav(c: Channel) { val on = isFav(c); store.updateUser { it.copy(fav = if (on) it.fav - c.k else it.fav + c.k) }; say(if (on) "Quitado de favoritos" else "Añadido a favoritos") }
 
@@ -160,12 +194,13 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         val now = System.currentTimeMillis(); val live = p.start <= now && p.end > now
         sheet = Sheet(p.title, buildList {
             if (live) add(Option("Ver ahora", main = true) { tune(c); full = true })
-            if (src.canArchive(c, p)) add(Option(if (live) "Ver desde el principio" else "Ver programa") { playArchive(c, p) })
+            if (src.canArchive(c, p)) add(Option(if (live) "Ver desde el principio" else "Ver programa", main = !live) { playArchive(c, p) })
+            if (c.a > 0 && (pages.lastOrNull() as? Page.Past)?.ch?.k != c.k) add(Option("Programas anteriores", daysText(c)) { showArchive(c) })
         }, "${c.n} · ${dayName(p.start)}, ${time(p.start)}–${time(p.end)}", p.desc)
     }
     /** Sinopsis entera de un episodio. */
-    fun showEpisode(e: Episode, play: () -> Unit) { val g = store.user.prog[e.id]; val t = e.tech ?: src.tech[e.id]
-        sheet = Sheet(e.n, listOf(Option(if (g != null && !g.done && g.t > 0) "Continuar en ${clock(g.t)}" else "Reproducir", main = true, act = play)),
+    fun showEpisode(e: Episode, x: VodItem, d: Detail?, play: () -> Unit) { val own = dl.of(src.playlist?.id, SERIES, e.id); val g = store.user.prog[e.id]; val t = e.tech ?: src.tech[e.id]
+        sheet = Sheet(e.n, listOf(Option(if (g != null && !g.done && g.t > 0) "Continuar en ${clock(g.t)}" else "Reproducir", main = true, act = play), if (own != null) Option("Descarga", dlText(own)) { showDownload(own) } else Option("Descargar") { downloadEpisodes(x, d, listOf(e)) }),
             listOf("Temporada ${e.s}, episodio ${e.e}", if (e.dur > 0) mins(e.dur) else "", t?.badges().orEmpty().joinToString(" ")).filter { it.isNotEmpty() }.joinToString(" · "), e.plot.ifEmpty { "Sin sinopsis." }) }
     fun listUa(id: String, v: String) { store.playlist(id)?.let { src.touch(it.copy(ua = v)) } }
     /** [timeline] es el ajuste anterior a que hubiera tres vistas. */
@@ -175,18 +210,13 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     fun showChannel(c: Channel, tv: Boolean = false) { sheet = Sheet(c.n, buildList {
         add(Option(if (isFav(c)) "Quitar de favoritos" else "Añadir a favoritos") { toggleFav(c) })
         epg.at(c, System.currentTimeMillis())?.let { p -> add(Option("Detalles del programa", p.title) { showProgramme(c, p) }) }
-        if (c.a > 0) add(Option("Programas anteriores", "${c.a} días") { showArchive(c) })
+        if (c.a > 0) add(Option("Programas anteriores", daysText(c)) { showArchive(c) })
         add(Option("Cambiar la vista", CH_VIEWS.first { it.first == chView(tv) }.second) { chooseChView(tv) })
         src.groups.firstOrNull { it.id == c.g }?.let { g -> add(Option("Ocultar el grupo", g.n) { store.updateUser { it.copy(hidden = it.hidden + g.id) }; if (gid == g.id) gid = Source.ALL; say("Grupo oculto. Puede mostrarlo en Ajustes") }) }
     }) }
-    fun showArchive(c: Channel) { scope.launch {
-        try {
-            val l = epg.full(c).filter { src.canArchive(c, it) }.asReversed().take(300)
-            if (l.isEmpty()) say("Este canal no tiene programas anteriores")
-            else sheet = Sheet("Programas anteriores", l.map { p -> Option(p.title, "${dayName(p.start)} ${time(p.start)}") { playArchive(c, p) } }, c.n)
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { say(e.message ?: "No se pudo cargar") }
-    } }
-
+    /** Programas anteriores, por días. En la tele el directo se corta: detrás de la página no se vería. */
+    fun showArchive(c: Channel) { if (tv) pb.stop(); full = false; pages.removeAll { it is Page.Past }; pages += Page.Past(c) }
+    fun daysText(c: Channel) = if (c.a == 1) "Último día" else "Últimos ${c.a} días"
     /* ---- Películas y series ---- */
     fun isFav(kind: String, x: VodItem) = store.user.vfav.any { it.kind == kind && it.it.id == x.id }
     fun toggleFav(kind: String, x: VodItem) { val on = isFav(kind, x)
@@ -210,17 +240,59 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     suspend fun tally() { for (p in store.settings.playlists.sortedByDescending { it.id == src.playlist?.id }) try { src.tally(p) } catch (e: java.io.IOException) { Log.add("Recuento", e) } }
     /** «Continuar» con lo que ya suena en la TV: solo se abren sus controles. */
     private fun onTv(id: String, start: Long) = pb.cast.on && start > 0 && pb.play?.vod?.id == id && (pb.state == PState.PLAYING || pb.state == PState.PAUSED || pb.state == PState.BUFFERING).also { if (it) full = true }
-    fun playMovie(x: VodItem, d: Detail?, start: Long) { val p = src.playlist ?: return; if (onTv(x.id, start)) return
-        pb.start(Play(Mode.VOD, p, titleOf(x.n), x.l, listOf(Attempt(src.movieUrl(p, x, d?.x.orEmpty()))), x.ua.ifEmpty { src.ua(p) }, x.ck,
+    fun playMovie(x: VodItem, d: Detail?, start: Long, list: Playlist? = src.playlist) { val p = list ?: return; if (onTv(x.id, start)) return
+        begin(Play(Mode.VOD, p, titleOf(x.n), x.l, listOf(Attempt(dl.path(dl.of(p.id, MOVIE, x.id)) ?: src.movieUrl(p, x, d?.x.orEmpty()))), x.ua.ifEmpty { src.ua(p) }, x.ck,
             vod = VodPlay(x.id, titleOf(x.n), listOf(d?.y.orEmpty(), d?.genre.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "), MOVIE, x, d?.dur ?: 0), start = start)); full = true }
-    fun playEpisode(x: VodItem, q: List<Episode>, i: Int, start: Long) { val p = src.playlist ?: return; val e = q[i]; if (onTv(e.id, start)) return
-        pb.start(Play(Mode.VOD, p, e.n, e.l.ifEmpty { x.l }, listOf(Attempt(e.u, ".m3u8" in e.u)), e.ua.ifEmpty { src.ua(p) }, vod = VodPlay(e.id, e.n, "${titleOf(x.n)} · T${e.s} E${e.e}", SERIES, x, e.dur, q, i), start = start)); full = true }
-    fun nextEpisode() { val v = pb.play?.vod ?: return; if (v.next != null) playEpisode(v.item, v.queue, v.qi + 1, 0) }
+    fun playEpisode(x: VodItem, q: List<Episode>, i: Int, start: Long, list: Playlist? = src.playlist) { val p = list ?: return; val e = q[i]; if (onTv(e.id, start)) return
+        val f = dl.path(dl.of(p.id, SERIES, e.id)); begin(Play(Mode.VOD, p, e.n, e.l.ifEmpty { x.l }, listOf(Attempt(f ?: e.u, f == null && ".m3u8" in e.u)), e.ua.ifEmpty { src.ua(p) }, vod = VodPlay(e.id, e.n, "${titleOf(x.n)} · T${e.s} E${e.e}", SERIES, x, e.dur, q, i), start = start)); full = true }
+    fun nextEpisode() { val v = pb.play?.vod ?: return; if (v.next != null) playEpisode(v.item, v.queue, v.qi + 1, 0, pb.play?.list) }
+
+    /* ---- Descargas ---- */
+    /** Lo que se puede ver aunque la lista no abra. */
+    fun offline(): Pair<String, () -> Unit>? = if (dl.all.isEmpty()) store.active?.let { p -> "Editar la lista" to { pages += Page.Form(p, false) } } else "Ver las descargas" to { pages += Page.Downloads }
+    private fun download(l: List<Download>) { val n = dl.add(l); say(if (n == 0) "Ya está en Descargas" else if (l.size == 1) "Descarga añadida" else many(n, "episodio añadido", "episodios añadidos")) }
+    fun downloadMovie(x: VodItem, d: Detail?) { val p = src.playlist ?: return; val u = src.movieUrl(p, x, d?.x.orEmpty())
+        download(listOf(Download(p.id, x.id, MOVIE, x.copy(l = x.l.ifEmpty { d?.l.orEmpty() }), plot = d?.plot.orEmpty(), dur = d?.dur ?: 0, y = d?.y?.ifEmpty { null } ?: x.y, genre = d?.genre.orEmpty(), from = if (p.xtream) "movie/" + u.substringAfterLast('/') else u, ua = x.ua, ck = x.ck))) }
+    fun downloadEpisodes(x: VodItem, d: Detail?, l: List<Episode>) { val p = src.playlist ?: return
+        download(l.filter { it.u.startsWith("http", true) || dl.of(p.id, SERIES, it.id) != null }.map { e -> Download(p.id, e.id, SERIES, x.copy(l = x.l.ifEmpty { d?.l.orEmpty() }), e.s, e.e, e.n, e.plot, e.dur, d?.y.orEmpty(), d?.genre.orEmpty(), if (p.xtream) "series/" + e.u.substringAfterLast('/') else e.u, e.ua) }) }
+    /** Qué bajar de una serie: lo que toca ver, una temporada o todo. */
+    fun chooseDownload(x: VodItem, d: Detail, next: Episode?, sea: Season?) { val p = src.playlist ?: return; val all = d.seasons.flatMap { it.eps }; fun left(l: List<Episode>) = l.filter { dl.of(p.id, SERIES, it.id) == null }
+        val have = dl.episodes(p.id, x.id)
+        sheet = Sheet("Descargar", buildList {
+            next?.takeIf { dl.of(p.id, SERIES, it.id) == null }?.let { e -> add(Option("Temporada ${e.s}, episodio ${e.e}", main = true) { downloadEpisodes(x, d, listOf(e)) }) }
+            sea?.let { s -> left(s.eps).let { l -> if (l.isNotEmpty()) add(Option("${s.n} completa", many(l.size, "episodio", "episodios")) { downloadEpisodes(x, d, l) }) } }
+            if (d.seasons.size > 1) left(all).let { l -> if (l.isNotEmpty()) add(Option("Todas las temporadas", many(l.size, "episodio", "episodios")) { downloadEpisodes(x, d, l) }) }
+            if (have.isNotEmpty()) { add(Option("Ver las descargas", many(have.size, "episodio", "episodios")) { pages += Page.Downloads }); add(Option("Eliminar del dispositivo", bytes(have.sumOf { it.size }), danger = true) { askRemove(have) }) }
+        }, titleOf(x.n)) }
+    /** Progreso de una descarga en su propia lista, que quizá no sea la abierta. */
+    fun progOf(d: Download): Progress? = if (d.list == src.playlist?.id) store.user.prog[d.vid] else if (store.playlist(d.list) != null) store.userOf(d.list, store.settings.pid).prog[d.vid] else if (d.pos > 0) Progress(d.pos, d.dur, 0, kind = d.kind, it = d.it) else null
+    fun playDownload(d: Download, again: Boolean = false) { if (dl.path(d) == null) return say("El archivo ya no está en el dispositivo"); val p = store.playlist(d.list) ?: Playlist(d.list, "m3u", "Descargas"); val at = progOf(d)?.takeIf { !it.done && !again }?.t ?: 0; val x = d.it
+        if (d.kind == MOVIE) playMovie(x, dl.detail(d.list, MOVIE, d.vid), at, p) else { val q = dl.episodes(d.list, d.it.id).filter { it.done }; playEpisode(x, q.map(dl::episode), q.indexOfFirst { it.vid == d.vid }.coerceAtLeast(0), at, p) } }
+    fun dlText(d: Download): String { val r = dl.run?.takeIf { it.id == d.id }; val part = if (d.size > 0 && d.got > 0) "${d.got * 100 / d.size} %" else ""; return when {
+        d.done -> bytes(d.size)
+        r != null -> listOf(if (r.size > 0) "${(r.part * 100).toInt()} %" else "", if (r.size > 0) "${bytes(r.got)} de ${bytes(r.size)}" else if (r.got > 0) bytes(r.got) else "Conectando…", if (r.speed > 0) "${bytes(r.speed)}/s" else "", if (r.left > 60_000) "quedan ${mins(r.left)}" else "").filter { it.isNotEmpty() }.joinToString("  ·  ")
+        d.state == DlState.ERROR -> d.err
+        d.state == DlState.PAUSED -> listOf("En pausa", part).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        else -> dl.waiting.takeIf { w -> w.isNotEmpty() && dl.all.first { it.state == DlState.QUEUED }.id == d.id } ?: "En cola" } }
+    fun dlName(d: Download) = if (d.kind == SERIES) "${d.title} · T${d.s} E${d.e}" else d.title
+    fun showDownload(d: Download) { val g = progOf(d)?.takeIf { !it.done && it.t > 0 }; val page = pages.lastOrNull(); sheet = Sheet(if (d.kind == SERIES) d.n.ifEmpty { d.title } else d.title, buildList {
+        if (d.done) { add(Option(if (g != null) "Continuar en ${clock(g.t)}" else "Reproducir", main = true) { playDownload(d) }); if (g != null) add(Option("Reproducir desde el principio") { playDownload(d, true) }) }
+        else if (d.state == DlState.QUEUED) add(Option("Pausar la descarga") { dl.pause(listOf(d.id)) }) else add(Option(if (d.state == DlState.ERROR) "Reintentar" else "Reanudar la descarga", main = true) { dl.resume(listOf(d.id)) })
+        if (d.list == src.playlist?.id && !(page is Page.Info && page.item.id == d.it.id)) add(Option("Ver la ficha") { pages += Page.Info(d.kind, d.it) })
+        if (page != Page.Downloads) add(Option("Ver todas las descargas") { pages += Page.Downloads })
+        add(Option(if (d.done) "Eliminar del dispositivo" else "Cancelar y eliminar", danger = true) { removeDownloads(listOf(d)) })
+    }, listOf(if (d.kind == SERIES) dlName(d) else d.y, dlText(d)).filter { it.isNotEmpty() }.joinToString("  ·  "), d.plot) }
+    fun askRemove(l: List<Download>) { val size = l.sumOf { if (it.done) it.size else it.got }
+        sheet = Sheet("¿Eliminar ${many(l.size, "descarga", "descargas")}?", listOf(Option("Eliminar", danger = true) { removeDownloads(l) }, Option("Cancelar")), body = "Se liberarán ${bytes(size)}. Los títulos seguirán disponibles con conexión.") }
+    fun removeDownloads(l: List<Download>) { val paths = l.mapNotNull(dl::path); val size = l.sumOf { if (it.done) it.size else it.got }
+        if (pb.play?.urls?.firstOrNull()?.url in paths) { full = false; pb.stop() }
+        dl.remove(l.map { it.id }); say(if (size > 0) "Eliminado. ${bytes(size)} liberados" else "Descarga eliminada") }
 
     private fun saveProgress(p: Play, t: Long, d: Long, ended: Boolean) {
         val v = p.vod ?: return; if (!ended && (t < 15_000 || d <= 0)) return
         val done = ended || t.toDouble() / d > 0.94; val now = System.currentTimeMillis(); val it = v.item.copy(eps = emptyList())
-        store.updateUser { u ->
+        if (store.playlist(p.list.id) == null) { dl.of(p.list.id, v.kind, v.id)?.let { dl.mark(it, if (done) 0 else t) }; return }
+        store.updateUserOf(p.list.id) { u ->
             var m = u.prog + (v.id to Progress(if (done) 0 else t, d, now, done, v.kind, it, v.ep?.s ?: 0, v.ep?.e ?: 0))
             val n = v.next; if (done && n != null && n.id !in m) m = m + (n.id to Progress(0, 0, now + 1, false, v.kind, it, n.s, n.e))
             u.copy(prog = m)
@@ -234,12 +306,12 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         drop != null -> { drop?.invoke(); true }
         full -> { exitFull(); true }
         choosing && src.playlist != null -> { choosing = false; true }
-        pages.isNotEmpty() -> { pages.removeAt(pages.lastIndex); true }
+        pages.isNotEmpty() -> { pages.removeAt(pages.lastIndex); if (tv && pages.isEmpty() && tab == Tab.LIVE && pb.play == null) resume(); true }
         tab != Tab.LIVE && src.playlist != null -> { tab = Tab.LIVE; true }
         else -> false
     }
-    fun exitFull() { full = false; if (!pb.cast.on && (pb.play?.mode != Mode.LIVE || tv && tab != Tab.LIVE)) pb.stop() }
-    fun go(t: Tab) { pages.clear(); if (tv && t != tab) { if (t != Tab.LIVE) pb.stop() else if (pb.play == null) resume() }; tab = t }
+    fun exitFull() { calm(); full = false; if (!pb.cast.on && (pb.play?.mode != Mode.LIVE || tv && tab != Tab.LIVE)) pb.stop() }
+    fun go(t: Tab) { calm(); pages.clear(); if (tv && t != tab) { if (t != Tab.LIVE) pb.stop() else if (pb.play == null) resume() }; tab = t }
     /** En la tele el directo se corta al ir a otra sección, porque allí no se ve; al volver se retoma. */
     private fun resume() { val c = store.settings.lastCh[ukey(src.playlist?.id.orEmpty(), store.settings.pid)]?.let { src.byKey[it] }; if (c != null && store.settings.resumeLast) tune(c) }
 }

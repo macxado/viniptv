@@ -174,11 +174,11 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
 }
 
 /** Vacío o error con un paso siguiente claro. */
-@Composable fun Blank(title: String, body: String, modifier: Modifier = Modifier, action: String? = null, act: () -> Unit = {}) =
+@Composable fun Blank(title: String, body: String, modifier: Modifier = Modifier, action: String? = null, other: Pair<String, () -> Unit>? = null, act: () -> Unit = {}) =
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp)) {
         Text(title, style = type.titleLargeEmphasized); Spacer(Modifier.height(8.dp))
         Text(body, style = type.bodyLarge, color = color.onSurfaceVariant, modifier = Modifier.widthIn(max = 420.dp))
-        if (action != null) { Spacer(Modifier.height(20.dp)); Act(action, click = act) }
+        if (action != null) Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { Act(action, click = act); if (other != null) Act(other.first, soft = true, click = other.second) }
     }
 /** Hueco superior: la barra de estado o, si está oculta, la cámara. */
 @Composable fun Modifier.topPadding() = windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))

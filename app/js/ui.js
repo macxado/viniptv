@@ -21,6 +21,7 @@
     wifi: 'M12 4C7.700 4 3.800 5.700 1 8.500l2 2A12.700 12.700 0 0 1 12 6.800c3.500 0 6.700 1.400 9 3.700l2-2A15.500 15.500 0 0 0 12 4zm0 5.600c-2.700 0-5.200 1.100-7 2.900l2 2a7.100 7.100 0 0 1 10 0l2-2a9.900 9.900 0 0 0-7-2.900zm0 5.600c-1.200 0-2.300.5-3 1.300l3 3 3-3c-.7-.8-1.800-1.300-3-1.300z',
     cable: 'M9 2h6v6h-2v3h6v5h2v6h-6v-6h2v-3H7v3h2v6H3v-6h2v-5h6V8H9z',
     phone: 'M7 1h10a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm0 3v14h10V4zm4 15.500v1.500h2v-1.500z',
+    out: 'M4 3h9v2H6v14h7v2H4zM15.400 7l5 5-5 5-1.400-1.400 2.600-2.600H9v-2h7.600L14 8.400z',
     chev: 'M15.500 4.500L8 12l7.500 7.500 2-2L12 12l5.500-5.500z'
   };
   ui.icon = function (n) {
@@ -300,9 +301,9 @@
     ui.edit(inp, function (ok) { ui.pop(o); if (ok) done(inp.value.trim()); });
   };
   var tT = 0;
-  ui.toast = function (t) {
+  ui.toast = function (t, ms) {
     var e = document.getElementById('toast'); F.clear(e).appendChild(el('div', null, t)); F.show(e, true);
-    clearTimeout(tT); tT = setTimeout(function () { F.show(e, false); }, 3200);
+    clearTimeout(tT); tT = setTimeout(function () { F.show(e, false); }, ms || 3200);
   };
 
   /* ---- Efectos ---- */

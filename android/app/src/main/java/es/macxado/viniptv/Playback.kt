@@ -307,7 +307,7 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
             "Formato" to if (u.hls) "HLS" else u.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5),
             "Velocidad estimada" to String.format(java.util.Locale.GERMANY, "%.1f Mb/s", rate / 1e6),
             "Emisión alternativa" to p.via?.let { it.ch.n + if (it.list.id != p.list.id) " (${it.list.name})" else "" }.orEmpty(), "Cortes salvados" to if (saved > 0) "$saved" else "",
-            "Servidor" to android.net.Uri.parse(u.url).host.orEmpty(), "User-Agent" to p.ua,
+            "Servidor" to if (u.url.startsWith("http", true)) android.net.Uri.parse(u.url).host.orEmpty() else "Ninguno, es una descarga", "User-Agent" to p.ua,
         ).filter { it.second.isNotEmpty() }
     }
     private fun codec(f: Format) = when (f.sampleMimeType) {

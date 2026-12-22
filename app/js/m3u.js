@@ -1,6 +1,8 @@
 /* VINIPTV · lector M3U por flujo. Separa canales, películas y series. */
 (function (F) {
   'use strict';
+  /* Algunas listas dicen «catchup=0» para indicar que no hay archivo */
+  function mode(s) { s = String(s || '').toLowerCase(); return /^(0|false|no|none|disabled)$/.test(s) ? '' : s; }
   var VOD = /\.(mp4|mkv|avi|mov|m4v|wmv|flv|mpg|mpeg|webm|divx)(\?|$)/i;
   var EP = /^(.*?)[\s._\-]*(?:S|T)(\d{1,2})\s*[\s._x\-]*E(\d{1,4})\b[\s._\-:]*(.*)$/i, EP2 = /^(.*?)[\s._\-]+(\d{1,2})x(\d{1,3})\b[\s._\-:]*(.*)$/i;
 
@@ -47,7 +49,7 @@
       if (l.indexOf('#EXTINF') === 0) {
         this.ok = true;
         var t = tail(l), a = attrs(t[0]);
-        this.cur = { n: t[1].trim() || a['tvg-name'] || 'Sin nombre', l: a['tvg-logo'] || a.logo || '', e: a['tvg-id'] || '', g: a['group-title'] || '', num: parseInt(a['tvg-chno'] || a['channel-number'], 10) || 0, ua: a['user-agent'] || a['http-user-agent'] || '', ct: a.catchup || a['catchup-type'] || '', cs: a['catchup-source'] || '', a: parseInt(a['catchup-days'] || a['tvg-rec'] || a.timeshift, 10) || 0, ty: (a['tvg-type'] || a.type || '').toLowerCase() };
+        this.cur = { n: t[1].trim() || a['tvg-name'] || 'Sin nombre', l: a['tvg-logo'] || a.logo || '', e: a['tvg-id'] || '', g: a['group-title'] || '', num: parseInt(a['tvg-chno'] || a['channel-number'], 10) || 0, ua: a['user-agent'] || a['http-user-agent'] || '', ct: mode(a.catchup || a['catchup-type']), cs: a['catchup-source'] || '', a: parseInt(a['catchup-days'], 10) || parseInt(a['tvg-rec'], 10) || parseInt(a.timeshift, 10) || 0, ty: (a['tvg-type'] || a.type || '').toLowerCase() };
       } else if (l.indexOf('#EXTM3U') === 0) {
         this.ok = true; this.head = attrs(l);
         var u = this.head['x-tvg-url'] || this.head['url-tvg'] || this.head['tvg-url'];
@@ -94,7 +96,7 @@
     while (this.keys[kk]) kk = k + '#' + i++;
     this.keys[kk] = 1;
     var ch = { k: kk, n: c.n, l: c.l, g: 'g:' + g, u: url, e: c.e, num: c.num || this.chans.length + 1 };
-    var ct = c.ct || this.head.catchup || '', cs = c.cs || this.head['catchup-source'] || '';
+    var ct = c.ct || mode(this.head.catchup || this.head['catchup-type']), cs = c.cs || this.head['catchup-source'] || '';
     if (c.ua) ch.ua = c.ua;
     if (c.ck) ch.ck = c.ck;
     if (ct || cs || c.a) { ch.a = c.a || parseInt(this.head['catchup-days'], 10) || 7; ch.ct = ct.toLowerCase(); ch.cs = cs; }

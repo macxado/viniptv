@@ -74,13 +74,12 @@
     }).filter(function (p) { return p[0] && p[1] > p[0]; }).sort(function (a, b) { return a[0] - b[0]; });
   }
   /* Programación completa con días pasados, para el archivo. */
+  var full = null;
   epg.full = function (ch) {
-    if (mode() !== 'api' || !ch.i) {
-      if (pl.type === 'xtream' && ch.i) return F.src.api(pl, 'get_simple_data_table', '&stream_id=' + ch.i).then(conv).catch(function () { return epg.of(ch) || []; });
-      return Promise.resolve(epg.of(ch) || []);
-    }
-    return F.src.api(pl, 'get_simple_data_table', '&stream_id=' + ch.i).then(conv);
+    var p = pl.type === 'xtream' && ch.i ? F.src.api(pl, 'get_simple_data_table', '&stream_id=' + ch.i).then(conv).then(function (l) { return l.length ? l : epg.of(ch) || []; }, function (e) { F.log('Guía de días anteriores', e); return epg.of(ch) || []; }) : Promise.resolve(epg.of(ch) || []);
+    return p.then(function (l) { full = { k: ch.k, l: l }; return l; });
   };
+  epg.pastOf = function (ch) { return full && full.k === ch.k ? full.l : epg.of(ch) || []; };
 
   epg.search = function (q, max) {
     var out = [], now = Date.now(), chs = F.src.live || [], i, j, l;
@@ -106,14 +105,16 @@
   function attr(x, n) { var a = x.indexOf(n + '="'), q = '"'; if (a < 0) { a = x.indexOf(n + "='"); q = "'"; } if (a < 0) return ''; a += n.length + 2; return x.slice(a, x.indexOf(q, a)); }
 
   epg.Parser = function (chans, days) {
-    var want = {}, names = {}, past = 3 * 36e5, i, c, self = this;
+    var want = {}, names = {}, now = Date.now(), i, c, lo, self = this;
     for (i = 0; i < chans.length; i++) {
       c = chans[i];
-      if (c.e) want[c.e.toLowerCase()] = 1;
-      names[F.chanKey(c.n)] = 1;
-      if (c.a) past = Math.max(past, Math.min(c.a, 3) * 864e5);
+      /* Días pasados, solo en los canales con archivo: en los demás ocuparían memoria sin servir de nada */
+      lo = now - (c.a ? Math.min(c.a, 7) * 864e5 : 3 * 36e5);
+      if (c.e) keep(want, c.e.toLowerCase(), lo);
+      keep(names, F.chanKey(c.n), lo);
     }
-    var lo = Date.now() - past, hi = Date.now() + days * 864e5 + 6 * 36e5, o = off(), dec = new TextDecoder('utf-8'), buf = '', inf = null, first = true;
+    function keep(o, k, t) { if (!o[k] || t < o[k]) o[k] = t; }
+    var hi = Date.now() + days * 864e5 + 6 * 36e5, o = off(), dec = new TextDecoder('utf-8'), buf = '', inf = null, first = true;
     this.map = {}; this.alias = {}; this.n = 0; this.err = null;
 
     function scan(t) {
@@ -132,7 +133,7 @@
             id = F.unent(attr(head, 'channel')).toLowerCase();
             if (want[id] && self.n < 150000) {
               var s = stamp(attr(head, 'start')) + o, f = stamp(attr(head, 'stop')) + o;
-              if (s < hi && (f || s + 36e5) > lo) {
+              if (s < hi && (f || s + 36e5) > want[id]) {
                 x = buf.slice(gt + 1, e);
                 (self.map[id] = self.map[id] || []).push([s, f > s ? f : 0, tidy(tag(x, 'title')) || 'Sin título', tidy(tag(x, 'desc')).slice(0, 260)]);
                 self.n++;
@@ -141,7 +142,7 @@
           } else {
             x = buf.slice(m.index, e); id = F.unent(attr(x, 'id')).toLowerCase();
             var re2 = /<display-name[^>]*>([\s\S]*?)<\/display-name>/g, d, k;
-            while ((d = re2.exec(x))) { k = F.chanKey(F.unent(d[1])); if (k && names[k]) { want[id] = 1; if (!self.alias[k]) self.alias[k] = id; } }
+            while ((d = re2.exec(x))) { k = F.chanKey(F.unent(d[1])); if (k && names[k]) { keep(want, id, names[k]); if (!self.alias[k]) self.alias[k] = id; } }
           }
           if (Date.now() - t0 > 30) { return F.yield().then(function () { t0 = Date.now(); return run(); }); }
         }

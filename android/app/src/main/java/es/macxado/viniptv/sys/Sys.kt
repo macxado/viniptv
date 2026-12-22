@@ -69,12 +69,16 @@ class Host(val app: Application) {
     val name get() = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
     /** Página que ve el móvil al escanear el QR. */
     fun page() = app.assets.open("movil.html").reader().readText()
+    /** Huella del equipo, igual aunque se reinstale la app: así la cuenta no lo muestra dos veces. El dato original no sale de aquí. */
+    val device by lazy { runCatching { Settings.Secure.getString(app.contentResolver, Settings.Secure.ANDROID_ID) }.getOrNull()?.ifEmpty { null }?.let { es.macxado.viniptv.data.digest(it) }.orEmpty() }
     fun kind(tv: Boolean) = if (tv) "androidtv" else "android"
     /** Pantalla completa de verdad. Aquí ya la lleva el reproductor. */
     fun fill(on: Boolean) {}
     /** Final del nombre del archivo que le toca a este sistema en cada versión publicada, y dónde se descarga. */
     val packageEnd = ".apk"
     val cache: File get() = app.cacheDir
+    /** La red en uso cobra o limita los datos. */
+    val metered get() = runCatching { app.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(false)
     private var waiting: File? = null
     /** Entrega el APK al instalador de Android, que comprueba la firma y pide confirmación. Devuelve el motivo si no se puede. La primera vez hay que permitirlo en los ajustes del sistema: al volver, se sigue solo. */
     fun install(f: File): String? {

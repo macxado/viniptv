@@ -3,16 +3,16 @@
 var http = require('http'), fs = require('fs'), path = require('path'), D = require('./datos.js');
 var PORT = +process.env.PORT || 5180, HOST = process.env.HOST || '127.0.0.1', APP = path.join(__dirname, '..', 'app');
 var MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
-var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta', 'gestion'];
+var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta', 'gestion', 'conectada', 'anteriores', 'archivo'];
 
 // Se inyecta antes de la app: TV simulada, servicio del QR simulado y salto directo a una pantalla.
-var ANTES = "<script>(function(){var c=/[?&]cuenta=([^&]+)/.exec(location.search);if(c)window.FARO_CUENTA=decodeURIComponent(c[1]);try{if(!/seguir/.test(location.search))localStorage.clear(),indexedDB.deleteDatabase('faro')}catch(e){}window.__ua=window.__svc=function(){};window.__dl=function(u,h,cb){cb(null,'sin descargas')};" +
+var ANTES = "<script>(function(){var c=/[?&]cuenta=([^&]+)/.exec(location.search);window.FARO_CUENTA=c?decodeURIComponent(c[1]):location.origin;try{if(!/seguir/.test(location.search))localStorage.clear(),indexedDB.deleteDatabase('faro');if(/ver=conectada/.test(location.search))localStorage.setItem('faro.cuenta','{\"token\":\"x\",\"mail\":\"ana@ejemplo.es\"}')}catch(e){}window.__ua=window.__svc=function(){};window.__dl=function(u,h,cb){cb(null,'sin descargas')};" +
   "var op=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=String(u).replace(/^http:\\/\\/127\\.0\\.0\\.1:874(\\d)/,'/_tv$1');return op.apply(this,arguments)}})()</script>\n<script src=\"/dev/tv-simulada.js\"></script>\n";
 function despues() {
   var ver = (/[?&]ver=(\w+)/.exec(location.search) || [0, 'guia'])[1], K = F.ui.send;
   function wait(c, f) { if (c()) f(); else setTimeout(function () { wait(c, f); }, 60); }
   function later(ms, f) { setTimeout(f, ms); }
-  if (ver === 'bienvenida') return;
+  if (ver === 'bienvenida' || ver === 'conectada') return;
   if (ver === 'alta') return later(300, function () { F.app.go('form', { type: 'xtream' }); });
   if (ver === 'qr') return later(300, function () { F.app.go('pair'); });
   if (/seguir/.test(location.search)) return;
@@ -26,6 +26,7 @@ function despues() {
       lista: function () { play(function () { F.app.go('play'); later(700, function () { K('left'); }); }); }, dialogo: function () { play(function () { K('hold'); }); },
       peliculas: function () { F.app.go('movie'); later(900, function () { K('right'); K('right'); }); }, ficha: function () { F.src.vodItems('movie', '30').then(function (l) { F.app.go('movie'); F.app.go('detail', { kind: 'movie', it: l[1] }); }); },
       series: function () { F.app.go('series'); later(900, function () { K('right'); }); }, serie: function () { F.src.vodItems('series', '50').then(function (l) { F.app.go('series'); F.app.go('detail', { kind: 'series', it: l[0] }); }); },
+      anteriores: function () { F.showArchive(F.src.live[4]); }, archivo: function () { F.showArchive(F.src.live[4]); later(900, function () { K('down'); K('down'); K('ok'); }); },
       gestion: function () { F.app.go('groups', { kind: 'live' }); },
       buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, perfiles: function () { F.store.addProfile('Uxía', 1); F.store.addProfile('Peques', 3); F.ui.rail.refresh(); F.app.go('who'); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
     };
@@ -63,7 +64,7 @@ http.createServer(function (q, r) {
     if (a === 'get_series') return json(D.series.filter(function (x) { return !c || x.category_id === c; }));
     if (a === 'get_vod_info') return json({ info: { youtube_trailer: 'abcdefghijk', video: { codec_name: 'hevc', width: 3840, height: 1600, color_transfer: 'smpte2084', r_frame_rate: '24000/1001' }, audio: { codec_name: 'eac3', channels: 6, tags: { language: 'spa' } }, plot: 'Un farero jubilado vuelve a la costa donde creció para cerrar la torre que cuidó su familia durante cuatro generaciones. La última noche, un barco que no aparece en ningún registro pide permiso para atracar.', genre: 'Drama, Misterio', cast: 'Uxía Blanco, Martín Souto, Carme Rial', duration_secs: 6720, releasedate: '2024-05-01', rating: '7.8', backdrop_path: ['@@/poster/9.svg'] }, movie_data: { container_extension: 'mkv' } });
     if (a === 'get_series_info') { var E = {}; [1, 2, 3].forEach(function (s) { E[s] = []; for (var e = 1; e <= 8; e++) E[s].push({ id: String(s * 100 + e), episode_num: e, title: 'Capítulo ' + e, container_extension: 'mp4', season: s, info: { duration_secs: 2700, plot: e === 3 ? '' : 'Un pesquero aparece a la deriva con las luces encendidas y nadie a bordo. Rial sigue el rastro de la última llamada hasta un almacén del puerto viejo, donde descubre que la desaparición no fue la primera.' + (e === 2 ? ' Mientras tanto, la familia del patrón recibe una carta sin remitente que obliga a reabrir un caso de hace veinte años. La inspectora tendrá que decidir si confía en el único testigo, un farero jubilado que asegura haber visto la misma luz en el mar todas las noches de aquel invierno.' : '') } }); }); return json({ info: { plot: 'La inspectora Rial investiga la desaparición de tres pesqueros.', cast: 'Uxía Blanco', genre: 'Policíaca', releaseDate: '2023-02-01', rating: '8.1', backdrop_path: [] }, episodes: E }); }
-    if (/epg|data_table/.test(a)) { var id = +u.searchParams.get('stream_id') - 1000, s = a === 'get_short_epg'; return json({ epg_listings: id % 7 === 6 ? [] : D.epgFor(id, s ? 0 : -60, s ? 24 : 90).map(function (x) { return { title: D.b64(x[2]), description: D.b64('Reportajes, entrevistas y la previsión del mar para las próximas horas. Presenta Antón Lema.'), start_timestamp: String(x[0] / 1000), stop_timestamp: String(x[1] / 1000) }; }) }); }
+    if (/epg|data_table/.test(a)) { var id = +u.searchParams.get('stream_id') - 1000, s = a === 'get_short_epg'; return json({ epg_listings: id % 7 === 6 ? [] : D.epgFor(id, s ? 0 : -400, s ? 24 : 300).map(function (x) { return { title: D.b64(x[2]), description: D.b64('Reportajes, entrevistas y la previsión del mar para las próximas horas. Presenta Antón Lema.'), start_timestamp: String(x[0] / 1000), stop_timestamp: String(x[1] / 1000) }; }) }); }
     return json([]);
   }
   var f = path.join(APP, path.normalize(p)); if (f.indexOf(APP + path.sep) !== 0) return send('No', 'text/plain', 403);

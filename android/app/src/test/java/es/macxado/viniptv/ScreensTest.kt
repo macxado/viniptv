@@ -16,6 +16,9 @@ import es.macxado.viniptv.ui.LocalClockStill
 import es.macxado.viniptv.ui.LocalVideo
 import es.macxado.viniptv.ui.Root
 import org.junit.Rule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,6 +43,11 @@ abstract class Shots {
     }
     protected fun AppModel.watch(i: Int = 7, full: Boolean = false, s: PState = PState.PLAYING, err: String = "") { val c = src.live!!.chans[i]
         kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { epg.want(c) }; pb.fake(Play(Mode.LIVE, src.playlist!!, c.n, c.l, src.liveUrls(src.playlist!!, c), "", channel = c), s, err = err); this.full = full }
+    /** Unas cuantas descargas inventadas, sin descargar nada. */
+    protected fun AppModel.saved() { val f = DemoNet.FILMS; fun v(i: Int) = VodItem("x${5000 + i}", f[i % 12], l = "http://x/poster/$i.jpg", y = "2024")
+        val s = VodItem("s700", "Costa Norte", l = "http://x/poster/3.jpg", y = "2023")
+        dl.fake((listOf(1 to 2_140_000_000L, 4 to 1_380_000_000L).map { (i, z) -> Download(DEMO, "x${5000 + i}", MOVIE, v(i), dur = 6_000_000, size = z, got = z, state = DlState.DONE, at = i.toLong()) } + (1..3).map { Download(DEMO, "e10$it", SERIES, s, 1, it, DemoNet.EPIS[it], size = 640_000_000, got = 640_000_000, state = DlState.DONE, at = 9) }) +
+            listOf(Download(DEMO, "x5006", MOVIE, v(6), size = 3_000_000_000, got = 1_260_000_000), Download(DEMO, "e104", SERIES, s, 1, 4, DemoNet.EPIS[4]), Download(DEMO, "x5008", MOVIE, v(8), size = 900_000_000, got = 300_000_000, state = DlState.PAUSED), Download(DEMO, "x5009", MOVIE, v(9), state = DlState.ERROR, err = "El servidor no encuentra este vídeo")), DlRun("$DEMO/movie/x5006", 1_260_000_000, 3_000_000_000, 11_400_000)) }
     protected fun AppModel.halfway() { val it = kotlinx.coroutines.runBlocking { src.vodItems(MOVIE, "30") }; val s = kotlinx.coroutines.runBlocking { src.vodItems(SERIES, "50") }; val now = System.currentTimeMillis()
         store.updateUser { u -> u.copy(prog = mapOf("x5002" to Progress(2_520_000, 6_840_000, now, it = it[2]), "x5004" to Progress(5_000_000, 6_000_000, now - 1, it = it[4]), "e101" to Progress(0, 0, now - 9, true, SERIES, s[0], 1, 1), "e102" to Progress(1_200_000, 2_820_000, now, false, SERIES, s[0], 1, 2)), vfav = listOf(Fav(MOVIE, it[5]))) } }
 }
@@ -73,6 +81,11 @@ class LibraryShots : Shots() {
         org.junit.Assert.assertTrue(m.sheet!!.body.length > 20); captureScreenRoboImage("build/capturas/31-serie-sinopsis.png") }
     @Test fun buscar() = shot("11-buscar", demoModel(app)) { tab = Tab.SEARCH }
     /** La barra a medio cambio: lo que tapa la marca y lo que no, siempre legible. */
+    /** La versión nueva se ofrece en cuanto no hay nada delante, y no antes. */
+    @Test fun avisoDeVersion() { val m = demoModel(app); shot("tmp-version", m) { choosing = true; fresh = es.macxado.viniptv.data.Release("9.9.9", "• Mejora", "http://x/a.apk", 1, "") }
+        fun wait() = repeat(6) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        assertNull("espera a elegir el perfil", m.sheet); rule.runOnUiThread { m.choosing = false; m.full = true }; wait(); assertNull("espera a salir del reproductor", m.sheet); assertNotNull(m.fresh)
+        rule.runOnUiThread { m.full = false }; wait(); assertEquals("Versión 9.9.9 disponible", m.sheet?.title); assertNull(m.fresh) }
     @Test fun barraAMedias() { val m = demoModel(app); shot("29-barra-tmp", m) { tab = Tab.MOVIES }; val root = rule.onAllNodes(isRoot())[0]
         for (th in listOf("night", "graphite", "glass")) for (mode in listOf("dark", "light")) { rule.runOnUiThread { m.store.update { it.copy(theme = th, mode = mode) }; m.go(Tab.MOVIES) }; rule.mainClock.advanceTimeBy(1500)
             root.performTouchInput { down(Offset(width * .8f, height * .6f)) }; repeat(8) { root.performTouchInput { moveBy(Offset(-width * .06f, 0f)) }; rule.mainClock.advanceTimeBy(32) }; rule.mainClock.advanceTimeBy(300); captureScreenRoboImage("build/capturas/29-barra-$th-$mode.png"); root.performTouchInput { up() }; rule.mainClock.advanceTimeBy(900) } }
@@ -105,8 +118,22 @@ class LibraryShots : Shots() {
     @Test fun gruposCristal() = shot("27-grupos-cristal", demoModel(app), glass = true) { pages += Page.Groups(MOVIE) }
     @Test fun fichaCristal() = shot("28-ficha-cristal", demoModel(app), glass = true) { pages += Page.Info(MOVIE, kotlinx.coroutines.runBlocking { src.vodItems(MOVIE, "30") }[1]) }
 }
+/** Programas anteriores y descargas. */
+class PastShots : Shots() {
+    @Test fun dias() = shot("70-anteriores", demoModel(app)) { watch(0); pages += Page.Past(src.live!!.chans[0]) }
+    @Test fun diasCristal() = shot("71-anteriores-cristal", demoModel(app), glass = true) { pages += Page.Past(src.live!!.chans[0]).also { it.back = 2 } }
+    @Test fun diasTablet() = shot("72-anteriores-tablet", demoModel(app), TABLET) { pages += Page.Past(src.live!!.chans[0]) }
+    @Test fun reproductor() = shot("73-anteriores-reproductor", demoModel(app), LAND, ticks = 22) { watch(0); val p = pb.play!!; val n = System.currentTimeMillis(); pb.fake(p.copy(mode = Mode.ARCHIVE, prog = Programme(n - 9_000_000, n - 5_400_000, "Puertos del norte")), PState.PLAYING, 900_000, 3_600_000); full = true }
+    @Test fun descargas() = shot("74-descargas", demoModel(app)) { saved(); pages += Page.Downloads }
+    @Test fun descargasVacio() = shot("75-descargas-vacio", demoModel(app)) { pages += Page.Downloads }
+    @Test fun descargasTablet() = shot("76-descargas-tablet", demoModel(app), TABLET, glass = true) { saved(); pages += Page.Downloads }
+    @Test fun ficha() = shot("77-ficha-descargada", demoModel(app)) { saved(); pages += Page.Info(MOVIE, dl.all[0].it) }
+    @Test fun serie() = shot("78-serie-descargas", demoModel(app)) { saved(); pages += Page.Info(SERIES, kotlinx.coroutines.runBlocking { src.vodItems(SERIES, "50") }[0]) }
+    @Test fun sinLista() = shot("79-problema-descargas", demoModel(app, DemoNet(403))) { saved() }
+}
 class SetupShots : Shots() {
     @Test fun bienvenida() = shot("12-bienvenida", demoModel(app, list = null))
+    @Test fun conectadaSinListas() { shot("12b-conectada-sin-listas", demoModel(app, list = null, mail = "ana@ejemplo.es")); rule.onNodeWithText("Cuenta conectada").assertExists(); rule.onNodeWithText("Iniciar sesión").assertDoesNotExist() }
     @Test fun alta() = shot("13-alta", demoModel(app, list = null)) { pages += Page.Form(Playlist("n", "xtream"), true) }
     @Test fun directoCuadricula() = shot("90-directo-cuadricula", demoModel(app)) { watch(); store.update { it.copy(vch = "grid") } }
     @Test fun directoCuadriculaCristal() = shot("91-directo-cuadricula-cristal", demoModel(app), glass = true) { watch(); store.update { it.copy(vch = "grid") } }

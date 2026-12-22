@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.5.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.5.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.5.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.6.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.6.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.6.0-windows.exe` |
 
 ## Características
 
@@ -34,7 +34,8 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 ### Directo y guía
 
 - Tres vistas: guía por horas, lista y cuadrícula, con vista previa del canal.
-- Ficha de cada programa, y emisión desde el principio o programas anteriores si el proveedor los ofrece.
+- **TV a la carta:** si el proveedor guarda la emisión, los programas de los últimos días, elegidos por día y hora, y el actual desde el principio. Al terminar uno, sigue el siguiente.
+- Ficha de cada programa.
 - Resolución y fotogramas por segundo a la vista.
 - Logos con letras negras aclarados automáticamente para que se lean.
 - Ajuste horario de la guía y reloj de 12 o 24 horas.
@@ -43,6 +44,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 - Ficha con sinopsis, reparto, tráiler y calidad: resolución, HDR, códec, audio y subtítulos.
 - «Continuar viendo», episodios encadenados y sinopsis de cada episodio.
+- **Descargas** de películas, episodios y temporadas en Android y Windows, para verlas sin conexión. Se pausan, se retoman donde quedaron y se eliminan desde la app.
 - Carátulas grandes, pequeñas o en lista.
 - Búsqueda en todo el catálogo o solo en canales, películas o series; también por voz en Android y con el teclado de la TV.
 
@@ -76,6 +78,8 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 |---|:-:|:-:|:-:|:-:|
 | Directo, guía, películas y series | ✓ | ✓ | ✓ | ✓ |
 | Perfiles y sincronización | ✓ | ✓ | ✓ | ✓ |
+| Programas de días anteriores | ✓ | ✓ | ✓ | ✓ |
+| Descargas para ver sin conexión | – | ✓ | ✓ | ✓ |
 | Emisión alternativa y reconexión | ✓ | ✓ | ✓ | ✓ |
 | Manejo | Mando | Táctil | Mando | Ratón y teclado |
 | Alta con código QR | ✓ | – | ✓ | – |
@@ -100,7 +104,7 @@ La función es nueva y se ha probado con un receptor simulado, todavía no con u
 
 ### TV Samsung
 
-El `.wgt` no va firmado: se instala con una herramienta que lo firme con un certificado propio, como Apps2Samsung o Tizen Studio. Actualizar encima de la versión instalada conserva las listas; desinstalar las borra.
+El `.wgt` no va firmado: se instala con una herramienta que lo firme con un certificado propio, como [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) o Tizen Studio. Actualizar encima de la versión instalada conserva las listas; desinstalar las borra.
 
 ### Android y Android TV
 

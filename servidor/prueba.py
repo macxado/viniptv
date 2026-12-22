@@ -8,8 +8,14 @@ class Goog(BaseHTTPRequestHandler):
         f = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers['Content-Length'])).decode())); j = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).rstrip(b'=').decode()
         b = json.dumps({'id_token': 'x.' + j({'aud': 'gid', 'iss': 'https://accounts.google.com', 'nonce': no['n'], 'exp': time.time() + 60, 'email': f['code'], 'email_verified': f['code'] != 'falso@x.es'}) + '.y'}).encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+gh = {'v': None, 'falta': '', 'si': 0, 'no': 0}      # GitHub inventado
+def publica(self):
+    v, e = gh['v'], f'"{gh["v"]}{gh["falta"]}"'; igual = self.headers.get('If-None-Match') == e; gh['no' if igual else 'si'] += 1; u = f'https://github.com/macxado/viniptv/releases/download/v{v}/'
+    b = json.dumps({'tag_name': f'v{v}', 'published_at': '2026-12-22T07:05:30Z', 'assets': [{'name': x, 'size': s, 'state': 'uploaded', 'browser_download_url': u + x} for x, s in ((f'VINIPTV-{v}-windows.exe', 98379109), (f'VINIPTV-{v}.wgt', 201274), (f'VINIPTV-Android-{v}.apk', 9442332)) if not gh['falta'] or gh['falta'] not in x]}).encode()
+    self.send_response(500 if not v else 304 if igual else 200); self.send_header('ETag', e); self.send_header('Content-Length', '0' if igual else str(len(b))); self.end_headers(); igual or self.wfile.write(b)
+Goog.do_GET = publica
 threading.Thread(target=HTTPServer(('127.0.0.1', GP), Goog).serve_forever, daemon=True).start()
-K = tempfile.mkdtemp(); AK = tempfile.mkdtemp(); open(os.path.join(AK, 'admin'), 'w').write('clave-admin-123\n'); env = dict(os.environ, ADMIN=os.path.join(AK, 'admin'), DATOS=D, CLAVE=os.path.join(K, 'clave'), URL=B, PUERTO=str(P), GOOGLE_ID='gid', GOOGLE_SECRETO='s', GOOGLE_TOKEN=f'http://127.0.0.1:{GP}/'); A = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cuenta.py')]
+K = tempfile.mkdtemp(); AK = tempfile.mkdtemp(); open(os.path.join(AK, 'admin'), 'w').write('clave-admin-123\n'); env = dict(os.environ, ADMIN=os.path.join(AK, 'admin'), DATOS=D, CLAVE=os.path.join(K, 'clave'), URL=B, PUERTO=str(P), GOOGLE_ID='gid', GOOGLE_SECRETO='s', GOOGLE_TOKEN=f'http://127.0.0.1:{GP}/', NOVEDADES=f'http://127.0.0.1:{GP}/latest', CADA='1'); A = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cuenta.py')]
 s = subprocess.Popen(A, env=env)
 def r(m, p, b=None, ck='', tok='', h={}):
     c = http.client.HTTPConnection('127.0.0.1', P, timeout=40); hh = dict(h)
@@ -26,6 +32,19 @@ try:
     for _ in range(300):
         try: r('GET', '/api/salud'); break
         except OSError: time.sleep(.1)
+    # Descargas: enlaces directos a la última versión, y solo cuando está completa
+    def espera(f):
+        for _ in range(60):
+            if f(): return True
+            time.sleep(.1)
+    baja = lambda p: r('GET', '/descargar/' + p); ok('sin versión conocida no hay enlace roto', baja('android')[0] == 503 and 'no están disponibles' in r('GET', '/descargas')[1]); gh['v'] = '9.1.0'
+    ok('descarga directa del archivo', espera(lambda: baja('android')[0] == 302) and [baja(p)[3].rsplit('/', 2)[1:] for p in ('android', 'androidtv', 'samsung', 'windows')] == [['v9.1.0', x] for x in ('VINIPTV-Android-9.1.0.apk', 'VINIPTV-Android-9.1.0.apk', 'VINIPTV-9.1.0.wgt', 'VINIPTV-9.1.0-windows.exe')])
+    x = r('GET', '/descargas')[1]; ok('página de descargas sin iniciar sesión', 'Versión 9.1.0, publicada el 22 de diciembre de 2026.' in x and ', 94\xa0MB' in x and ', 0,2\xa0MB' in x and '{{' not in x and x.count('href="/descargar/') == 4)
+    def pide(p): c = http.client.HTTPConnection('127.0.0.1', P); c.request('GET', p); y = c.getresponse(); return y.status, len(y.read()), y.getheader('Content-Type'), y.getheaders()
+    fs = set(re.findall(r'/web/[\w.?-]+', x)); ys = [pide(p) for p in fs]; ok(f'capturas y letra ({len(fs)})', len(fs) == 13 and all(y[0] == 200 and y[1] > 9000 and y[2] in ('image/webp', 'font/woff2') and [v for k, v in y[3] if k == 'Cache-Control'] == ['public, max-age=31536000, immutable'] for y in ys))
+    ok('nada más a la vista', pide('/web/descargas.html')[0] == 404 and pide('/web/../cuenta.py')[0] == 404 and baja('otra')[0] == 404)
+    gh.update(v='9.2.0', falta='windows', si=0); espera(lambda: gh['si'] > 1); ok('versión a medio subir: sigue la anterior', '/v9.1.0/' in baja('windows')[3] and '/v9.1.0/' in baja('android')[3])
+    gh['falta'] = ''; ok('al completarse, cambia sola', espera(lambda: '/v9.2.0/' in baja('windows')[3])); gh['no'] = 0; espera(lambda: gh['no'] > 0); gh['v'] = None; time.sleep(1.3); ok('si GitHub falla, sigue la última conocida', '/v9.2.0/' in baja('samsung')[3] and json.load(open(os.path.join(D, 'version.json')))['v'] == '9.2.0')
     inv = lambda *a: subprocess.run(A + ['invitar', *a], env=env, capture_output=True, text=True).stdout.strip().replace(B, '')
     l = inv('Ana@x.es', '--admin'); x = r('GET', l); ok('invitación abre el alta', x[0] == 200 and 'ana@x.es' in x[1]); ok('contraseña corta rechazada', r('POST', l, {'clave': 'corta'})[0] == 400)
     x = r('POST', l, {'clave': 'clave-larga-1'}); ok('alta', x[0] == 303); ana = x[2][0]; ok('invitación de un solo uso', r('GET', l)[0] == 404); ok('cuenta', 'Invitar' in r('GET', '/', ck=ana)[1])
@@ -33,9 +52,29 @@ try:
     ok('clave mala', r('POST', '/entrar', {'correo': 'ana@x.es', 'clave': 'no'})[0] == 401); ok('entrar y volver al enlace', r('POST', '/entrar', {'correo': 'ana@x.es', 'clave': 'clave-larga-1', 'sig': '/enlazar?c=BCDF-GHJK'})[3] == '/enlazar?c=BCDF-GHJK'); ok('no redirige fuera', r('POST', '/entrar', {'correo': 'ana@x.es', 'clave': 'clave-larga-1', 'sig': '//malo.es'})[3] == '/')
     def aparato(nom, ck, tipo='tizen'):
         e = J(r('POST', '/api/enlace', {'nombre': nom, 'tipo': tipo})); w = J(r('POST', '/api/enlace/estado', {'secreto': e['secreto']}))['estado']; p = r('GET', '/enlazar?c=' + e['codigo'].lower().replace('-', ''), ck=ck); r('POST', '/enlazar', {'c': e['codigo'], 'ok': '1'}, ck=ck)
-        f = J(r('POST', '/api/enlace/estado', {'secreto': e['secreto']})); return w, p[1], f, J(r('POST', '/api/enlace/estado', {'secreto': e['secreto']}))['estado']
+        f0 = J(r('POST', '/api/enlace/estado', {'secreto': e['secreto']})); f = J(r('POST', '/api/enlace/estado', {'secreto': e['secreto']}))
+        ok('respuesta perdida: se repite con otra clave', f['estado'] == 'ok' and f['token'] != f0['token'] and r('POST', '/api/sync', {}, tok=f0['token'])[0] == 401 and r('POST', '/api/sync', {}, tok=f['token'])[0] == 200)
+        return w, p[1], f, J(r('POST', '/api/enlace/estado', {'secreto': e['secreto']}))['estado']
     w, p, f, g = aparato('Tele <b>salón</b>', ana); ok('enlace de la tele', w == 'espera' and '&lt;b&gt;' in p and f['estado'] == 'ok' and f['correo'] == 'ana@x.es' and g == 'no'); tv = f['token']; mv = aparato('Móvil', ana, 'android')[2]['token']
+    ok('sin dispositivos duplicados', r('GET', '/', ck=ana)[1].count('action="/quitar"') == 2)
+    e = J(r('POST', '/api/enlace', {'nombre': 'Móvil', 'tipo': 'android', 'listas': 0})); u = '/enlazar?c=' + e['codigo'] + '&a=1'; ok('volver a la app, tras entrar', r('POST', '/entrar', {'correo': 'ana@x.es', 'clave': 'clave-larga-1', 'sig': u})[3] == u and 'name="a"' in r('GET', u, ck=ana)[1])
+    ok('botón para volver', r('POST', '/enlazar', {'c': e['codigo'], 'ok': '1', 'a': '1'}, ck=ana)[3] == '/lista?n=1&a=1' and 'viniptv://abrir' in r('GET', '/lista?n=1&a=1', ck=ana)[1])
     sy = lambda tok, desde=0, ch=(), **k: r('POST', '/api/sync', {'desde': desde, 'cambios': list(ch), 'ahora': int(time.time() * 1000), **k}, tok=tok); T = int(time.time() * 1000)
+    # Equipo reinstalado: sustituye al anterior. Una lista propia del dispositivo evita que la web pida otra
+    x = r('POST', inv('ivo@x.es'), {'clave': 'clave-larga-8'}); ivo = x[2][0]; cuantos = lambda: r('GET', '/', ck=ivo)[1].count('action="/quitar"')
+    def con(eq, n=None):
+        e = J(r('POST', '/api/enlace', {'nombre': 'Móvil', 'tipo': 'android', **({'equipo': eq} if eq else {}), **({} if n is None else {'listas': n})})); w = r('POST', '/enlazar', {'c': e['codigo'], 'ok': '1'}, ck=ivo); return J(r('POST', '/api/enlace/estado', {'secreto': e['secreto']}))['token'], w
+    a1, w1 = con('eq-1', 2); ok('con lista propia no se pide otra', w1[0] == 200 and '/lista' not in w1[1]); a2, w2 = con('eq-1', 0); ok('sin listas se pide', w2[3] == '/lista?n=1')
+    ok('reinstalar no duplica', cuantos() == 1 and sy(a1)[0] == 401 and sy(a2)[0] == 200); b1, w3 = con('eq-2'); ok('otro equipo sí se añade', cuantos() == 2 and 'href="/lista"' in w3[1])
+    v1 = con(None)[0]; v2 = con(None)[0]; sy(v1, equipo='eq-3'); sy(v2, equipo='eq-3'); ok('versiones antiguas: se unen al identificarse', cuantos() == 3 and sy(v1)[0] == 401); r('POST', '/eliminar', {'correo': 'ivo@x.es'}, ck=ivo)
+    # Alta de una lista desde la web, con una cuenta propia para no mezclarla con las demás pruebas
+    x = r('POST', inv('eva@x.es'), {'clave': 'clave-larga-9'}); eva = x[2][0]; et = aparato('Tele', eva)[2]['token']; al = lambda **k: r('POST', '/lista', k, ck=eva)
+    ok('lista sin datos', al(t='xtream', servidor='h', usuario='u')[0] == 400 and al(t='m3u', url='')[0] == 400 and al(t='m3u', url='http://[mal')[0] == 400); ok('lista sin sesión', r('POST', '/lista', {'t': 'm3u', 'url': 'h/x'})[3] == '/'); ok('lista desde otra web', r('POST', '/lista', {'t': 'm3u', 'url': 'h/x'}, ck=eva, h={'Origin': 'https://malo.es'})[0] == 403)
+    rv = J(sy(et))['rev']; out = {}; h = threading.Thread(target=lambda: out.update(J(sy(et, rv, espera=20)), s=time.time())); h.start(); time.sleep(.6); t0 = time.time(); w = al(t='xtream', servidor='pan.es:8080/c/', usuario='usu', clave='cl<a>ve', nombre='<Salón>', a='1'); h.join(); v = out['cambios'][0]
+    ok(f'la lista llega al dispositivo ({out["s"] - t0:.2f} s)', out['s'] - t0 < 1 and v['k'].startswith('lista/p') and v['v'] == {'type': 'xtream', 'name': '<Salón>', 'server': 'http://pan.es:8080', 'user': 'usu', 'pass': 'cl<a>ve'}); ok('lista añadida y volver', w[0] == 200 and '&lt;Salón&gt;' in w[1] and 'viniptv://abrir' in w[1])
+    ok('lista repetida', al(t='xtream', servidor='http://pan.es:8080', usuario='usu', clave='cl<a>ve')[0] == 400); al(t='m3u', url='https://pan.es/get.php?username=a&password=b%2Bc&type=m3u_plus'); al(t='m3u', url='otro.es/x.m3u'); vs = [y['v'] for y in J(sy(et))['cambios']]
+    ok('dirección completa y M3U', vs[1] == {'type': 'xtream', 'name': 'pan.es', 'server': 'https://pan.es', 'user': 'a', 'pass': 'b+c'} and vs[2] == {'type': 'm3u', 'name': 'otro.es', 'url': 'http://otro.es/x.m3u'}); cu = r('GET', '/', ck=eva)[1]; ok('la cuenta nombra las listas sin datos de acceso', '&lt;Salón&gt;' in cu and 'usu<' not in cu and 'cl&lt;' not in cu)
+    e = J(r('POST', '/api/enlace', {'nombre': 'Otro', 'tipo': 'android'})); ok('con listas no se vuelve a pedir', 'Vuelva a la aplicación' in r('POST', '/enlazar', {'c': e['codigo'], 'ok': '1', 'a': '1'}, ck=eva)[1]); r('POST', '/eliminar', {'correo': 'eva@x.es'}, ck=eva)
     ok('sin permiso', sy('malo')[0] == 401); a = J(sy(tv, 0, [{'k': 'fav/1/p', 'v': ['x1'], 't': T - 100}])); b = J(sy(mv)); ok('llega al otro', b['cambios'][0]['v'] == ['x1'] and b['rev'] == 1)
     sy(mv, 1, [{'k': 'fav/1/p', 'v': ['x2'], 't': T - 5000}]); ok('lo antiguo no pisa', J(sy(tv))['cambios'][0]['v'] == ['x1']); sy(mv, 1, [{'k': 'fav/1/p', 'v': None, 't': T}]); ok('borrado', J(sy(tv, 1))['cambios'][0]['v'] is None)
     out = {}; h = threading.Thread(target=lambda: out.update(J(sy(tv, 2, espera=20)), s=time.time())); h.start(); time.sleep(.6); t0 = time.time(); sy(mv, 2, [{'k': 'l/p', 'v': {'pass': 'secreta-ñ'}, 't': T + 1}]); h.join(); ok(f'aviso al momento ({out["s"] - t0:.2f} s)', out['s'] - t0 < 1 and out['cambios'][0]['v']['pass'] == 'secreta-ñ')

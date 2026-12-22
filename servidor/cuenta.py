@@ -23,9 +23,9 @@ MAIL = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$')
 SQL = '''
 create table if not exists usuario(id integer primary key autoincrement, correo text unique not null, clave text, admin int not null default 0, rev int not null default 0, creado int not null);
 create table if not exists sesion(h text primary key, usuario int not null, caduca int not null);
-create table if not exists aparato(id integer primary key autoincrement, h text unique not null, usuario int not null, nombre text not null, tipo text not null, creado int not null, visto int not null);
+create table if not exists aparato(id integer primary key autoincrement, h text unique not null, usuario int not null, nombre text not null, tipo text not null, creado int not null, visto int not null, equipo text);
 create table if not exists invitacion(h text primary key, correo text not null, admin int not null, caduca int not null);
-create table if not exists enlace(h text primary key, codigo text unique not null, nombre text not null, tipo text not null, caduca int not null, usuario int);
+create table if not exists enlace(h text primary key, codigo text unique not null, nombre text not null, tipo text not null, caduca int not null, usuario int, aparato int, equipo text, listas int);
 create table if not exists cifrado(usuario int not null, h blob not null, b blob not null, t int not null, rev int not null, primary key(usuario, h)) without rowid;
 create index if not exists cifrado_rev on cifrado(usuario, rev);
 '''
@@ -40,7 +40,10 @@ class Bd:
             if os.path.exists(self.f): raise SystemExit(f'Falta la clave de cifrado ({LLAVE}). Recupérala de la copia: sin ella los datos no se pueden leer.')
             with os.fdopen(os.open(LLAVE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as h: h.write(AESGCM.generate_key(256))
         k = open(LLAVE, 'rb').read(); sub = lambda n: hmac.new(k, n, hashlib.sha256).digest(); self.aes = AESGCM(sub(b'cifrar')); self.busca = sub(b'buscar')
-        with self as c: c.executescript('pragma journal_mode=wal;' + SQL)
+        with self as c:
+            c.executescript('pragma journal_mode=wal;' + SQL)
+            for t, k, d in (('enlace', 'aparato', 'int'), ('enlace', 'equipo', 'text'), ('enlace', 'listas', 'int'), ('aparato', 'equipo', 'text')):      # bases creadas por versiones anteriores
+                if not any(x['name'] == k for x in c.execute(f'pragma table_info({t})')): c.execute(f'alter table {t} add column {k} {d}')
     def __enter__(self):
         self.lock.acquire()
         try: self.c = sqlite3.connect(self.f, timeout=10); self.c.row_factory = sqlite3.Row; self.c.execute('pragma secure_delete=on')
@@ -50,9 +53,45 @@ class Bd:
         try: self.c.rollback() if e else self.c.commit()
         finally: self.c.close(); self.lock.release()
     def h(self, u, k): return hmac.new(self.busca, f'{u}|{k}'.encode(), hashlib.sha256).digest()
+    def equipo(self, o): e = str(o.get('equipo') or '')[:200]; return self.h('equipo', e).hex() if e else None      # solo se guarda una huella con la clave del servidor
     def enc(self, u, k, v): n = os.urandom(12); return n + self.aes.encrypt(n, json.dumps([k, v], ensure_ascii=False, separators=(',', ':')).encode(), str(u).encode())
     def dec(self, u, b): return json.loads(self.aes.decrypt(b[:12], b[12:], str(u).encode()))
 bd = None
+
+class Version:
+    """Última versión publicada en GitHub. Un hilo la mira cada CADA segundos y guarda los enlaces directos: la web siempre ofrece los más recientes y nadie espera a GitHub.
+    Solo cambia cuando están los tres archivos. Si GitHub falla, sigue la anterior, también tras reiniciar (version.json)."""
+    REPO = 'macxado/viniptv'; FIN = {'apk': '.apk', 'wgt': '.wgt', 'exe': '-windows.exe'}; API = os.environ.get('NOVEDADES', f'https://api.github.com/repos/{REPO}/releases/latest'); CADA = int(os.environ.get('CADA', 300))
+    def __init__(self, d):
+        self.f = os.path.join(d, 'version.json'); self.d = None; self.etag = ''
+        try: self.d = json.load(open(self.f))
+        except (OSError, ValueError): pass
+    def lee(self, r):
+        a = {}
+        for k, fin in self.FIN.items():
+            x = next((x for x in r['assets'] if x['name'].endswith(fin) and x.get('state', 'uploaded') == 'uploaded'), None)
+            if not x or not x['browser_download_url'].startswith(f'https://github.com/{self.REPO}/releases/download/'): return None
+            a[k] = {'url': x['browser_download_url'], 'mb': x['size'] / 1048576}
+        return {'v': re.sub(r'[^0-9.]', '', r['tag_name']), 'fecha': r['published_at'][:10], 'a': a}
+    def mira(self):
+        h = {'User-Agent': 'viniptv', 'Accept': 'application/vnd.github+json', **({'If-None-Match': self.etag} if self.etag else {})}      # con la etiqueta, lo que no ha cambiado no gasta consultas
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.API, headers=h), timeout=20) as r: d = self.lee(json.load(r)); e = r.headers.get('ETag') or ''
+        except urllib.error.HTTPError as x:
+            if x.code != 304: print('versión: GitHub responde', x.code, flush=True)
+            return
+        except Exception as x: print('versión:', type(x).__name__, flush=True); return
+        if not d: return
+        self.etag = e
+        if d != self.d:
+            with open(self.f + '.t', 'w') as h: json.dump(d, h)
+            os.replace(self.f + '.t', self.f); self.d = d; print('versión publicada:', d['v'], flush=True)
+    def vigila(self):
+        while True:
+            try: self.mira()
+            except Exception as x: print('versión:', type(x).__name__, flush=True)
+            time.sleep(self.CADA)
+ver = None
 
 # ---- Contraseñas, invitaciones y sesiones
 def scrypt(p, s): return hashlib.scrypt(p.encode(), salt=s, n=1 << 15, r=8, p=1, maxmem=64 << 20, dklen=32)
@@ -108,19 +147,41 @@ def leer(c, u, desde):
     if desde > rev: desde = 0                      # el servidor se restauró de una copia: se manda todo
     return rev, [dict(zip('kv', bd.dec(u, r['b'])), t=r['t']) for r in c.execute('select * from cifrado where usuario=? and rev>? order by rev', (u, desde))]
 
+# ---- Listas dadas de alta en la web. El servidor nunca se conecta a ellas: las comprueba la app.
+def listas(c, u): return [x['v'] for x in leer(c, u, 0)[1] if x['k'].startswith('lista/') and isinstance(x['v'], dict)]
+def nueva_lista(f):
+    """Datos de acceso con las mismas claves y reglas que las apps (check en app/js/source.js). Devuelve (lista, problema)."""
+    g = lambda k: re.sub(r'[\x00-\x1f\x7f]', '', f.get(k, '')).strip()[:2000]
+    v = {'type': 'm3u' if f.get('t') == 'm3u' else 'xtream', 'name': g('nombre')[:60]}; web = lambda a: a if re.match(r'https?://', a, re.I) else 'http://' + a
+    a = g('url') if v['type'] == 'm3u' else g('servidor'); x = re.match(r'(https?://.+?)/(?:get|player_api|xmltv)\.php\?(.*)$', a, re.I); q = dict(urllib.parse.parse_qsl(x[2])) if x else {}
+    # Una dirección completa de un panel Xtream vale en los dos formularios: con Xtream hay mejor guía, fichas y temporadas.
+    if q.get('username') and q.get('password'): v.update(type='xtream', server=x[1], user=q['username'], **{'pass': q['password']})
+    elif v['type'] == 'm3u':
+        if not a: return None, 'Introduzca la dirección de la lista.'
+        v['url'] = web(a)
+    else:
+        if not a or not g('usuario') or not g('clave'): return None, 'Introduzca servidor, usuario y contraseña.'
+        v.update(server=re.sub(r'/(c|player_api\.php.*|get\.php.*)?/*$', '', web(a), flags=re.I), user=g('usuario'), **{'pass': g('clave')})
+    try: h = urllib.parse.urlsplit(v.get('server') or v['url']); h.port; h = h.hostname
+    except ValueError: h = None
+    if not h or ' ' in h: return None, 'La dirección no es válida.'
+    v['name'] = v['name'] or h; return {k: w for k, w in v.items() if w}, ''
+
 # ---- Páginas
 CSS = '''*{box-sizing:border-box;margin:0}:root{color-scheme:dark}html{background:#0d0c0b}body{font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#efe9df;max-width:480px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 22px 60px;min-height:100vh}
-.m{margin-bottom:56px}.m svg{display:block;height:30px}
+.m{margin-bottom:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.m svg{display:block;height:25px}.n{display:flex;gap:4px;padding:4px;border-radius:26px;background:#161412}.n a{min-height:44px;padding:0 14px;display:flex;align-items:center;border-radius:22px;color:#a8a196;font-size:15px;text-decoration:none}.n a[aria-current]{background:#2a2622;color:#efe9df;font-weight:600}
 h1{font-size:34px;line-height:1.12;letter-spacing:-.03em;font-weight:600;text-wrap:balance}h2{font-size:20px;font-weight:600;letter-spacing:-.015em;margin:40px 0 6px}p{color:#a8a196;margin-top:10px}form{margin-top:26px}
 label{display:block;font-size:14px;color:#a8a196;margin:16px 0 6px}input{width:100%;height:52px;padding:0 16px;border:1px solid #3a3530;border-radius:14px;background:#161412;color:#efe9df;font:inherit}input:focus{outline:2px solid #efe9df;outline-offset:0;border-color:transparent}
 button,.b{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;margin-top:22px;border:0;border-radius:26px;background:#efe9df;color:#12100e;font:600 17px/1 system-ui,sans-serif;text-decoration:none;cursor:pointer}button:active,.b:active{border-radius:16px}button:focus-visible,.b:focus-visible,a:focus-visible{outline:3px solid #c8a46a;outline-offset:3px}
 .s{background:#1d1b18;color:#efe9df}.o{display:flex;align-items:center;gap:14px;color:#6b645a;font-size:14px;margin:26px 0 4px}.o:before,.o:after{content:"";flex:1;height:1px;background:#2a2622}
 .c{font:600 38px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;margin-top:28px}.e{background:#3b1d19;color:#f6cfc9;border-radius:14px;padding:14px 16px;margin-top:22px}.k{background:#1b2114;color:#c3d8b4;border-radius:14px;padding:14px 16px;margin-top:22px;overflow-wrap:anywhere}
+.t{display:flex;gap:4px;margin-top:26px;padding:4px;border-radius:26px;background:#161412}.t a{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border-radius:24px;color:#a8a196;text-decoration:none}.t a[aria-current]{background:#2a2622;color:#efe9df;font-weight:600}
 ul{list-style:none;padding:0}li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #26231f}li small{display:block;color:#928b7f}li form,li button{margin:0}li button{width:auto;min-height:44px;padding:0 18px;font-size:15px}li>:first-child{min-width:0;overflow-wrap:anywhere}li .x{flex:none;width:44px;min-height:44px;margin:0;border-radius:22px}'''
 esc = lambda s: html.escape(str(s), quote=True)
 G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.600 1.200 9.100 3.600l6.800-6.800C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l7.900 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24s.92 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>'
 LOGO = '<svg viewBox="0 0 1246.8 268.7" role="img" aria-label="VINIPTV"><path fill="#c8a46a" d="M0 31.4A31.4 31.4 0 0 1 47.17 4.25L224.37 107.2A31.4 31.4 0 0 1 224.37 161.5L47.17 264.45A31.4 31.4 0 0 1 0 237.3ZM33 94.9L71.8 158.6L110.6 94.9ZM131.6 94.9L82.7 174.9L103.2 208.1L171 94.9Z"/><path fill="#efe9df" d="M312.4 74.8L335.9 74.8L381.9 163.2L427.9 74.8L451.4 74.8L389 195.15L374.8 195.15ZM494.4 74.8L516 74.8L516 195.15L494.4 195.15ZM574.4 74.8L590.2 74.8L672.2 157.4L672.2 74.8L693.5 74.8L693.5 195.15L680.6 195.15L595.5 109.6L595.5 195.15L574.4 195.15ZM751.9 74.8L773.5 74.8L773.5 195.15L751.9 195.15ZM831.5 74.8L901.9 74.8A38.1 38.1 0 0 1 901.9 151L852.6 151L852.6 195.15L831.5 195.15ZM852.6 92.7L852.6 133.6L898.8 133.6A20.45 20.45 0 0 0 898.8 92.7ZM972.1 74.8L1080.4 74.8L1080.4 92.65L1037.1 92.65L1037.1 195.15L1016 195.15L1016 92.65L972.1 92.65ZM1107.8 74.8L1131.3 74.8L1177.3 163.2L1223.3 74.8L1246.8 74.8L1184.4 195.15L1170.2 195.15Z"/></svg>'
-def pagina(t, cuerpo): return f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d0c0b"><meta name="robots" content="noindex"><title>{esc(t)} · VINIPTV</title><style>{CSS}</style></head><body><div class="m">{LOGO}</div>{cuerpo}</body></html>'
+SECC = '<nav class="n" aria-label="Secciones"><a href="/" aria-current="page">Cuenta</a><a href="/descargas">Descargas</a></nav>'
+def pagina(t, cuerpo, nav=False): return f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d0c0b"><meta name="robots" content="noindex"><title>{esc(t)} · VINIPTV</title><style>{CSS}</style></head><body><div class="m">{LOGO}{SECC if nav else ""}</div>{cuerpo}</body></html>'
 # Único script de la web. La política de seguridad solo permite este, por su huella.
 JS = "document.addEventListener('click',function(e){var b=e.target.closest('[data-copiar]');if(!b)return;var t=b.getAttribute('data-copiar');function ok(){b.textContent='Enlace copiado';setTimeout(function(){b.textContent='Copiar enlace'},2500)}function no(){var r=document.createRange();r.selectNodeContents(document.getElementById('enlace'));var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Copie el enlace seleccionado'}if(navigator.clipboard)navigator.clipboard.writeText(t).then(ok,no);else no()})"
 JSH = "'sha256-" + base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode() + "'"
@@ -128,12 +189,20 @@ def invitado(m, l): return f'<div class="k" role="status">Enlace para {esc(m)}<d
 def aviso(e='', k=''): return (f'<div class="e" role="alert">{esc(e)}</div>' if e else '') + (f'<div class="k" role="status">{esc(k)}</div>' if k else '')
 def p_entrar(sig, e='', correo=''):
     g = f'<a class="b s" href="/google?sig={urllib.parse.quote(sig, safe="")}">{G}Continuar con Google</a><div class="o">o con correo electrónico</div>' if GID else ''
-    return pagina('Entrar', f'<h1>Iniciar sesión</h1><p>Listas, favoritos y progreso en todos sus dispositivos.</p>{aviso(e)}{g}<form method="post" action="/entrar"{" style=margin-top:0" if g else ""}><input type="hidden" name="sig" value="{esc(sig)}"><label for="c">Correo</label><input id="c" name="correo" type="email" autocomplete="username" required value="{esc(correo)}"><label for="p">Contraseña</label><input id="p" name="clave" type="password" autocomplete="current-password" required><button>Entrar</button></form><p>Las cuentas son por invitación. Si olvidaste la contraseña, pide un enlace nuevo a quien te invitó.</p>')
+    return pagina('Entrar', f'<h1>Iniciar sesión</h1><p>Listas, favoritos y progreso en todos sus dispositivos.</p>{aviso(e)}{g}<form method="post" action="/entrar"{" style=margin-top:0" if g else ""}><input type="hidden" name="sig" value="{esc(sig)}"><label for="c">Correo</label><input id="c" name="correo" type="email" autocomplete="username" required value="{esc(correo)}"><label for="p">Contraseña</label><input id="p" name="clave" type="password" autocomplete="current-password" required><button>Entrar</button></form><p>Las cuentas son por invitación. Si ha olvidado la contraseña, solicite un enlace nuevo a quien le invitó.</p>', sig == '/')
 def p_clave(correo, e=''):
     return pagina('Crear cuenta', f'<h1>Crear contraseña</h1><p>Cuenta: {esc(correo)}.{" También puede iniciar sesión con Google." if GID else ""}</p>{aviso(e)}<form method="post"><input type="hidden" name="correo" autocomplete="username" value="{esc(correo)}"><label for="p">Contraseña, al menos 10 caracteres</label><input id="p" name="clave" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><button>Guardar y entrar</button></form>' + (f'<div class="o">o</div><a class="b s" style="margin-top:8px" href="/google">{G}Continuar con Google</a>' if GID else ''))
-def p_enlazar(correo, cod='', en=None, e=''):
-    if en: return pagina('Conectar', f'<h1>¿Conectar «{esc(en["nombre"])}»?</h1><p>Tendrá acceso a los datos de la cuenta {esc(correo)}. Compruebe que el código coincide con el de la pantalla.</p><div class="c">{esc(cod)}</div><form method="post" action="/enlazar"><input type="hidden" name="c" value="{esc(cod)}"><button name="ok" value="1">Conectar</button><button class="s" name="ok" value="0" style="margin-top:10px">No lo reconozco</button></form>')
+VOLVER = '<a class="b" href="viniptv://abrir">Volver a VINIPTV</a>'
+def p_enlazar(correo, cod='', en=None, e='', app=False):
+    if en: return pagina('Conectar', f'<h1>¿Conectar «{esc(en["nombre"])}»?</h1><p>Tendrá acceso a los datos de la cuenta {esc(correo)}. Compruebe que el código coincide con el de la pantalla.</p><div class="c">{esc(cod)}</div><form method="post" action="/enlazar"><input type="hidden" name="c" value="{esc(cod)}">{VUELVE if app else ""}<button name="ok" value="1">Conectar</button><button class="s" name="ok" value="0" style="margin-top:10px">No lo reconozco</button></form>')
     return pagina('Conectar', f'<h1>Conectar un dispositivo</h1><p>Introduzca el código que muestra la aplicación.</p>{aviso(e)}<form method="get" action="/enlazar"><label for="c">Código</label><input id="c" name="c" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" required value="{esc(cod)}"><button>Seguir</button></form>')
+def p_lista(f=None, e='', app=False, nueva=False):
+    """Alta de una lista. Sin script: cada tipo es una dirección."""
+    f = f or {}; m = f.get('t') == 'm3u'; ap = '&a=1' if app else ''
+    def campo(k, t, ph='', tipo='text', req=True): return f'<label for="{k}">{t}</label><input id="{k}" name="{k}" type="{tipo}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="2000"{" required" if req else ""} placeholder="{ph}" value="{esc(f.get(k, ""))}">'
+    datos = campo('url', 'Dirección de la lista', 'http://…/lista.m3u') if m else campo('servidor', 'Servidor', 'http://servidor:puerto') + campo('usuario', 'Usuario') + campo('clave', 'Contraseña')
+    return pagina('Añadir lista', f'<h1>{"Añada su lista" if nueva else "Añadir una lista"}</h1><p>{"El dispositivo ya está conectado, pero la cuenta aún no tiene listas. " if nueva else ""}Introduzca los datos de su proveedor. Aparecerá en todos sus dispositivos.</p>{aviso(e)}<nav class="t"><a href="/lista?t=xtream{ap}"{"" if m else " aria-current=page"}>Xtream Codes</a><a href="/lista?t=m3u{ap}"{" aria-current=page" if m else ""}>Lista M3U</a></nav><form method="post" action="/lista" style="margin-top:8px"><input type="hidden" name="t" value="{"m3u" if m else "xtream"}">{VUELVE if app else ""}{datos}{campo("nombre", "Nombre (opcional)", "Mi lista", req=False)}<button>Añadir lista</button></form>' + (f'<a class="b s" href="viniptv://abrir" style="margin-top:10px">Ahora no, volver a VINIPTV</a>' if app else '<a class="b s" href="/" style="margin-top:10px">Ahora no</a>'))
+VUELVE = '<input type="hidden" name="a" value="1">'   # se ha abierto desde la app del móvil: al terminar se ofrece volver a ella
 TIPOS = {'androidtv': 'Android TV', 'android': 'Android', 'tizen': 'Samsung TV', 'windows': 'Windows'}
 def hace(t): d = now() - t; return 'ahora' if d < 300 else f'hace {d // 60} min' if d < 3600 else f'hace {d // 3600} h' if d < DIA else f'hace {d // DIA} días'
 X = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
@@ -143,10 +212,24 @@ def persona(u, x):
 def p_acceso(m, tiene):
     t, d, b = ('¿Quitar el acceso?', 'Se cerrará su sesión, se desconectarán sus dispositivos y se eliminarán del servidor sus listas, perfiles, favoritos y progreso. Lo que ya esté guardado en sus dispositivos no se elimina.', 'Quitar el acceso') if tiene else ('¿Anular la invitación?', 'El enlace dejará de funcionar.', 'Anular la invitación')
     return pagina(b, f'<h1>{t}</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(m)}</p><p>{d}</p><form method="post" action="/acceso"><input type="hidden" name="correo" value="{esc(m)}"><button>{b}</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
-def p_cuenta(u, ap, e='', k='', us=(), inv=''):
+def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=()):
+    lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><div>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}</small></div></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añada la de su proveedor y aparecerá en todos sus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
     l = ''.join(f'<li><div>{esc(a["nombre"])}<small>{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></div><form method="post" action="/quitar"><button class="s" name="id" value="{a["id"]}">Quitar</button></form></li>' for a in ap)
     adm = '' if not u['admin'] else '<h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(persona(u, x) for x in us) + '</ul>'
-    return pagina('Cuenta', f'<h1>Cuenta</h1><p>{esc(u["correo"])}</p>{aviso(e, k)}{inv}<h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctelos desde Ajustes, Cuenta, en la aplicación.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a>{adm}<form method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form><h2>Eliminar la cuenta</h2><p>Elimina del servidor las listas, los perfiles, los favoritos y el progreso. En los dispositivos no se elimina nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Introduzca su correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form>')
+    return pagina('Cuenta', f'<h1>Cuenta</h1><p>{esc(u["correo"])}</p>{aviso(e, k)}{inv}{lis}<h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctelos desde Ajustes, Cuenta, en la aplicación.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a>{adm}<form method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form><h2>Eliminar la cuenta</h2><p>Elimina del servidor las listas, los perfiles, los favoritos y el progreso. En los dispositivos no se elimina nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Introduzca su correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form>', True)
+
+# ---- Descargas. web/ lleva la página, las capturas (datos inventados) y la letra; cada archivo se pide con su huella, así que se puede guardar para siempre.
+WEB = {}; MIME = {'webp': 'image/webp', 'woff2': 'font/woff2'}; PLAT = {'android': 'apk', 'androidtv': 'apk', 'samsung': 'wgt', 'windows': 'exe'}
+for n in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', n), 'rb') as h: WEB[n] = h.read()
+DESC = WEB.pop('descargas.html').decode().replace('{{logo}}', LOGO).replace('{{web}}', BASE.split('//')[1]); DESC = re.sub(r'\{\{web:([\w.-]+)\}\}', lambda m: f'/web/{m[1]}?{hashlib.sha256(WEB[m[1]]).hexdigest()[:10]}', DESC)
+DESC_CSP = "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; script-src 'sha256-" + base64.b64encode(hashlib.sha256(re.search(r'<script>(.*?)</script>', DESC, re.S)[1].encode()).digest()).decode() + "'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+MES = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split()
+def p_descargas():
+    d = ver.d; mb = lambda x: ', ' + (f'{x:.1f}'.replace('.', ',') if x < 1 else str(round(x))) + '\u00a0MB'
+    if d: a, m, i = d['fecha'].split('-'); t = f'Versión {d["v"]}, publicada el {int(i)} de {MES[int(m) - 1]} de {a}.'
+    else: t = 'Las descargas no están disponibles en este momento. Inténtelo de nuevo en unos minutos.'
+    return re.sub(r'\{\{mb:(\w+)\}\}', lambda m: mb(d['a'][m[1]]['mb']) if d else '', DESC).replace('{{version}}', esc(t))
 
 class W(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'; server_version = 'viniptv'; sys_version = ''; timeout = 40
@@ -154,7 +237,9 @@ class W(BaseHTTPRequestHandler):
     def ip(self): return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
     def out(self, s, b=b'', tipo='text/html; charset=utf-8', h=()):
         b = b.encode() if isinstance(b, str) else b; self.send_response(s); self.send_header('Content-Type', tipo); self.send_header('Content-Length', str(len(b)))
-        for k, v in (('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'same-origin'), ('Content-Security-Policy', f"default-src 'none'; script-src {JSH}; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"), *h): self.send_header(k, v)
+        for k, v in (('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'same-origin'), ('Content-Security-Policy', f"default-src 'none'; script-src {JSH}; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")):
+            if not any(x[0] == k for x in h): self.send_header(k, v)
+        for k, v in h: self.send_header(k, v)
         self.end_headers(); self.wfile.write(b)
     def js(self, s, o): self.out(s, json.dumps(o, ensure_ascii=False, separators=(',', ':')), 'application/json; charset=utf-8', (('Access-Control-Allow-Origin', '*'),))
     def ir(self, a, *h): self.out(303, '', h=(('Location', a), *h))
@@ -177,6 +262,10 @@ class W(BaseHTTPRequestHandler):
     def get(self, u):
         q = dict(urllib.parse.parse_qsl(u.query)); p = u.path
         if p == '/api/salud': return self.js(200, {'ok': True})
+        if p == '/descargas': return self.out(200, p_descargas(), h=(('Content-Security-Policy', DESC_CSP),))
+        if p.startswith('/descargar/') and p[11:] in PLAT:      # directo al archivo de GitHub, que se descarga sin pasar por el listado
+            return self.out(302, h=(('Location', ver.d['a'][PLAT[p[11:]]]['url']),)) if ver.d else self.out(503, pagina('Descargas', '<h1>Descarga no disponible</h1><p>Inténtelo de nuevo en unos minutos.</p><a class="b" href="/descargas">Volver a Descargas</a>'))
+        if p.startswith('/web/') and p[5:] in WEB: return self.out(200, WEB[p[5:]], MIME[p.rsplit('.', 1)[1]], (('Cache-Control', 'public, max-age=31536000, immutable'),))
         if p == '/google': return self.google(sano(q.get('sig')))
         if p == '/google/vuelta': return self.vuelta(q)
         with bd as c:
@@ -187,19 +276,20 @@ class W(BaseHTTPRequestHandler):
             if p == '/acceso' and yo and yo['admin']:
                 m = q.get('correo', ''); x = self.otro(c, yo, m)
                 return self.out(200, p_acceso(m, x)) if x is not None else self.ir('/')
-            if p not in ('/', '/enlazar'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
+            if p not in ('/', '/enlazar', '/lista'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
             if not yo: return self.out(200, p_entrar(sano(self.path)))
             if p == '/': return self.out(200, self.cuenta(c, yo))
+            if p == '/lista': return self.out(200, p_lista({'t': q.get('t')}, app=q.get('a') == '1', nueva=q.get('n') == '1'))
             cod = codigo(q.get('c')); en = c.execute('select * from enlace where codigo=? and caduca>? and usuario is null', (cod, now())).fetchone() if cod else None
             if q.get('c') and not en: fallos.suma('c' + str(yo['id']))
-            if fallos.lleno('c' + str(yo['id'])): return self.out(429, p_enlazar(yo['correo'], e='Demasiados intentos. Espera unos minutos.'))
-            return self.out(200, p_enlazar(yo['correo'], cod, en, 'Ese código no existe o ha caducado.' if q.get('c') and not en else ''))
+            if fallos.lleno('c' + str(yo['id'])): return self.out(429, p_enlazar(yo['correo'], e='Demasiados intentos. Espere unos minutos.'))
+            return self.out(200, p_enlazar(yo['correo'], cod, en, 'Ese código no existe o ha caducado.' if q.get('c') and not en else '', q.get('a') == '1'))
     def otro(self, c, yo, m):
         """Id de otra persona con cuenta, 0 si solo está invitada y None si no es ninguna de las dos."""
         x = c.execute('select id from usuario where correo=?', (m,)).fetchone()
         if x: return x['id'] if x['id'] != yo['id'] else None
         return 0 if c.execute('select 1 from invitacion where correo=?', (m,)).fetchone() else None
-    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv)
+    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']))
 
     def post(self, u):
         p = u.path; raw = self.cuerpo()
@@ -210,7 +300,7 @@ class W(BaseHTTPRequestHandler):
         f = dict(urllib.parse.parse_qsl(raw.decode(), keep_blank_values=True)); ip = self.ip()
         if p == '/entrar':
             m = f.get('correo', '').strip().lower(); sig = sano(f.get('sig'))
-            if fallos.lleno('i' + ip) or fallos.lleno('m' + m): return self.out(429, p_entrar(sig, 'Demasiados intentos. Espera unos minutos.', m))
+            if fallos.lleno('i' + ip) or fallos.lleno('m' + m): return self.out(429, p_entrar(sig, 'Demasiados intentos. Espere unos minutos.', m))
             with bd as c: x = c.execute('select * from usuario where correo=?', (m,)).fetchone()
             if not clave_ok(f.get('clave', '')[:200], x and x['clave']): fallos.suma('i' + ip); fallos.suma('m' + m); print('acceso fallido', ip, flush=True); return self.out(401, p_entrar(sig, 'El correo o la contraseña no son correctos.', m))
             fallos.limpia('m' + m)
@@ -221,7 +311,7 @@ class W(BaseHTTPRequestHandler):
             with bd as c:
                 i = c.execute('select * from invitacion where h=? and caduca>?', (sha(p[12:]), now())).fetchone()
                 if not i: return self.out(404, pagina('Invitación', '<h1>El enlace ha caducado</h1><p>Solicite uno nuevo al administrador.</p>'))
-                if not h: return self.out(400, p_clave(i['correo'], 'Usa entre 10 y 200 caracteres.'))
+                if not h: return self.out(400, p_clave(i['correo'], 'Use entre 10 y 200 caracteres.'))
                 x = alta(c, i['correo'], h, i['admin']); c.execute('delete from invitacion where h=?', (i['h'],)); c.execute('delete from sesion where usuario=?', (x,)); t = sesion(c, x)
             return self.ir('/', self.galleta(COOKIE, t, 30 * DIA))
         with bd as c:
@@ -241,12 +331,26 @@ class W(BaseHTTPRequestHandler):
                 m = f.get('correo', '').strip().lower()
                 if not MAIL.match(m): return self.out(400, self.cuenta(c, yo, 'Ese correo no es válido.'))
                 return self.out(200, self.cuenta(c, yo, inv=invitado(m, invitar(c, m))))
+            if p == '/lista':
+                app = f.get('a') == '1'; v, e = nueva_lista(f); ls = listas(c, yo['id'])
+                if v and any(all(x.get(k) == v.get(k) for k in ('type', 'server', 'user', 'pass', 'url')) for x in ls): v, e = None, 'Esta lista ya está en la cuenta.'
+                if v and len(ls) >= 30: v, e = None, 'La cuenta ya tiene demasiadas listas.'
+                if not v: return self.out(400, p_lista(f, e, app))
+                ms = int(time.time() * 1000); n = ms; i = ''
+                while n: n, r = divmod(n, 36); i = '0123456789abcdefghijklmnopqrstuvwxyz'[r] + i
+                aplicar(c, yo['id'], [{'k': 'lista/p' + i, 'v': v, 't': ms}], None); nueva = True
             if p == '/enlazar':
                 cod = codigo(f.get('c')); si = f.get('ok') == '1'; en = c.execute('select * from enlace where codigo=? and caduca>? and usuario is null', (cod, now())).fetchone()
                 if not en: return self.out(404, p_enlazar(yo['correo'], e='Ese código no existe o ha caducado.'))
                 if si: c.execute('update enlace set usuario=? where h=?', (yo['id'], en['h']))
                 else: c.execute('delete from enlace where h=?', (en['h'],))
-                return self.out(200, pagina('Conectado', f'<h1>{"Listo" if si else "No se ha conectado"}</h1><p>{"«" + esc(en["nombre"]) + "» se ha conectado. Puede cerrar esta página." if si else "El código ha caducado."}</p><a class="b s" href="/">Ver la cuenta</a>'))
+                # Si el dispositivo ya trae listas, se suben solas al conectar. Las versiones que no lo dicen reciben solo el aviso.
+                falta = si and not en['listas'] and not listas(c, yo['id'])
+                if falta and en['listas'] == 0: return self.ir('/lista?n=1' + ('&a=1' if f.get('a') == '1' else ''))
+                return self.out(200, pagina('Conectado', f'<h1>{"Listo" if si else "No se ha conectado"}</h1><p>{"«" + esc(en["nombre"]) + "» se ha conectado. " + ("Vuelva a la aplicación para continuar." if f.get("a") == "1" else "Puede cerrar esta página.") if si else "El código ha caducado."}</p>{VOLVER if si and f.get("a") == "1" else ""}' + ('<p>Si aún no ha añadido ninguna lista, puede hacerlo aquí.</p><a class="b s" href="/lista">Añadir una lista</a>' if falta else '') + '<a class="b s" href="/">Ver la cuenta</a>'))
+        if p == '/lista' and nueva:
+            with bd.news: bd.news.notify_all()          # los dispositivos que esperan cambios la reciben al momento
+            return self.out(200, pagina('Lista añadida', f'<h1>Lista añadida</h1><p>«{esc(v["name"])}» aparecerá en unos segundos en sus dispositivos.</p>{VOLVER if app else ""}<a class="b s" href="/">Ver la cuenta</a>'))
         self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1>'))
 
     # ---- API de las apps
@@ -255,17 +359,22 @@ class W(BaseHTTPRequestHandler):
         if not isinstance(o, dict): raise ValueError('petición no válida')
         if p == '/api/enlace':
             ip = self.ip()
-            if altas.lleno(ip): return self.js(429, {'error': 'Demasiados intentos. Espera unos minutos.'})
+            if altas.lleno(ip): return self.js(429, {'error': 'Demasiados intentos. Espere unos minutos.'})
             altas.suma(ip); s = secrets.token_urlsafe(32); cod = ''.join(secrets.choice('BCDFGHJKLMNPQRSTVWXZ') for _ in range(8)); cod = cod[:4] + '-' + cod[4:]
             nom = re.sub(r'[\x00-\x1f\x7f]', ' ', str(o.get('nombre') or '')).strip()[:40] or 'Aparato'; tipo = o.get('tipo') if o.get('tipo') in TIPOS else 'otro'
-            with bd as c: c.execute('delete from enlace where caduca<?', (now(),)); c.execute('delete from aparato where visto<?', (now() - OLVIDO,)); c.execute('delete from sesion where caduca<?', (now(),)); c.execute('delete from invitacion where caduca<?', (now(),)); c.execute('insert into enlace values(?,?,?,?,?,null)', (sha(s), cod, nom, tipo, now() + 900))
+            with bd as c: c.execute('delete from enlace where caduca<?', (now(),)); c.execute('delete from aparato where visto<?', (now() - OLVIDO,)); c.execute('delete from sesion where caduca<?', (now(),)); c.execute('delete from invitacion where caduca<?', (now(),)); c.execute('insert into enlace(h,codigo,nombre,tipo,caduca,equipo,listas) values(?,?,?,?,?,?,?)', (sha(s), cod, nom, tipo, now() + 900, bd.equipo(o), o['listas'] if isinstance(o.get('listas'), int) else None))
             return self.js(200, {'codigo': cod, 'secreto': s, 'url': f'{BASE}/enlazar?c={cod}', 'web': BASE.split('//')[1] + '/enlazar', 'caduca': 900})
         if p == '/api/enlace/estado':
             with bd as c:
                 e = c.execute('select * from enlace where h=? and caduca>?', (sha(str(o.get('secreto'))), now())).fetchone()
                 if not e: return self.js(200, {'estado': 'no'})
                 if not e['usuario']: return self.js(200, {'estado': 'espera'})
-                t = secrets.token_urlsafe(32); c.execute('delete from enlace where h=?', (e['h'],)); c.execute('insert into aparato(h,usuario,nombre,tipo,creado,visto) values(?,?,?,?,?,?)', (sha(t), e['usuario'], e['nombre'], e['tipo'], now(), now()))
+                # El enlace vale hasta que el dispositivo usa su clave: si la respuesta se pierde, al repetir la pregunta recibe otra y no queda duplicado.
+                t = secrets.token_urlsafe(32)
+                if not (e['aparato'] and c.execute('update aparato set h=? where id=? and usuario=?', (sha(t), e['aparato'], e['usuario'])).rowcount):
+                    if e['aparato']: c.execute('delete from enlace where h=?', (e['h'],)); return self.js(200, {'estado': 'no'})
+                    if e['equipo']: c.execute('delete from aparato where usuario=? and equipo=?', (e['usuario'], e['equipo']))      # el mismo equipo, tras reinstalar la app o repetir el inicio de sesión
+                    i = c.execute('insert into aparato(h,usuario,nombre,tipo,creado,visto,equipo) values(?,?,?,?,?,?,?)', (sha(t), e['usuario'], e['nombre'], e['tipo'], now(), now(), e['equipo'])).lastrowid; c.execute('update enlace set aparato=? where h=?', (i, e['h']))
                 return self.js(200, {'estado': 'ok', 'token': t, 'correo': c.execute('select correo from usuario where id=?', (e['usuario'],)).fetchone()[0]})
         h = sha((self.headers.get('Authorization') or '')[7:])
         def ap(c): return c.execute('select * from aparato where h=?', (h,)).fetchone()
@@ -277,6 +386,8 @@ class W(BaseHTTPRequestHandler):
         with bd as c:
             a = ap(c)
             if not a: return self.js(401, {'error': 'Este dispositivo ya no está conectado a la cuenta'})
+            c.execute('delete from enlace where aparato=?', (a['id'],)); eq = bd.equipo(o)
+            if eq and a['equipo'] != eq: c.execute('delete from aparato where usuario=? and equipo=? and id<>?', (a['usuario'], eq, a['id'])); c.execute('update aparato set equipo=? where id=?', (eq, a['id']))
             nuevo = aplicar(c, a['usuario'], cambios, o.get('ahora')); now() - a['visto'] > 60 and c.execute('update aparato set visto=? where id=?', (now(), a['id'])); rev, l = leer(c, a['usuario'], desde)
         if nuevo:
             with bd.news: bd.news.notify_all()
@@ -290,7 +401,7 @@ class W(BaseHTTPRequestHandler):
     # ---- Administración (Media Hub, desde el propio servidor)
     def admin(self, p, raw):
         k, ip = clave_admin(), self.ip()
-        if fallos.lleno('a' + ip): return self.js(429, {'error': 'Demasiados intentos. Espera unos minutos.'})
+        if fallos.lleno('a' + ip): return self.js(429, {'error': 'Demasiados intentos. Espere unos minutos.'})
         if not k or self.headers.get('X-Forwarded-For') is not None or not hmac.compare_digest((self.headers.get('Authorization') or '').encode(), f'Bearer {k}'.encode()):
             fallos.suma('a' + ip); return self.js(404, {'error': 'no existe'})
         o = json.loads(raw or b'{}')
@@ -330,7 +441,7 @@ class W(BaseHTTPRequestHandler):
         try:
             r = json.load(urllib.request.urlopen(urllib.request.Request(TOKEN, urllib.parse.urlencode({'client_id': GID, 'client_secret': GSEC, 'code': q['code'], 'code_verifier': ve, 'grant_type': 'authorization_code', 'redirect_uri': BASE + '/google/vuelta'}).encode()), timeout=10))
             b = r['id_token'].split('.')[1]; d = json.loads(base64.urlsafe_b64decode(b + '=' * (-len(b) % 4)))      # llega de Google por TLS: no hace falta comprobar la firma
-        except Exception as e: print('google', type(e).__name__, flush=True); return mal('Google no ha respondido bien. Prueba otra vez.')
+        except Exception as e: print('google', type(e).__name__, flush=True); return mal('Google no ha respondido bien. Inténtelo de nuevo.')
         if d.get('aud') != GID or d.get('iss') not in ('https://accounts.google.com', 'accounts.google.com') or d.get('nonce') != no or d.get('exp', 0) < now() or d.get('email_verified') is not True: return mal('Google no ha confirmado ese correo.')
         m = d['email'].lower()
         with bd as c:
@@ -341,7 +452,7 @@ class W(BaseHTTPRequestHandler):
             t = sesion(c, uid)
         self.out(303, '', h=(('Location', sano(sig)), self.galleta(COOKIE, t, 30 * DIA), self.galleta('google', '', 0)))
 
-def sano(s): return s if s and re.fullmatch(r'/(enlazar(\?c=[A-Za-z-]{0,9})?)?', s) else '/'
+def sano(s): return s if s and re.fullmatch(r'/(enlazar(\?c=[A-Za-z-]{0,9}(&a=1)?)?|lista(\?t=(m3u|xtream)(&a=1)?)?)?', s) else '/'
 def codigo(s): s = re.sub(r'[^A-Z]', '', (s or '').upper()); return s[:4] + '-' + s[4:] if len(s) == 8 else ''
 
 if __name__ == '__main__':
@@ -351,4 +462,5 @@ if __name__ == '__main__':
         m = sys.argv[2].strip().lower(); MAIL.match(m) or sys.exit('Ese correo no es válido')
         with bd as c: print(invitar(c, m, '--admin' in sys.argv))
     else:
+        ver = Version(DIR); threading.Thread(target=ver.vigila, daemon=True).start()
         s = ThreadingHTTPServer(('0.0.0.0', PORT), W); s.daemon_threads = True; print('VINIPTV cuenta en', BASE, flush=True); s.serve_forever()

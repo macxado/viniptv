@@ -51,15 +51,6 @@
     o.push({ n: 'Cerrar' });
     ui.choose(p[2], o, F.dayName(p[0]) + ', ' + F.time(p[0]) + ' a ' + F.time(p[1]) + '. ' + (p[3] || ''));
   };
-  F.playArchive = function (c, p) { pl.archive(F.src.pl, c, p); F.app.go('play'); };
-  F.showArchive = function (c) {
-    ui.toast('Buscando programas anteriores…');
-    F.epg.full(c).then(function (l) {
-      l = l.filter(function (p) { return F.src.canArchive(c, p); }).reverse().slice(0, 300);
-      if (!l.length) return ui.toast('Este canal no tiene programas anteriores');
-      ui.choose('Programas anteriores de ' + c.n, l.map(function (p) { return { n: p[2], v: F.dayName(p[0]) + ' ' + F.time(p[0]), act: function () { F.playArchive(c, p); } }; }));
-    }).catch(function (e) { ui.toast(e.message); });
-  };
 
   /* Vistas de los canales y de la videoteca */
   F.VCH = [['guide', 'Guía por horas'], ['list', 'Lista'], ['grid', 'Cuadrícula']];
@@ -202,7 +193,7 @@
       ui.choose(c.n, o);
     }
     function gmenu(g) {
-      if (/^(fav|recent|\*)$/.test(g.id)) return;
+      if (/^(fav|recent|past|\*)$/.test(g.id)) return;
       ui.choose(g.n, [{ n: 'Ocultar este grupo', act: function () { F.grp.hide([g.id], true); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puede mostrarlo en Ajustes'); } }, { n: 'Gestionar grupos', act: function () { F.app.go('groups', { kind: 'live' }); } }, { n: 'Cancelar' }]);
     }
 
@@ -348,7 +339,7 @@
       function b(id, ic, t, f, cls) { var n = el('div', 'ib f' + (cls ? ' ' + cls : '')); n.id_ = id; n.tip = t; n.act = f; n.appendChild(ui.icon(ic)); gs[g].appendChild(n); }
       b('audio', 'volume', 'Audio', function () { tracks('AUDIO'); }); b('subs', 'cc', 'Subtítulos', function () { tracks('TEXT'); });
       if (mode !== 'vod') {
-        b('recent', 'back', 'Canales recientes', function () { zap.group('recent'); openList(); });
+        b('recent', 'clock', 'Canales recientes', function () { zap.group('recent'); openList(); });
         b('fav', F.isFav(it) ? 'star' : 'staro', F.isFav(it) ? 'Quitar de favoritos' : 'Añadir a favoritos', function () { F.toggleFav(it); buildActs(); }, F.isFav(it) ? 'lit' : '');
       } else if (it.meta) {
         var on = F.vodFav.is(it.meta.kind, it.meta.it);
@@ -359,8 +350,10 @@
       b('rew', 'rew', live ? 'Ver desde el principio' : 'Retroceder', live ? fromStart : function () { jump(-1); }, 'bare' + (live && !startable() ? ' off' : ''));
       b('pp', ps ? 'play' : 'pause', ps ? 'Reanudar' : 'Pausar', playPause, 'pp');
       b('ffw', 'ffw', live ? 'Volver al directo' : 'Avanzar', live ? toLive : function () { jump(1); }, 'bare' + (live && !lag ? ' off' : ''));
-      if (nextEp()) b('next', 'next', 'Siguiente episodio', playNext, 'nx');
+      if (nextEp()) b('next', 'next', 'Siguiente episodio', playNext, 'nx'); if (mode === 'archive') b('next', 'next', 'Programa siguiente', nextProg, 'nx');
       g = 2; var kd = F.src.kinds;
+      if (mode === 'archive') b('live', 'tv', 'Volver al directo', function () { tuneNow(it); });
+      if (mode !== 'vod' && it.a) b('past', 'back', 'Programas anteriores', function () { F.showArchive(it); });
       if (mode !== 'vod') b('list', 'list', 'Lista de canales', openList);
       if (mode === 'vod' && (kd.movie || kd.series)) b('vod', 'movie', kd.movie ? 'Películas' : 'Series', function () { leaveTo(kd.movie ? 'movie' : 'series'); });
       if (F.src.live && F.src.live.length) b('guide', 'grid', 'Guía de TV', function () { if (live) F.app.back('tv'); else leaveTo('tv'); });
@@ -425,6 +418,14 @@
     /* Vídeo bajo demanda */
     function nextEp() { return mode === 'vod' && pl.item && pl.item.queue ? pl.item.queue[pl.item.qi + 1] : null; }
     function playNext() { var n = nextEp(); if (!n) return; save(); F.playEp(pl.item.meta, pl.item.queue, pl.item.qi + 1, 0); begin(); }
+    /* Archivo: al terminar un programa sigue el siguiente; al llegar al presente, el directo */
+    function tuneNow(c) { pl.live(F.src.pl, c); begin(); }
+    function nextProg() {
+      var c = pl.item, p = pl.job.prog, over = pl.state === 'ended' ? pl.time() - (p[1] - p[0]) : 0;
+      if (p[1] > Date.now() - 6e4) return tuneNow(c);
+      /* Lo pedido lleva unos minutos de más por si el programa se retrasó: el siguiente empieza donde quedó este */
+      pl.archive(F.src.pl, c, F.archiveNext(c, p), over > 0 && over < 6e5 ? over : 0); begin();
+    }
     function save(done) {
       var it = pl.item; if (mode !== 'vod' || !it || !it.meta) return;
       var t = done ? 0 : pl.time(), d = pl.dur(), u = F.store.user(F.src.pl.id); if (!done && (t < 15000 || !d)) return;
@@ -479,7 +480,7 @@
       if (k === 'rw' || k === 'ff') { ep = 6; last = Date.now(); return nudge(k === 'rw' ? -1 : 1, true); }
       if (k === 'ok' || k === 'playpause') { pl.toggle(); focus = 'seek'; buildActs(); show('osd'); focus = 'seek'; draw(); return; }
       if (k === 'play') return pl.play(); if (k === 'pause') return pl.pause();
-      if (k === 'next') return playNext();
+      if (k === 'next') return mode === 'archive' ? nextProg() : playNext();
       if (k === 'up' && panel === 'osd' && focus === 'seek') return show(null);
       if (k === 'up' || k === 'down' || k === 'info') { var was = panel === 'osd' && focus; buildActs(); show('osd', true); focus = was === 'seek' || (k === 'down' && panel !== 'osd') ? 'acts' : 'seek'; fa.cur = null; buildActs(); draw(); stay(); }
     };
@@ -503,6 +504,7 @@
       if (panel === 'osd') { buildActs(); draw(); }
       if (st === 'ended') {
         if (mode === 'vod') { save(true); if (nextEp() && F.store.set().autoNext) return playNext(); }
+        if (mode === 'archive' && F.store.set().autoNext) return nextProg();
         pl.stop(); F.app.back();
       }
     });
