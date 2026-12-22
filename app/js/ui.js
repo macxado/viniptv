@@ -100,26 +100,29 @@
   };
   ui.editing = function () { return !!editing; };
 
-  /* Logo con las letras negras aclaradas. Se baja aparte porque una imagen de otro servidor no deja leer sus píxeles; si algo falla, el original. */
+  /* Logo con las letras adaptadas al fondo: «light», sobre claro. La otra versión, la del foco, se prepara después y llega por «alt» solo si es distinta. Se baja aparte porque una imagen de otro servidor no deja leer sus píxeles; si algo falla, el original. */
   var inked = {}, inkN = 0;
-  function clear(u, cb) {
-    if (inked[u]) return cb(inked[u]);
-    function done(v) { if (inkN++ > 400) { inked = {}; inkN = 0; } inked[u] = v; cb(v); }
+  function clear(u, light, cb, alt) {
+    var a = light ? 1 : 0, o = inked[u];
+    if (o) { cb(o[a]); if (alt && o[1 - a] !== o[a]) alt(o[1 - a]); return; }
+    function done(v, w) { if (inkN++ > 400) { inked = {}; inkN = 0; } o = inked[u] = []; o[a] = v; o[1 - a] = w || v; if (alt && o[0] !== o[1]) alt(o[1 - a]); }
+    function fail() { cb(u); done(u); }
     var x = new XMLHttpRequest();
-    try { x.open('GET', u, true); } catch (e) { return done(u); }
-    x.responseType = 'blob'; x.timeout = 12000; x.onerror = x.ontimeout = function () { done(u); };
+    try { x.open('GET', u, true); } catch (e) { return fail(); }
+    x.responseType = 'blob'; x.timeout = 12000; x.onerror = x.ontimeout = fail;
     x.onload = function () {
-      if (x.status >= 400 || !x.response || x.response.size > 4e6) return done(u);
-      var r = new FileReader(); r.onerror = function () { done(u); };
+      if (x.status >= 400 || !x.response || x.response.size > 4e6) return fail();
+      var r = new FileReader(); r.onerror = fail;
       r.onload = function () {
-        var i = new Image(); i.onerror = function () { done(u); };
+        var i = new Image(); i.onerror = fail;
         i.onload = function () {
           try {
-            var k = Math.min(1, 256 / Math.max(i.naturalWidth, i.naturalHeight)), c = el('canvas'), g = c.getContext('2d'), d;
+            var k = Math.min(1, 256 / Math.max(i.naturalWidth, i.naturalHeight)), c = el('canvas'), g = c.getContext('2d'), d, raw, one;
             c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k)); g.drawImage(i, 0, 0, c.width, c.height);
-            d = g.getImageData(0, 0, c.width, c.height); if (!F.ink(d.data, c.width, c.height)) return done(u);
-            g.putImageData(d, 0, 0); done(c.toDataURL());
-          } catch (e) { done(u); }
+            raw = g.getImageData(0, 0, c.width, c.height); d = g.createImageData(c.width, c.height);
+            one = function (l) { d.data.set(raw.data); if (!F.ink(d.data, c.width, c.height, l)) return u; g.putImageData(d, 0, 0); return c.toDataURL(); };
+            var v = one(!!light); cb(v); setTimeout(function () { done(v, one(!light)); }, 60);
+          } catch (e) { fail(); }
         };
         i.src = r.result;
       };
@@ -130,14 +133,17 @@
 
   /* ---- Logos: se piden cuando la lista se detiene ---- */
   var bad = {}, pend = [], imgT = 0;
-  ui.logo = function (cls) { var d = el('div', 'lg' + (cls ? ' ' + cls : '')), t = el('span'); d.appendChild(t); d.t = t; d.poster = cls === 'poster'; return d; };
+  /* Sobre el vídeo (night), siempre la de fondo oscuro */
+  ui.logo = function (cls) { var d = el('div', 'lg' + (cls ? ' ' + cls : '')), t = el('span'); d.appendChild(t); d.t = t; d.poster = cls === 'poster'; d.night = cls === 'night'; return d; };
   ui.setLogo = function (d, url, nameTxt) {
-    if (d.u === url && d.nm === nameTxt) return;
-    d.u = url; d.nm = nameTxt; d.t.textContent = F.initials(nameTxt);
-    if (d.im) { d.im.onload = d.im.onerror = null; d.removeChild(d.im); d.im = null; }
+    var day = !d.poster && !d.night && document.body.classList.contains('day');
+    if (d.u === url && d.nm === nameTxt && d.day === day) return;
+    d.day = day; d.u = url; d.nm = nameTxt; d.t.textContent = F.initials(nameTxt);
+    if (d.im) { d.im.onload = d.im.onerror = null; d.removeChild(d.im); d.im = null; } drop(d);
     if (!url || bad[url]) return;
     pend.push(d); clearTimeout(imgT); imgT = setTimeout(flush, 140);
   };
+  function drop(d) { if (d.alt) { d.removeChild(d.alt); d.alt = null; d.classList.remove('duo'); } }
   function flush() {
     var l = pend; pend = [];
     l.forEach(function (d) {
@@ -146,7 +152,9 @@
       i.style.visibility = 'hidden';
       i.onload = function () { i.style.visibility = ''; };
       i.onerror = function () { bad[u] = 1; if (d.im === i) { d.removeChild(i); d.im = null; } };
-      d.im = i; d.appendChild(i); if (d.poster) i.src = u; else clear(u, function (v) { if (d.im === i) i.src = v; });
+      d.im = i; d.appendChild(i); if (d.poster) i.src = u; else clear(u, d.day, function (v) { if (d.im === i) i.src = v; }, d.night ? null : function (v) {
+        if (d.im !== i) return; drop(d); var f = new Image(); f.className = 'f'; f.onload = function () { if (d.alt === f) d.classList.add('duo'); }; f.src = v; d.alt = f; d.appendChild(f);
+      });
     });
   }
 
@@ -171,8 +179,8 @@
     this.draw = function () {
       for (var j = 0; j < nodes.length; j++) {
         var k = self.top * cols + j, it = self.items[k];
-        nodes[j].style.display = it ? '' : 'none';
-        if (it) { F.toggle(nodes[j], 'sel', k === self.i); o.fill(nodes[j], it, k); }
+        nodes[j].style.display = it === undefined ? 'none' : '';          /* 0 también es un elemento: «Hoy» */
+        if (it !== undefined) { F.toggle(nodes[j], 'sel', k === self.i); o.fill(nodes[j], it, k); }
       }
     };
     function sel() { for (var j = 0; j < nodes.length; j++) F.toggle(nodes[j], 'sel', self.top * cols + j === self.i); }

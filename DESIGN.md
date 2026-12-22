@@ -8,7 +8,7 @@ Modo: Operate. Se usa de noche, a 2–3 m, con la luz apagada. Oscuro, cálido y
 |---|---|
 | Fondo (laca) | `#0d0c0b` |
 | Paneles que flotan | `#161412` con filete `#2a2622` |
-| Realce sin foco, ficha de logo | `#1d1b18` |
+| Realce sin foco | `#1d1b18` |
 | Filete entre filas / entre programas / contorno de botón | `#221f1c` / `#2a2622` / `#3a3530` |
 | Texto principal y foco (marfil) | `#efe9df`, con `#12100e` encima |
 | Texto en segundo plano / secundario / pasado | `#cfc8bc` / `#9c958a` / `#847e73` |
@@ -24,7 +24,7 @@ De serie: Medianoche, oscuro y el color de arriba. Todo lo demás se calcula a p
 - **La forma es la misma en todos los temas.** Un tema solo cambia colores, transparencias y brillos; nunca medidas, radios, posiciones ni qué piezas hay.
 - **Tema.** Ocho, definidos en `look.THEMES` (`look.js`) y `THEMES` (`Theme.kt`), con los mismos valores. Lisos: Medianoche, Negro, Grafito y Bosque. Translúcidos: Cristal, Océano, Atardecer y Burdeos (tarjetas de luz sobre brillos suaves, cantos con luz y desenfoque en lo que flota). Para añadir uno basta una fila en cada tabla; `PaletteTest` comprueba el contraste.
 - Cada tema tiene su color de «ahora». En Negro y Cristal es el del foco.
-- **Modo.** Oscuro, claro o automático: en Android sigue al sistema; en la TV, claro de 8 a 20 h. Lo que va sobre el vídeo y las fichas de logo son siempre oscuros.
+- **Modo.** Oscuro, claro o automático: en Android sigue al sistema; en la TV, claro de 8 a 20 h. Lo que va sobre el vídeo es siempre oscuro. Los logos van sin ficha y adaptan sus letras al fondo.
 - **Color.** El del tema, el del sistema (el móvil lo envía a la TV con la cuenta) o uno elegido por tono. Solo tiñe fondo, foco y «ahora», con poca saturación.
 - El foco sigue siendo un bloque lleno en todas las combinaciones.
 

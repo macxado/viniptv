@@ -110,7 +110,7 @@ class GuideState {
     }
 }
 private val PreviewLeft = 80.dp
-private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { rows.getOrNull(g.gi)?.let { m.gid = it.id }; g.groups = false }
+private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.groups = false; rows.getOrNull(g.gi)?.let { if (it.id == Source.PAST) m.openCarta() else m.gid = it.id } }
 
 /** Contenido del panel de grupos: mismas medidas que el menú principal y tan alto como haga falta, hasta seis filas. */
 @Composable fun GroupsMenu(m: AppModel, g: GuideState, modifier: Modifier) {
@@ -165,10 +165,10 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { rows.g
     @Composable fun bar(top: androidx.compose.ui.unit.Dp) { if (p != null) Meter((now - p.start).toFloat() / (p.end - p.start), Modifier.padding(top = top).fillMaxWidth(), if (sounding) brand.now else color.onSurfaceVariant, 2.dp) }
     Lit(lit) { Box(modifier.padding(if (grid) 3.dp else 0.dp, if (grid) 3.dp else 2.dp).clip(RoundedCornerShape(if (grid) 14.dp else 10.dp)).background(focusFill(lit, rest)).tap(click)) {
         if (grid) Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { ChannelLogo(c.l, c.n, Modifier.size(34.dp), if (sounding) CircleShape else RoundedCornerShape(9.dp)); Spacer(Modifier.weight(1f)); mark() }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { ChannelLogo(c.l, c.n, Modifier.size(34.dp)); Spacer(Modifier.weight(1f)); mark() }
             Line(c.n, type.bodyMediumEmphasized, modifier = Modifier.padding(top = 3.dp)); title(); bar(3.dp)
         } else Row(Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            ChannelLogo(c.l, c.n, Modifier.size(36.dp), if (sounding) CircleShape else RoundedCornerShape(9.dp)); Line(c.n, type.bodyLargeEmphasized, modifier = Modifier.width(190.dp))
+            ChannelLogo(c.l, c.n, Modifier.size(36.dp)); Line(c.n, type.bodyLargeEmphasized, modifier = Modifier.width(190.dp))
             Column(Modifier.width(280.dp)) { title(); bar(4.dp) }
             val x = m.epg.next(c, now); Line(x?.let { "${time(it.start)}  ${it.title}" }.orEmpty(), type.bodyMedium.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.weight(1f)); mark()
         }
@@ -180,7 +180,7 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { rows.g
     m.epg.version; val b = brand; val l = m.epg.of(c); val sel = if (on && g.col) g.pick(l, now) else null; val lit = on && !g.col && foc
     Box(modifier.size(CH_W + GRID_W, ROW_H)) {
         Lit(lit) { Row(Modifier.width(CH_W - 6.dp).fillMaxHeight().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp)).background(focusFill(lit, if (on) color.surfaceContainerHighest else Color.Transparent)).tap { click(null) }.padding(horizontal = 8.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-            ChannelLogo(c.l, c.n, Modifier.size(36.dp), if (sounding) CircleShape else RoundedCornerShape(9.dp))
+            ChannelLogo(c.l, c.n, Modifier.size(36.dp))
             Text(c.n, Modifier.weight(1f), style = type.bodyMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sounding) Box(Modifier.size(7.dp).background(b.now.let { if (lit) brand.now else it }, CircleShape))
             Text("${c.num}", color = brand.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM))

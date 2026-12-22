@@ -12,7 +12,7 @@
   }
   var TOP = { tv: 1, movie: 1, series: 1, search: 1, settings: 1, welcome: 1, who: 1 };
   app.go = function (n, a) {
-    if (TOP[n]) { hist = []; a = a || {}; a.rail = true; } else if (cur && cur !== n) hist.push(cur);
+    if (TOP[n]) { hist = []; a = a || {}; a.rail = true; } else if (a && a.root) hist = ['tv']; else if (cur && cur !== n) hist.push(cur);
     show(n, a);
   };
   app.back = function (to) { var n = to || hist.pop() || 'tv'; if (to) hist = []; show(n, {}); };

@@ -246,6 +246,7 @@
             .concat(L.SEEDS.map(function (x) { return { n: x[1], dot: x[0], cur: x[0] === tint, act: function () { put(x[0]); } }; })).concat([{ n: 'A medida…', cur: !!tint && tint !== 'system' && !known, act: function () { ui.hue(hue, function (h) { put(L.hueSeed(h)); }, function () { put(tint); }); } }]));
         });
         pick('Vista de los canales', 'vch', F.VCH, 'También disponible en Directo al mantener pulsado OK.');
+        pick('Vista de TV a la carta', 'vca', F.VCA);
         pick('Vista de películas y series', 'vvod', F.VVOD, 'También disponible al mantener pulsado OK sobre un título.');
         pick('Desenfoque', 'blur', [[true, 'Activado'], [false, 'Desactivado']], 'Difumina el fondo de los menús en los temas translúcidos. Desactivarlo mejora el rendimiento.', function () { F.ui.fx(); });
         pick('Animaciones', 'fx', [['auto', 'Automático'], ['full', 'Completas'], ['lite', 'Reducidas']], '«Reducidas» mejora el rendimiento en TV antiguas.', function () { F.ui.fx(); });

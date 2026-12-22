@@ -116,7 +116,7 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
 /** Medianoche de hace [back] días, en la hora del dispositivo. */
 fun dayStart(back: Int, now: Long): Long = Calendar.getInstance().run { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); add(Calendar.DAY_OF_MONTH, -back); timeInMillis }
 /**
- * Lo que se puede ver de un día, de lo más reciente a lo más antiguo. Donde la guía no llega se ofrecen tramos de una hora:
+ * Lo que se puede ver de un día, en orden. Donde la guía no llega se ofrecen tramos de una hora:
  * muchos proveedores guardan la emisión, pero no la programación.
  */
 fun archiveDay(l: List<Programme>, days: Int, back: Int, now: Long): List<Programme> {
@@ -124,7 +124,7 @@ fun archiveDay(l: List<Programme>, days: Int, back: Int, now: Long): List<Progra
     fun fill(to: Long, end: Long) { while (to - t >= 1_800_000 || t == lo && to - t >= 600_000) { val e = minOf(hourAfter(t), end); if (e - t >= 600_000) out += block(t, e); t = e } }
     for (p in l) { if (p.end <= lo || p.start >= hi) continue; if (p.start > t) fill(p.start, p.start); if (p.start >= lo) out += p; t = maxOf(t, p.end) }
     if (hi > t) fill(hi, Long.MAX_VALUE)
-    return out.asReversed()
+    return out
 }
 private fun hourAfter(t: Long) = Calendar.getInstance().run { timeInMillis = t; set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); timeInMillis + 3_600_000 }
 fun block(a: Long, b: Long) = Programme(a, b, "Emisión de las ${time(a)}")

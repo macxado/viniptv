@@ -120,6 +120,14 @@ class LibraryShots : Shots() {
 }
 /** Programas anteriores y descargas. */
 class PastShots : Shots() {
+    @Test fun carta() = shot("76-carta", demoModel(app)) { store.update { it.copy(vch = "grid") }; openCarta(); assertEquals("grid", caView(false)) }
+    @Test fun cartaClaro() = shot("67-carta-claro", demoModel(app)) { store.update { it.copy(mode = "light", vca = "grid") }; openCarta() }
+    @Test fun logosClaro() = shot("68-directo-claro", demoModel(app), glass = true) { store.update { it.copy(mode = "light", vch = "guide") }; watch() }
+    @Test fun logosOscuro() = shot("69-directo-oscuro", demoModel(app), glass = true) { store.update { it.copy(vch = "guide") }; watch() }
+    @Test fun cartaLista() = shot("87-carta-lista", demoModel(app)) { openCarta(); assertEquals("list", caView(false)) }
+    @Test fun cartaListaTablet() = shot("88-carta-lista-tablet", demoModel(app), TABLET, glass = true) { openCarta() }
+    @Test fun cartaCristal() = shot("77-carta-cristal", demoModel(app), glass = true) { store.update { it.copy(vca = "grid") }; openCarta(); (pages.last() as Page.Carta).cat = "11" }
+    @Test fun cartaTablet() = shot("78-carta-tablet", demoModel(app), TABLET) { store.update { it.copy(vca = "grid") }; openCarta(); toggleFav(src.live!!.chans[0]); toast = null }
     @Test fun dias() = shot("70-anteriores", demoModel(app)) { watch(0); pages += Page.Past(src.live!!.chans[0]) }
     @Test fun diasCristal() = shot("71-anteriores-cristal", demoModel(app), glass = true) { pages += Page.Past(src.live!!.chans[0]).also { it.back = 2 } }
     @Test fun diasTablet() = shot("72-anteriores-tablet", demoModel(app), TABLET) { pages += Page.Past(src.live!!.chans[0]) }

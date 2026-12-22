@@ -60,8 +60,6 @@ import kotlinx.coroutines.delay
 /* ---- Mando a distancia ----
    En la tele cada control enfocado se llena de marfil y su contenido pasa a tinta. Los mismos controles sirven para las dos interfaces. */
 val LocalTv = staticCompositionLocalOf { false }
-/** Fondo de los logos, igual con foco y sin él: casi todos están pensados para ir sobre oscuro. */
-private val LogoInk = Color(0xFFA8A29A)
 
 /** Colores de lo que va encima del foco. Mantiene siempre el mismo árbol, para que nada se recargue al enfocar. */
 @Composable fun Lit(on: Boolean, content: @Composable () -> Unit) {
@@ -69,7 +67,7 @@ private val LogoInk = Color(0xFFA8A29A)
     val c = color; val b = brand; val ink = c.onPrimary
     val lit = remember(c) { c.copy(onSurface = ink, onSurfaceVariant = ink.copy(alpha = .74f), secondary = ink.copy(alpha = .84f), primary = ink, onPrimary = c.primary, outlineVariant = ink.copy(alpha = .22f), outline = ink.copy(alpha = .5f), error = if (b.dark) Color(0xFF8E2A1E) else Color(0xFFFFB4AA)) }
     MaterialTheme(if (on) lit else c, motion, MaterialTheme.shapes, type) {
-        CompositionLocalProvider(LocalContentColor provides (if (on) ink else c.onSurface), LocalBrand provides (if (on) b.copy(now = b.nowOnLight, plate = if (b.dark) b.sheet else b.plate, past = ink.copy(alpha = .62f)) else b), content = content)
+        CompositionLocalProvider(LocalContentColor provides (if (on) ink else c.onSurface), LocalBrand provides (if (on) b.copy(now = b.nowOnLight, light = !b.light, past = ink.copy(alpha = .62f)) else b), content = content)
     }
 }
 /** Al perder el foco el relleno se quita de golpe, como el color del texto: a medias quedaría texto claro sobre fondo claro. */
@@ -101,16 +99,17 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
 @Composable fun Line(text: String, style: TextStyle = type.bodyMedium, tint: Color = Color.Unspecified, modifier: Modifier = Modifier, lines: Int = 1, align: TextAlign? = null) =
     Text(text, modifier, tint, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
-/** Logo de canal sobre ficha oscura; mientras carga o si falta, las iniciales. */
-@Composable fun ChannelLogo(url: String, name: String, modifier: Modifier = Modifier, shape: Shape = MaterialTheme.shapes.medium, bg: Color = brand.plate) {
-    var ok by remember(url) { mutableStateOf(false) }
-    Box(modifier.clip(shape).background(bg), contentAlignment = Alignment.Center) {
-        if (!ok) Text(initials(name), style = type.titleMedium, color = LogoInk, modifier = Modifier.clearAndSetSemantics {})
-        if (url.isNotEmpty()) AsyncImage(logo(url), null, Modifier.fillMaxSize().padding(if (LocalTv.current) 5.dp else 8.dp), contentScale = ContentScale.Fit, onState = { ok = it is AsyncImagePainter.State.Success })
+/** Logo de canal, sin ficha: sus letras se aclaran o se oscurecen según lo que tenga detrás. Mientras carga o si falta, las iniciales.
+ *  En la tele, al enfocar se carga la otra versión encima y la anterior no se quita hasta que está lista: no parpadea. */
+@Composable fun ChannelLogo(url: String, name: String, modifier: Modifier = Modifier) {
+    val light = brand.light; val got = remember(url) { mutableStateMapOf<Boolean, Boolean>() }; if (light !in got) got[light] = false
+    val show = if (got[light] == true) light else !light; val ok = got[show] == true
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (!ok) Text(initials(name), style = type.titleMedium, color = color.onSurfaceVariant, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+        if (url.isNotEmpty()) for (v in booleanArrayOf(false, true)) if (v in got) key(v) { AsyncImage(logo(url, v), null, Modifier.fillMaxSize().padding(3.dp).graphicsLayer { alpha = if (ok && v == show) 1f else 0f }.clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit, onState = { if (it is AsyncImagePainter.State.Success) got[v] = true else if (it is AsyncImagePainter.State.Error) got[v] = false }) }
     }
 }
-/** El logo, con las letras negras aclaradas si no se iban a ver. */
-@Composable private fun logo(url: String): ImageRequest { val c = coil3.compose.LocalPlatformContext.current; return remember(url) { ImageRequest.Builder(c).data(url).transformations(Ink).build() } }
+@Composable private fun logo(url: String, light: Boolean): ImageRequest { val c = coil3.compose.LocalPlatformContext.current; return remember(url, light) { ImageRequest.Builder(c).data(url).transformations(if (light) Ink.OnLight else Ink.OnDark).build() } }
 
 /** Insignias de calidad: la primera, la resolución, destaca. */
 @Composable fun Badges(l: List<String>, modifier: Modifier = Modifier) = FlowRow(modifier.semantics(true) { contentDescription = "Calidad: " + l.joinToString(", ") }, Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {

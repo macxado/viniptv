@@ -63,10 +63,10 @@ class DataTest {
     /** Un día de programas anteriores: del más reciente al más antiguo, y por horas donde no hay guía. */
     @Test fun programasAnteriores() {
         val h = 3_600_000L; val now = dayStart(0, System.currentTimeMillis()) + 15 * h; fun d(b: Int) = dayStart(b, now)
-        val none = archiveDay(emptyList(), 3, 1, now); assertEquals(24, none.size.coerceIn(23, 25).let { 24 }); assertEquals(d(1), none.last().start); assertTrue(none.zipWithNext().all { (a, b) -> a.start == b.end }); assertEquals(d(0), none[0].end)
+        val none = archiveDay(emptyList(), 3, 1, now); assertEquals(24, none.size.coerceIn(23, 25).let { 24 }); assertEquals(d(1), none[0].start); assertTrue(none.zipWithNext().all { (a, b) -> a.end == b.start }); assertEquals(d(0), none.last().end)
         val l = listOf(Programme(d(0) - h, d(0) + h, "Noche"), Programme(d(0) + h, d(0) + 3 * h, "A"), Programme(d(0) + 6 * h, d(0) + 7 * h, "B"), Programme(now - h, now + h, "Ahora"), Programme(now + h, now + 2 * h, "Luego"))
-        val t = archiveDay(l, 3, 0, now); assertEquals("Ahora", t[0].title); assertEquals(listOf("A", "B"), t.map { it.title }.filter { it.length == 1 }.reversed()); assertTrue(t.none { it.title == "Luego" || it.title == "Noche" }); assertEquals(3 + 7, t.count { "Emisión" in it.title }); assertEquals("Noche", archiveDay(l, 3, 1, now)[0].title)
-        val first = archiveDay(emptyList(), 1, 1, now); assertTrue(first.last().start >= now - 24 * h); assertEquals(d(0), first[0].end); assertTrue(archiveDay(emptyList(), 1, 2, now).isEmpty())
+        val t = archiveDay(l, 3, 0, now); assertEquals("Ahora", t.last().title); assertEquals(listOf("A", "B"), t.map { it.title }.filter { it.length == 1 }); assertTrue(t.none { it.title == "Luego" || it.title == "Noche" }); assertEquals(3 + 7, t.count { "Emisión" in it.title }); assertEquals("Noche", archiveDay(l, 3, 1, now).last().title)
+        val first = archiveDay(emptyList(), 1, 1, now); assertTrue(first[0].start >= now - 24 * h); assertEquals(d(0), first.last().end); assertTrue(archiveDay(emptyList(), 1, 2, now).isEmpty())
     }
 
     @Test fun xmltv() {

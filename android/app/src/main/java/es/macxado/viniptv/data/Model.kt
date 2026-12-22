@@ -104,7 +104,7 @@ data class Settings(
     val epgSource: String = "api", val epgOffset: Int = 0, val epgDays: Int = 1, val refreshHours: Int = 24, val epgHours: Int = 12, val backup: String = "all", val h12: Boolean = false,
     val lastCh: Map<String, String> = emptyMap(), val timeline: Boolean = false,
     /** Vistas, de cada perfil en cada aparato. Canales: guide, list, grid; vacío, la habitual del dispositivo. Videoteca: posters, small, list. */
-    val vch: String = "", val vvod: String = "posters",
+    val vch: String = "", /* vacía: como en directo */ val vca: String = "", val vvod: String = "posters",
     /** Interfaz de tele: auto, on u off. */
     val tv: String = "auto",
     /** Avisar de versiones nuevas. [upSeen] y [upAt]: la última que se dejó para más tarde y cuándo. De este dispositivo. */

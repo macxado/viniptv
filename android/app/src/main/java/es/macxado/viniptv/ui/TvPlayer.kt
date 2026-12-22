@@ -92,7 +92,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     fun key(e: Press): Boolean {
         if (panel == Panel.GROUPS) { when (e.k) {
             K.UP -> gi = (gi - 1).coerceAtLeast(0); K.DOWN -> gi = (gi + 1).coerceAtMost(rows.size - 1); K.CHUP -> gi = (gi - 7).coerceAtLeast(0); K.CHDN -> gi = (gi + 7).coerceAtMost(rows.size - 1)
-            K.OK, K.RIGHT -> { val id = rows[gi].id; if (m.src.channels(id).isEmpty()) m.say("Este grupo está vacío") else { m.gid = id; li = m.src.channels(id).indexOfFirst { it.k == ch?.k }.coerceAtLeast(0); panel = Panel.CHANNELS } }
+            K.OK, K.RIGHT -> { val id = rows[gi].id; if (id == Source.PAST) m.openCarta() else if (m.src.channels(id).isEmpty()) m.say("Este grupo está vacío") else { m.gid = id; li = m.src.channels(id).indexOfFirst { it.k == ch?.k }.coerceAtLeast(0); panel = Panel.CHANNELS } }
             else -> {} }; return true }
         if (panel == Panel.CHANNELS) { when (e.k) {
             K.UP -> li = (li - 1).coerceAtLeast(0); K.DOWN -> li = (li + 1).coerceAtMost(chans.size - 1); K.CHUP -> li = (li - 7).coerceAtLeast(0); K.CHDN -> li = (li + 7).coerceAtMost(chans.size - 1)
@@ -143,7 +143,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
                 if (groups) TvList(rows, gi, Modifier.fillMaxWidth().heightIn(max = MENU_ROW * MENU_ROWS), { it.id }, { gi = it; key(Press(K.OK)) }, menu = true) { GroupLine(m, it) }
                 else TvList(chans, li, Modifier.fillMaxWidth(), { it.k }, { li = it; key(Press(K.OK)) }) { c ->
                     LaunchedEffect(c.k) { m.epg.want(c) }; m.epg.version; val q = m.epg.at(c, now); val on = c.k == p.channel?.k
-                    Text("${c.num}", Modifier.width(34.dp), brand.past, style = type.labelLarge.copy(fontFeatureSettings = TNUM)); ChannelLogo(c.l, c.n, Modifier.size(38.dp), if (on) CircleShape else RoundedCornerShape(9.dp))
+                    Text("${c.num}", Modifier.width(34.dp), brand.past, style = type.labelLarge.copy(fontFeatureSettings = TNUM)); ChannelLogo(c.l, c.n, Modifier.size(38.dp))
                     Column(Modifier.weight(1f)) { Line(c.n, type.titleSmallEmphasized); if (q != null) { Line(q.title, type.bodySmall, color.onSurfaceVariant); Meter((now - q.start).toFloat() / (q.end - q.start), Modifier.padding(top = 4.dp).fillMaxWidth(), if (on) brand.now else color.onSurfaceVariant, 2.dp) } }
                     if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(14.dp), tint = color.onSurfaceVariant)
                 }
@@ -164,7 +164,7 @@ private fun toGuide(m: AppModel) { if (m.pb.play?.mode != Mode.LIVE) m.pb.stop()
     }
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 48.dp, end = 48.dp, bottom = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (ch != null) ChannelLogo(ch.l, ch.n, Modifier.size(64.dp), if (live) CircleShape else RoundedCornerShape(16.dp))
+            if (ch != null) ChannelLogo(ch.l, ch.n, Modifier.size(64.dp))
             Column(Modifier.padding(start = if (ch != null) 20.dp else 0.dp).weight(1f)) {
                 if (ch != null) Row(verticalAlignment = Alignment.CenterVertically) { if (live && !pb.lagging && pb.state == PState.PLAYING) { Box(Modifier.size(7.dp).background(brand.now, CircleShape)); Spacer(Modifier.width(9.dp)) }; Line("${ch.num}  ${ch.n}", type.titleMedium.copy(fontFeatureSettings = TNUM), soft) } else Line(p.vod?.sub.orEmpty(), type.titleMedium, soft)
                 Text(p.vod?.title ?: pr?.title ?: "Sin información del programa", Modifier.padding(top = 2.dp), white, style = type.headlineMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)

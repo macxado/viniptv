@@ -199,7 +199,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         /** Ajustes de cada perfil y de toda la casa. Los demás son de cada aparato. */
         val PERF = listOf("theme", "mode", "tint", "seed", "h12", "audioLang", "resumeLast", "autoNext", "seekStep")
         /** Del perfil, pero solo en este dispositivo: no se sincroniza. */
-        val OWN = listOf("vch", "vvod", "aspect", "pip", "noBar")
+        val OWN = listOf("vch", "vca", "vvod", "aspect", "pip", "noBar")
         val HOUSE = listOf("ua", "refreshHours", "epgHours", "backup", "epgSource", "epgOffset")
         private val LISTA = listOf<Pair<String, (Playlist) -> String>>("type" to { it.type }, "name" to { it.name }, "server" to { it.server }, "user" to { it.user }, "pass" to { it.pass }, "url" to { it.url }, "epgUrl" to { it.epgUrl }, "ua" to { it.ua }, "fmt" to { it.fmt }, "alt" to { it.alt })
         private fun same(a: Playlist, b: Playlist) = a.type == b.type && (if (a.xtream) a.server == b.server && a.user == b.user && a.pass == b.pass else a.url == b.url)
@@ -216,12 +216,12 @@ fun ukey(list: String, pid: String) = if (pid == "p1") list else "$list@$pid"
 fun Settings.aj(k: String): JsonPrimitive? = when (k) {
     "theme" -> JsonPrimitive(theme); "mode" -> JsonPrimitive(mode); "tint" -> JsonPrimitive(tint); "seed" -> JsonPrimitive(seed); "h12" -> JsonPrimitive(h12); "audioLang" -> JsonPrimitive(audioLang); "resumeLast" -> JsonPrimitive(resumeLast); "autoNext" -> JsonPrimitive(autoNext); "seekStep" -> JsonPrimitive(seekStep)
     "ua" -> JsonPrimitive(ua); "refreshHours" -> JsonPrimitive(refreshHours); "epgHours" -> JsonPrimitive(epgHours); "backup" -> JsonPrimitive(backup); "epgSource" -> JsonPrimitive(epgSource); "epgOffset" -> JsonPrimitive(epgOffset)
-    "vch" -> JsonPrimitive(vch); "vvod" -> JsonPrimitive(vvod); "aspect" -> JsonPrimitive(aspect); "pip" -> JsonPrimitive(pip); "noBar" -> JsonPrimitive(noBar); else -> null
+    "vch" -> JsonPrimitive(vch); "vca" -> JsonPrimitive(vca); "vvod" -> JsonPrimitive(vvod); "aspect" -> JsonPrimitive(aspect); "pip" -> JsonPrimitive(pip); "noBar" -> JsonPrimitive(noBar); else -> null
 }
 fun Settings.withAj(k: String, v: JsonPrimitive): Settings = when (k) {
     "theme" -> copy(theme = v.content); "mode" -> copy(mode = v.content); "tint" -> copy(tint = v.content); "seed" -> copy(seed = v.content); "h12" -> copy(h12 = v.booleanOrNull ?: h12); "audioLang" -> copy(audioLang = v.content); "resumeLast" -> copy(resumeLast = v.booleanOrNull ?: resumeLast); "autoNext" -> copy(autoNext = v.booleanOrNull ?: autoNext); "seekStep" -> copy(seekStep = v.intOrNull ?: seekStep)
     "ua" -> copy(ua = v.content); "refreshHours" -> copy(refreshHours = v.intOrNull ?: refreshHours); "epgHours" -> copy(epgHours = v.intOrNull ?: epgHours); "backup" -> copy(backup = v.content); "epgSource" -> copy(epgSource = v.content); "epgOffset" -> copy(epgOffset = v.intOrNull ?: epgOffset)
-    "vch" -> copy(vch = v.content); "vvod" -> copy(vvod = v.content); "aspect" -> copy(aspect = v.content); "pip" -> copy(pip = v.booleanOrNull ?: pip); "noBar" -> copy(noBar = v.booleanOrNull ?: noBar); else -> this
+    "vch" -> copy(vch = v.content); "vca" -> copy(vca = v.content); "vvod" -> copy(vvod = v.content); "aspect" -> copy(aspect = v.content); "pip" -> copy(pip = v.booleanOrNull ?: pip); "noBar" -> copy(noBar = v.booleanOrNull ?: noBar); else -> this
 }
 /** Cambia de perfil: guarda los ajustes del que sale y pone los del que entra. */
 fun Settings.swap(to: String): Settings = if (to == pid) this else perf[to].orEmpty().entries.fold(copy(pid = to, perf = perf - to + (pid to (Sync.PERF + Sync.OWN).mapNotNull { k -> aj(k)?.let { k to it } }.toMap()))) { s, (k, v) -> s.withAj(k, v) }

@@ -75,7 +75,7 @@ internal fun tracks(m: AppModel, k: Int) {
     Surface(Modifier.fillMaxHeight().width(380.dp).float(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp), null, dense = true), color = Color.Transparent, contentColor = color.onSurface) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Line(m.src.groups.firstOrNull { it.id == m.gid }?.n ?: when (m.gid) { Source.FAV -> "Favoritos"; Source.RECENT -> "Recientes"; Source.PAST -> "TV a la carta"; else -> "Todos los canales" }, type.titleLargeEmphasized, modifier = Modifier.weight(1f)); RoundIcon(Icons.Rounded.Close, "Cerrar lista") { close() } }
+                Line(m.src.groups.firstOrNull { it.id == m.gid }?.n ?: when (m.gid) { Source.FAV -> "Favoritos"; Source.RECENT -> "Recientes"; else -> "Todos los canales" }, type.titleLargeEmphasized, modifier = Modifier.weight(1f)); RoundIcon(Icons.Rounded.Close, "Cerrar lista") { close() } }
             LazyColumn(Modifier.fillMaxSize(), st) { items(l, { it.k }) { c ->
                 LaunchedEffect(c.k) { m.epg.want(c) }; m.epg.version; val p = m.epg.at(c, now)
                 ItemRow(on = c.k == cur, click = { m.tune(c); close() }) { ChannelLogo(c.l, c.n, Modifier.size(44.dp)); Column(Modifier.weight(1f)) { Line(c.n, type.titleSmallEmphasized); if (p != null) Line(p.title, type.bodySmall, color.onSurfaceVariant) }; if (c.k == cur) Box(Modifier.size(8.dp).background(brand.now, CircleShape)) }

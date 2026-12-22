@@ -118,7 +118,7 @@ private class Track(val from: Long, val to: Long, val pxMs: Float) {
     val vis = remember(all, win, t.width) { val a = t.from + ((win - 1) * t.width / t.pxMs).toLong(); val z = t.from + ((win + 3) * t.width / t.pxMs).toLong(); all.filter { it.end > a && it.start < z } }
     Row(Modifier.fillMaxWidth().height(ROW)) {
         Row(Modifier.width(left).fillMaxHeight().menu { m.showChannel(c) }.combinedClickable(onClickLabel = "Ver ${c.n}", onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on) m.full = true else m.tune(c) }.semantics { contentDescription = c.n }.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            ChannelLogo(c.l, c.n, Modifier.size(52.dp), if (on) CircleShape else MaterialTheme.shapes.medium, if (on) brand.plateOn else brand.plate)
+            ChannelLogo(c.l, c.n, Modifier.size(52.dp))
             if (left > LEFT) Line(c.n, if (on) type.titleSmallEmphasized else type.titleSmall, color.onSurface, Modifier.weight(1f), 2)
         }
         Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {

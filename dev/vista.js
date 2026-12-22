@@ -3,7 +3,7 @@
 var http = require('http'), fs = require('fs'), path = require('path'), D = require('./datos.js');
 var PORT = +process.env.PORT || 5180, HOST = process.env.HOST || '127.0.0.1', APP = path.join(__dirname, '..', 'app');
 var MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
-var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta', 'gestion', 'conectada', 'anteriores', 'archivo'];
+var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta', 'gestion', 'conectada', 'carta', 'anteriores', 'archivo'];
 
 // Se inyecta antes de la app: TV simulada, servicio del QR simulado y salto directo a una pantalla.
 var ANTES = "<script>(function(){var c=/[?&]cuenta=([^&]+)/.exec(location.search);window.FARO_CUENTA=c?decodeURIComponent(c[1]):location.origin;try{if(!/seguir/.test(location.search))localStorage.clear(),indexedDB.deleteDatabase('faro');if(/ver=conectada/.test(location.search))localStorage.setItem('faro.cuenta','{\"token\":\"x\",\"mail\":\"ana@ejemplo.es\"}')}catch(e){}window.__ua=window.__svc=function(){};window.__dl=function(u,h,cb){cb(null,'sin descargas')};" +
@@ -26,6 +26,7 @@ function despues() {
       lista: function () { play(function () { F.app.go('play'); later(700, function () { K('left'); }); }); }, dialogo: function () { play(function () { K('hold'); }); },
       peliculas: function () { F.app.go('movie'); later(900, function () { K('right'); K('right'); }); }, ficha: function () { F.src.vodItems('movie', '30').then(function (l) { F.app.go('movie'); F.app.go('detail', { kind: 'movie', it: l[1] }); }); },
       series: function () { F.app.go('series'); later(900, function () { K('right'); }); }, serie: function () { F.src.vodItems('series', '50').then(function (l) { F.app.go('series'); F.app.go('detail', { kind: 'series', it: l[0] }); }); },
+      carta: function () { F.openCarta(); later(500, function () { K('down'); K('down'); later(400, function () { K('right'); K('right'); }); }); },
       anteriores: function () { F.showArchive(F.src.live[4]); }, archivo: function () { F.showArchive(F.src.live[4]); later(900, function () { K('down'); K('down'); K('ok'); }); },
       gestion: function () { F.app.go('groups', { kind: 'live' }); },
       buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, perfiles: function () { F.store.addProfile('Uxía', 1); F.store.addProfile('Peques', 3); F.ui.rail.refresh(); F.app.go('who'); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
@@ -50,7 +51,7 @@ http.createServer(function (q, r) {
   if (p === '/movil/state') return json({ state: 'ok', msg: 'Lista añadida. 240 canales en la TV.' });
   if ((m = /^\/_tv(\d)\/tv\/(\w+)/.exec(p))) return m[1] !== '1' ? send('', 'text/plain', 404) : json(m[2] === 'open' ? { code: 'demo2345', port: 8741, ips: ['192.168.1.40'] } : m[2] === 'poll' ? { seen: false, item: null } : { faro: 1 });
   if (p === '/dev/tv-simulada.js') return file(path.join(__dirname, 'tv-simulada.js'));
-  if ((m = /^\/logo\/(\d+)/.exec(p))) return send(svg(300, 200, '<circle cx="150" cy="100" r="84" fill="hsl(' + m[1] * 30 + ',62%,52%)"/><path d="M118 60l76 40-76 40z" fill="' + (m[1] % 4 ? '#fff' : '#000') + '"/>' + (m[1] % 4 ? '' : '<rect y="186" width="300" height="14"/>')), 'image/svg+xml');
+  if ((m = /^\/logo\/(\d+)/.exec(p))) return send(m[1] % 3 === 1 ? svg(300, 200, '<path d="M30 160V40l60 80 60-80v120M180 100h90M225 55v90" fill="none" stroke="' + (m[1] % 2 ? '#fff' : '#000') + '" stroke-width="26"/>') : svg(300, 200, '<circle cx="150" cy="100" r="84" fill="hsl(' + m[1] * 30 + ',62%,52%)"/><path d="M118 60l76 40-76 40z" fill="' + (m[1] % 4 ? '#fff' : '#000') + '"/>' + (m[1] % 4 ? '' : '<rect y="186" width="300" height="14"/>')), 'image/svg+xml');
   if ((m = /^\/poster\/(\d+)/.exec(p))) { var n = +m[1]; return send(svg(300, 440, '<rect width="300" height="440" fill="hsl(' + n * 47 % 360 + ',40%,24%)"/><path d="M0 ' + (260 + n * 13 % 80) + 'L150 ' + (150 + n * 29 % 90) + ' 300 ' + (280 + n * 7 % 60) + 'V440H0z" fill="hsl(' + (n * 47 + 40) % 360 + ',45%,42%)"/><circle cx="' + (60 + n * 37 % 180) + '" cy="90" r="34" fill="#fff" opacity=".7"/>'), 'image/svg+xml'); }
 
   if (p === '/player_api.php') {

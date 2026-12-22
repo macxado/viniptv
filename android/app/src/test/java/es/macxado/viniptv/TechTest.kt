@@ -43,14 +43,20 @@ class TechTest {
         val mix = paint { x, y -> if (y in 5..15 && x in 5..30) green else if (y in 20..30 && x in 5..30) black else 0 }; assertTrue(ink(mix, w, w)); assertEquals(green, mix[10 * w + 10]); assertEquals(0xFFF0F0F0.toInt(), mix[25 * w + 10]); assertEquals(0, mix[0])
         assertFalse("recuadro negro con letras blancas", ink(paint { x, y -> if (x in 12..28 && y in 12..28) white else if (x in 10..30 && y in 10..30) black else 0 }, w, w))
         assertFalse("sin transparencia", ink(paint { x, _ -> if (x < 20) black else white }, w, w)); assertFalse("ya es claro", ink(paint { x, _ -> if (x < 20) white else 0 }, w, w))
+        // Azul marino con el borde algo más vivo: es el logo entero, no un recuadro.
+        val navy = 0xFF0000A0.toInt(); val vivid = 0xFF2A50FF.toInt(); val blue = paint { x, y -> if (x == 4 && y in 5..14) vivid else if (y in 5..30 && x in 5..30) navy else 0 }
+        assertTrue(ink(blue, w, w)); assertEquals(0xFF5959FF.toInt(), blue[15 * w + 15]); assertEquals(vivid, blue[8 * w + 4])
+        // Sobre claro, al revés: se oscurecen las letras blancas sueltas y se respeta lo demás.
+        val day = paint { x, y -> if (y in 5..15 && x in 5..30) green else if (y in 20..30 && x in 5..30) white else 0 }; assertTrue(ink(day, w, w, true)); assertEquals(green, day[10 * w + 10]); assertEquals(0xFF141414.toInt(), day[25 * w + 10]); assertEquals(0, day[0])
+        assertFalse("letras blancas en un recuadro", ink(paint { x, y -> if (x in 12..28 && y in 12..28) white else if (x in 10..30 && y in 10..30) green else 0 }, w, w, true)); assertFalse("ya es oscuro", ink(paint { x, _ -> if (x < 20) black else 0 }, w, w, true))
     }
 
     /** Cada perfil con sus vistas y su tema; las listas y lo técnico, comunes. Las vistas no salen del aparato. */
     @Test fun ajustesPorPerfil() { val m = demoModel(ApplicationProvider.getApplicationContext()); val st = m.store
-        st.update { it.copy(profs = it.profs + Profile("p2", "Uxía"), theme = "glass", vch = "grid", vvod = "list", aspect = "fill", pip = false, noBar = true, buffer = 10) }; val a = st.settings
-        st.useProfile("p2"); st.update { it.copy(theme = "night", vch = "list", vvod = "small", aspect = "fit", pip = true, noBar = false, buffer = 20) }; assertEquals(a.playlists, st.settings.playlists)
-        st.useProfile("p1"); val b = st.settings; assertEquals(listOf("glass", "grid", "list", "fill", false, true, 20), listOf(b.theme, b.vch, b.vvod, b.aspect, b.pip, b.noBar, b.buffer))
-        st.useProfile("p2"); val c = st.settings; assertEquals(listOf("night", "list", "small", "fit", true, false), listOf(c.theme, c.vch, c.vvod, c.aspect, c.pip, c.noBar)); assertTrue(Sync.OWN.none { it in Sync.PERF || it in Sync.HOUSE }) }
+        st.update { it.copy(profs = it.profs + Profile("p2", "Uxía"), theme = "glass", vch = "grid", vca = "list", vvod = "list", aspect = "fill", pip = false, noBar = true, buffer = 10) }; val a = st.settings
+        st.useProfile("p2"); st.update { it.copy(theme = "night", vch = "list", vca = "grid", vvod = "small", aspect = "fit", pip = true, noBar = false, buffer = 20) }; assertEquals(a.playlists, st.settings.playlists)
+        st.useProfile("p1"); val b = st.settings; assertEquals(listOf("glass", "grid", "list", "list", "fill", false, true, 20), listOf(b.theme, b.vch, b.vca, b.vvod, b.aspect, b.pip, b.noBar, b.buffer))
+        st.useProfile("p2"); val c = st.settings; assertEquals(listOf("night", "list", "grid", "small", "fit", true, false), listOf(c.theme, c.vch, c.vca, c.vvod, c.aspect, c.pip, c.noBar)); assertTrue(Sync.OWN.none { it in Sync.PERF || it in Sync.HOUSE }) }
     @Test fun ordenDeGrupos() { val m = demoModel(ApplicationProvider.getApplicationContext()); val s = m.src
         val raw = s.rawGroups; val ids = raw.map { it.id }; fun put(id: String, to: Int) { val l = s.groups.filter { it.id != id }.toMutableList(); l.add(to, raw.first { it.id == id }); assertTrue(s.sort(LIVE, l)); assertEquals(l.map { it.id }, s.groups.map { it.id }) }
         m.store.updateUser { it.copy(pins = listOf("movie/31")) }

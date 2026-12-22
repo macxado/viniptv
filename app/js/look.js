@@ -65,8 +65,8 @@
   var DAY = [[0, 97.5], [3.5, 97], [7, 94], [11, 92], [17, 87], [23, 80], [31, 72], [43, 52], [55, 41], [60, 38], [66, 34], [72, 31], [83, 24], [93, 10], [100, 8]];
   function day(l) { for (var i = 1; i < DAY.length; i++) if (l <= DAY[i][0]) { var a = DAY[i - 1], b = DAY[i]; return a[1] + (b[1] - a[1]) * (l - a[0]) / (b[0] - a[0]); } return 8; }
 
-  /* Van sobre el vídeo, una carátula o la ficha de un logo: oscuros también en modo claro */
-  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\b|\.fv\b|\.po(\.sm)? \.(st|bar)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
+  /* Van sobre el vídeo o una carátula: oscuros también en modo claro */
+  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\.poster|\.fv\b|\.po(\.sm)? \.(st|bar)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
   function color(P, sel, prop, src) {
     var c = parse(src), a, L, t, dark, ink = prop === 'color'; if (!c || KEEP.test(sel) || (P.glass && /\.cnr/.test(sel))) return src;
     a = c.length > 3 ? c[3] : 1; if (a === 0) return P.dark || VIDEO.test(sel) ? src : 'rgba(' + WHITE + ',0)';
@@ -85,7 +85,7 @@
     if (!ink && L > 80 && a === 1) return hex(dark ? tone(78, Math.min(P.pc, 26), P.h) : tone(28, P.pc, P.h));
     if (ink && (L < 8)) return hex(P.on); if (ink && L < 45) return hex(dark ? tone(32, P.pc * 0.5, P.h) : P.n(84));
     /* neutros */
-    if (P.glass && !/\.lg\b|\.pv|\.fv|\.st\b/.test(sel) && prop === 'background' && a === 1 && L > 4 && L < 30) { t = src === '#111113' ? 0 : src === '#1c1c1e' ? 1 : src === '#2c2c2e' ? 2 : src === '#3a3a3c' ? 3 : -1; if (t >= 0) return 'rgba(' + WHITE + ',' + (dark ? [0.035, 0.075, 0.135, 0.19] : [0.3, 0.5, 0.86, 0.95])[t] + ')'; }
+    if (P.glass && !/\.lg\.poster|\.pv|\.fv|\.st\b/.test(sel) && prop === 'background' && a === 1 && L > 4 && L < 30) { t = src === '#111113' ? 0 : src === '#1c1c1e' ? 1 : src === '#2c2c2e' ? 2 : src === '#3a3a3c' ? 3 : -1; if (t >= 0) return 'rgba(' + WHITE + ',' + (dark ? [0.035, 0.075, 0.135, 0.19] : [0.3, 0.5, 0.86, 0.95])[t] + ')'; }
     if (P.glass && ink) L = dark ? (L < 90 ? Math.min(90, L + (L < 72 ? 13 : 5)) : L) : L;
     if (P.glass && /border/.test(prop) && L < 1) return dark ? 'rgba(' + WHITE + ',.07)' : 'rgba(0,0,0,.07)';
     if (P.glass && dark && L < 5 && !ink) L = 5;

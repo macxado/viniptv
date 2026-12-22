@@ -69,7 +69,10 @@ class Downloads(private val host: Host, private val store: Store, private val sr
     var waiting by mutableStateOf(""); private set
     /** Se avisa al terminar cada una. */
     var onDone: (Download) -> Unit = {}
-    private var job: Job? = null; @Volatile private var call: Call? = null; private var held = false
+    private var job: Job? = null; private var ending: Job? = null; private var held = false
+    /** Señal de parada de cada descarga. Interrumpir el hilo no basta: si coincide con la conexión, el aviso se pierde y seguiría hasta el final. */
+    private class Turn { @Volatile var off = false; @Volatile var call: Call? = null; fun check() { if (off || Thread.interrupted()) throw InterruptedIOException() } }
+    @Volatile private var turn = Turn(); private val mine = ThreadLocal<Turn>(); private fun check() { mine.get()?.check() }
 
     init {
         val l = store.load("descargas", ser)
@@ -118,9 +121,12 @@ class Downloads(private val host: Host, private val store: Store, private val sr
     /** Las quita y borra sus archivos del dispositivo. */
     fun remove(ids: Collection<String>) {
         val gone = all.filter { it.id in ids }; if (gone.isEmpty()) return; all = all.filter { it.id !in ids }; keep(); val on = run?.id in ids; if (on) cut()
-        val pics = all.mapTo(HashSet()) { it.pic }; val files = gone.flatMap { listOf(it.file, it.file + PART) + listOf(it.pic).filter { p -> p.isNotEmpty() && p !in pics } }.map { File(dir, it) }
-        // El reproductor o la descarga pueden tardar un momento en soltar el archivo.
-        scope.launch(Dispatchers.IO) { repeat(8) { files.forEach { it.delete() }; if (files.none { it.exists() }) return@launch; delay(500) }; Log.add("No se pudo borrar una descarga") }
+        val pics = all.mapTo(HashSet(), ::pic); val files = gone.flatMap { listOf(it.file, it.file + PART) + listOf(pic(it)).filter { p -> p !in pics } }.map { File(dir, it) }
+        // La descarga cortada aún puede crear el archivo: se espera a que termine. El reproductor también puede tardar un momento en soltarlo.
+        val old = ending; scope.launch(Dispatchers.IO) { files.forEach { it.delete() }; old?.join()
+            // Si mientras tanto se ha vuelto a añadir, sus archivos ya son de la nueva.
+            fun left() = all.flatMapTo(HashSet()) { listOf(it.file, it.file + PART, pic(it)) }.let { now -> files.filter { it.name !in now && it.exists() } }
+            repeat(8) { left().forEach { it.delete() }; if (left().isEmpty()) return@launch; delay(500) }; Log.add("No se pudo borrar una descarga") }
     }
     /** La red ha vuelto: se reintenta lo que se quedó sin conexión. */
     fun online() { val l = all.filter { it.state == DlState.ERROR && it.err == CUT }.map { it.id }; if (l.isNotEmpty()) resume(l) else if (pending && run == null && !held) { job?.cancel(); job = null; start() } }
@@ -133,7 +139,7 @@ class Downloads(private val host: Host, private val store: Store, private val sr
     private fun spare(d: Download) = (store.playlist(d.list)?.info?.max ?: 1) > 1
 
     /* ---- Cola ---- */
-    private fun cut() { job?.cancel(); job = null; run = null; call?.let { c -> scope.launch(Dispatchers.IO) { c.cancel() } }; if (pending) start(1500) }
+    private fun cut() { job?.let { ending = it; it.cancel() }; job = null; run = null; val t = turn; turn = Turn(); t.off = true; scope.launch(Dispatchers.IO) { t.call?.cancel() }; if (pending) start(1500) }
     fun start(after: Long = 0) { if (job?.isActive == true || !pending) return
         job = scope.launch {
             delay(after); var fails = 0; var last = ""
@@ -165,14 +171,15 @@ class Downloads(private val host: Host, private val store: Store, private val sr
 
     private fun ask(u: String, d: Download, ua: String, from: Long = 0): Response {
         val q = try { Request.Builder().url(u).header("User-Agent", ua).header("Accept-Encoding", "identity").apply { if (d.ck.isNotEmpty()) header("Cookie", d.ck); if (from > 0) header("Range", "bytes=$from-") }.build() } catch (e: IllegalArgumentException) { throw Final("La dirección del vídeo no es válida") }
-        val c = http.newCall(q); call = c; val r = c.execute(); if (r.isSuccessful || r.code == 416) return r; r.close()
+        val c = http.newCall(q); mine.get()?.call = c; check(); val r = c.execute(); if (r.isSuccessful || r.code == 416) return r; r.close()
         throw when (r.code) { 404, 410 -> Final("El servidor no encuentra este vídeo"); 401, 403 -> Told("El servidor rechaza la descarga (HTTP ${r.code})"); else -> Told("El servidor respondió HTTP ${r.code}") }
     }
-    private suspend fun fetch(d0: Download, n: Int): Download = runInterruptible(Dispatchers.IO) {
+    private suspend fun fetch(d0: Download, n: Int): Download { val t = turn; return runInterruptible(Dispatchers.IO) { mine.set(t); try { bring(d0, n) } finally { mine.remove() } } }
+    private fun bring(d0: Download, n: Int): Download {
         dir.mkdirs(); val (u, ua) = url(d0, n); val d = picture(d0, ua); val f = File(dir, d.file + PART)
-        if (d.seg > 0 || ".m3u8" in u) return@runInterruptible hls(d, u, ua, f)
+        if (d.seg > 0 || ".m3u8" in u) return hls(d, u, ua, f)
         var at = f.length(); var r = ask(u, d, ua, at)
-        if (r.code == 416) { r.close(); if (d.size in 1..at) return@runInterruptible finish(d, f, at); f.delete(); at = 0; r = ask(u, d, ua) }
+        if (r.code == 416) { r.close(); if (d.size in 1..at) return finish(d, f, at); f.delete(); at = 0; r = ask(u, d, ua) }
         r.use {
             val whole = r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
             // Si el servidor no sabe continuar, o el archivo ya no es el mismo, se empieza de nuevo.
@@ -181,28 +188,30 @@ class Downloads(private val host: Host, private val store: Store, private val sr
             if (fresh) at = 0; val size = whole ?: r.body.contentLength().let { if (it > 0) it + at else 0 }; room(size - at)
             val s = r.body.byteStream().buffered(1 shl 17)
             if (fresh) { s.mark(1024); val head = ByteArray(512); var k = 0; while (k < head.size) { val c = s.read(head, k, head.size - k); if (c < 0) break; k += c }; s.reset(); val t = String(head, 0, k, Charsets.ISO_8859_1).trimStart('\u00EF', '\u00BB', '\u00BF', ' ', '\n', '\r')
-                if (t.startsWith("#EXTM3U")) { r.close(); return@runInterruptible hls(d, r.request.url.toString(), ua, f) }
+                if (t.startsWith("#EXTM3U")) { r.close(); return hls(d, r.request.url.toString(), ua, f) }
                 if (k == 0 || t.startsWith("<") || t.startsWith("{")) throw Told("El servidor no envía el vídeo") }
             val got = FileOutputStream(f, !fresh).use { o -> pump(d, s, o, at, size) }
             if (size in (got + 1)..Long.MAX_VALUE) throw Told(CUT)
-            finish(d, f, got)
+            return finish(d, f, got)
         }
     }
     /** Copia y va contando. Lo lleva todo al hilo de la pantalla un par de veces por segundo. */
     private fun pump(d: Download, s: InputStream, o: FileOutputStream, at: Long, size: Long): Long {
         val b = ByteArray(1 shl 17); var got = at; var said = System.nanoTime(); var base = at; var speed = 0L; var saved = said
-        while (true) { if (Thread.interrupted()) throw InterruptedIOException(); val n = s.read(b); if (n < 0) break
+        while (true) { check(); val n = s.read(b); if (n < 0) break
             try { o.write(b, 0, n) } catch (e: IOException) { room(1); throw e }; got += n; val t = System.nanoTime(); val ms = (t - said) / 1_000_000
             if (ms >= 500) { val now = (got - base) * 1000 / ms; speed = if (speed == 0L) now else (speed * 4 + now) / 5; base = got; said = t; val keep = t - saved > 5_000_000_000; if (keep) saved = t; tell(d, got, size, speed, keep) } }
         tell(d, got, size, speed, true); return got
     }
     private fun tell(d: Download, got: Long, size: Long, speed: Long, keep: Boolean, seg: Int = d.seg, pic: String = d.pic) { scope.launch { if (run?.id != d.id) return@launch; run = DlRun(d.id, got, size, speed)
         if (keep) all.firstOrNull { it.id == d.id }?.let { put(it.copy(got = got, size = size, seg = seg, pic = pic)) } } }
-    private fun finish(d: Download, f: File, got: Long): Download { val to = File(dir, d.file); to.delete(); if (!f.renameTo(to)) throw Told("No se pudo guardar el archivo"); return d.copy(size = got, got = got) }
+    private fun finish(d: Download, f: File, got: Long): Download { check(); val to = File(dir, d.file); to.delete(); if (!f.renameTo(to)) throw Told("No se pudo guardar el archivo"); return d.copy(size = got, got = got) }
     /** Deja siempre medio giga libre: un dispositivo lleno deja de funcionar bien. */
     private fun room(need: Long) { val miss = need + SPARE - dir.usableSpace; if (need > 0 && miss > 0) throw Final("No hay espacio suficiente: faltan ${bytes(miss)}") }
+    /** Archivo de la carátula, aunque aún no se haya guardado. Los episodios de una serie la comparten. */
+    private fun pic(d: Download) = d.pic.ifEmpty { "%08x.img".format((d.list + d.it.id).hashCode()) }
     private fun picture(d: Download, ua: String): Download { if (d.pic.isNotEmpty() || !d.it.l.startsWith("http", true)) return d
-        val n = "%08x.img".format((d.list + d.it.id).hashCode()); val f = File(dir, n)
+        val n = pic(d); val f = File(dir, n)
         if (!f.exists()) try { ask(d.it.l, d, ua).use { r -> val b = r.body.byteStream().readNBytesUpTo(8_000_000); if (b.isEmpty()) return d; f.writeBytes(b) } } catch (e: InterruptedIOException) { throw e } catch (e: Exception) { return d }
         return d.copy(pic = n).also { x -> scope.launch { all.firstOrNull { it.id == d.id }?.let { put(it.copy(pic = n)) } } } }
     private fun InputStream.readNBytesUpTo(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(16384); while (o.size() < max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; return ByteArray(0) }
@@ -231,8 +240,8 @@ class Downloads(private val host: Host, private val store: Store, private val sr
         var i = if (f.length() >= d.got) d.seg.coerceAtMost(ps.size) else 0; var got = if (i > 0) d.got else 0L
         val keys = HashMap<String, ByteArray>(); val all = ps.sumOf { it.dur }; var done = ps.take(i).sumOf { it.dur }; var speed = 0L
         java.io.RandomAccessFile(f, "rw").use { o -> o.setLength(got); o.seek(got)
-            while (i < ps.size) { val p = ps[i]; val t0 = System.nanoTime(); if (Thread.interrupted()) throw InterruptedIOException()
-                val r = if (p.len > 0) http.newCall(Request.Builder().url(p.u).header("User-Agent", ua).header("Range", "bytes=${p.from}-${p.from + p.len - 1}").apply { if (d.ck.isNotEmpty()) header("Cookie", d.ck) }.build()).also { call = it }.execute() else ask(p.u, d, ua)
+            while (i < ps.size) { val p = ps[i]; val t0 = System.nanoTime(); check()
+                val r = if (p.len > 0) http.newCall(Request.Builder().url(p.u).header("User-Agent", ua).header("Range", "bytes=${p.from}-${p.from + p.len - 1}").apply { if (d.ck.isNotEmpty()) header("Cookie", d.ck) }.build()).also { mine.get()?.call = it; check() }.execute() else ask(p.u, d, ua)
                 var b = r.use { if (!it.isSuccessful) throw Told("El servidor respondió HTTP ${it.code}"); val want = it.body.contentLength(); val x = it.body.bytes(); if (want > 0 && x.size.toLong() != want) throw Told(CUT); if (p.len > 0 && it.code != 206) x.copyOfRange(p.from.toInt(), (p.from + p.len).toInt()) else x }
                 if (p.key != null) { val k = keys.getOrPut(p.key) { ask(p.key, d, ua).use { it.body.bytes() } }; val v = p.iv?.removePrefix("0x")?.removePrefix("0X")?.padStart(32, '0')?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray() ?: java.nio.ByteBuffer.allocate(16).putLong(0).putLong(p.n).array()
                     b = Cipher.getInstance("AES/CBC/PKCS5Padding").run { init(Cipher.DECRYPT_MODE, SecretKeySpec(k, "AES"), IvParameterSpec(v)); doFinal(b) } }

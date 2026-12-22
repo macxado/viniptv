@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.6.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.6.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.6.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.7.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.7.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.7.0-windows.exe` |
 
 ## Características
 
@@ -34,10 +34,10 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 ### Directo y guía
 
 - Tres vistas: guía por horas, lista y cuadrícula, con vista previa del canal.
-- **TV a la carta:** si el proveedor guarda la emisión, los programas de los últimos días, elegidos por día y hora, y el actual desde el principio. Al terminar uno, sigue el siguiente.
+- **TV a la carta:** si el proveedor guarda la emisión, una sección con los canales por categorías, en lista o en cuadrícula, y los programas de cada día con su horario. También el actual desde el principio. Al terminar uno, sigue el siguiente.
 - Ficha de cada programa.
 - Resolución y fotogramas por segundo a la vista.
-- Logos con letras negras aclarados automáticamente para que se lean.
+- Logos de canal sin fondo, con las letras adaptadas al modo claro u oscuro para que siempre se lean.
 - Ajuste horario de la guía y reloj de 12 o 24 horas.
 
 ### Películas y series
@@ -68,7 +68,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Modo oscuro o claro y color a elegir; en Android 12 o posterior, también el del sistema.
 - Desenfoque y animaciones que se pueden desactivar.
 
-<img src="docs/tv-mas.webp" alt="Películas, reproductor, ficha de serie y modo claro en la TV">
+<img src="docs/tv-mas.webp" alt="Películas, reproductor, TV a la carta y modo claro en la TV">
 <img src="docs/movil.webp" alt="Directo, ficha, películas y modo claro en el móvil">
 <img src="docs/tablet.webp" alt="Directo en una tablet; en Windows la distribución es la misma">
 

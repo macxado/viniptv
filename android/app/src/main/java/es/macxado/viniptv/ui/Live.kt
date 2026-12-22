@@ -120,7 +120,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
             item(Source.ALL) { Pill("Todos", m.gid == Source.ALL) { m.gid = Source.ALL } }
             item(Source.FAV) { Pill("Favoritos", m.gid == Source.FAV, icon = Icons.Rounded.Star) { m.gid = Source.FAV } }
             item(Source.RECENT) { Pill("Recientes", m.gid == Source.RECENT, icon = Icons.Rounded.History) { m.gid = Source.RECENT } }
-            if (m.src.hasPast) item(Source.PAST) { Pill("TV a la carta", m.gid == Source.PAST, icon = Icons.Rounded.Replay) { m.gid = Source.PAST } }
+            if (m.src.hasPast) item(Source.PAST) { Pill("TV a la carta", false, icon = Icons.Rounded.Replay) { m.openCarta() } }
             if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(LIVE, gs, m.gid) { m.gid = it } } }
             items(gs, { it.id }) { g -> Pill(g.n, m.gid == g.id, count = g.c.takeIf { m.gid == g.id }) { m.gid = g.id } }
         }
@@ -160,7 +160,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     Column(Modifier.fillMaxWidth().heightIn(min = 124.dp).clip(MaterialTheme.shapes.large).background(if (on) color.surfaceContainerHighest else b.cell)
         .menu { m.showChannel(c) }.combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on && m.pb.state != PState.ERROR) m.full = true else m.tune(c) }.padding(10.dp)) {
         Box(Modifier.fillMaxWidth()) {
-            ChannelLogo(c.l, c.n, Modifier.size(52.dp), if (on) CircleShape else MaterialTheme.shapes.medium, if (on) b.plateOn else b.plate)
+            ChannelLogo(c.l, c.n, Modifier.size(52.dp))
             Row(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { if (c.a > 0) PastMark(Modifier.size(13.dp)); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); Text("${c.num}", style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = b.past) }
         }
         Line(c.n, type.titleSmallEmphasized, modifier = Modifier.padding(top = 9.dp))
@@ -173,7 +173,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     LaunchedEffect(c.k) { m.epg.want(c) }
     m.epg.version; val p = m.epg.at(c, now)
     ItemRow(on = on, hold = { m.showChannel(c) }, holdLabel = "Más opciones", click = { if (on && m.pb.state != PState.ERROR) m.full = true else m.tune(c) }) {
-        ChannelLogo(c.l, c.n, Modifier.size(56.dp), if (on) CircleShape else MaterialTheme.shapes.medium, if (on) brand.plateOn else brand.plate)
+        ChannelLogo(c.l, c.n, Modifier.size(56.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Line(c.n, type.titleMediumEmphasized, modifier = Modifier.weight(1f, false))

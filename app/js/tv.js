@@ -54,6 +54,7 @@
 
   /* Vistas de los canales y de la videoteca */
   F.VCH = [['guide', 'Guía por horas'], ['list', 'Lista'], ['grid', 'Cuadrícula']];
+  F.VCA = [['', 'Como en directo'], ['list', 'Lista'], ['grid', 'Cuadrícula']];
   F.VVOD = [['posters', 'Carátulas'], ['small', 'Carátulas pequeñas'], ['list', 'Lista']];
   F.chooseView = function (key, opts, then) {
     ui.choose('Vista', opts.map(function (o) { return { n: o[1], cur: F.store.set()[key] === o[0], act: function () { var p = {}; p[key] = o[0]; F.store.set(p); then(); } }; }));
@@ -180,7 +181,7 @@
     /* El menú principal ocupa el sitio de los grupos: se apartan y vuelven con él */
     function toRail() { gl.focus(false); gp.classList.add('swp'); ui.bye(gp); F.show(gp, false); ui.rail.enter(); }
     function closeGroups() { zone = 'grid'; panel(false); gl.focus(false); draw(); }
-    function pick(g) { zap.group(g.id); top = Math.max(0, zap.i - 2); col = 0; w0 = base(); closeGroups(); }
+    function pick(g) { if (g.id === 'past') { closeGroups(); return F.openCarta(); } zap.group(g.id); top = Math.max(0, zap.i - 2); col = 0; w0 = base(); closeGroups(); }
     function shift(p) { var n = Date.now(); if (p[0] <= n && p[1] > n) { w0 = base(); ft = n; return; } if (p[0] < w0) w0 = Math.floor(p[0] / HALF) * HALF; else if (p[0] >= w0 + SPAN - HALF) w0 = Math.floor(p[0] / HALF) * HALF - HALF / 2; ft = Math.max(p[0], w0) + 1; }
 
     function menu(c) {
@@ -274,7 +275,7 @@
 
   F.screens.play = function () {
     var s = { video: true }, e = s.el = el('div', 'screen'), panel = null, hideT = 0, mode = 'live', focus = null, live = true, target = null, seekT = 0, last = 0, ep = null;
-    var osd = el('div', 'hud'), lg = ui.logo(), t0 = el('div', 't0 cut'), t1 = el('div', 't1 cut'), t2 = el('div', 't2 cut'), clk = el('div', 'clk'), cd = el('span'), ct = document.createTextNode(''), p1 = el('div', 'pills hi'), p2 = el('div', 'pills lo');
+    var osd = el('div', 'hud'), lg = ui.logo('night'), t0 = el('div', 't0 cut'), t1 = el('div', 't1 cut'), t2 = el('div', 't2 cut'), clk = el('div', 'clk'), cd = el('span'), ct = document.createTextNode(''), p1 = el('div', 'pills hi'), p2 = el('div', 'pills lo');
     var sk = el('div', 'seek'), a0 = el('span'), a1 = el('span'), sb = el('div', 'bar'), sbi = el('i'), dot = el('div', 'dot'), acts = el('div', 'acts'), gs = ['l', 'm', 'r'].map(function (c) { return el('div', 'g ' + c); }), tip = el('div', 'tip'), fa = new ui.Focus(acts), lag = false, secT = 0;
     add(clk, cd, ct); sb.appendChild(sbi); a1.className = 'r'; add(sk, a0, a1, sb, dot); add(acts, gs[0], gs[1], gs[2]); add(osd, el('div', 'sh up'), el('div', 'sh dn'), lg, t0, t1, t2, clk, p1, p2, sk, tip, acts);
     var state = el('div', 'state'), stx = el('div'), subs = el('div', 'subs'); state.appendChild(stx);
@@ -449,7 +450,7 @@
         if (k === 'up') L.move(-1); else if (k === 'down') L.move(1); else if (k === 'chup') L.page(-1); else if (k === 'chdn') L.page(1);
         else if (k === 'back' || (k === 'right' && panel === 'list')) show(null);
         else if (panel === 'list') { var c = cl.cur(); if (k === 'left') openGroups(); else if (k === 'ok' && c) { if (playing(c) && pl.state !== 'error') show(null); else tune(c, cl.i); } else if (k === 'hold' && c) { F.toggleFav(c); cl.draw(); } }
-        else if (k === 'ok' || k === 'right') { zap.group(gl.cur().id); if (!zap.list.length) ui.toast('Este grupo está vacío'); else openList(); }
+        else if (k === 'ok' || k === 'right') { if (gl.cur().id === 'past') return F.openCarta(); zap.group(gl.cur().id); if (!zap.list.length) ui.toast('Este grupo está vacío'); else openList(); }
         return pos();
       }
       if (live && F.digits(k, function (f) { zap.group(zap.list.indexOf(f) < 0 ? '*' : zap.gid, f.k); tune(f, zap.i); })) return;

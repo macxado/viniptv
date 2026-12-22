@@ -32,11 +32,13 @@ sealed interface Page {
     data object Link : Page
     /** Ocultar, ordenar y renombrar grupos. */
     data class Groups(val kind: String) : Page
-    /** Programas anteriores de un canal. [back]: cuántos días atrás. Recuerda dónde estaba al volver del reproductor. */
-    class Past(val ch: Channel) : Page { var back by mutableStateOf(0); var list by mutableStateOf<List<Programme>?>(null); var last = 0L }
+    /** TV a la carta: canales con programas anteriores, por grupos. [back]: se vuelve de un canal y hay que dejar el foco en él. */
+    class Carta : Page { var cat by mutableStateOf(Source.ALL); var last by mutableStateOf(""); var back = false; val grid = androidx.compose.foundation.lazy.grid.LazyGridState() }
+    /** Programas anteriores de un canal. [back]: cuántos días atrás. Recuerda dónde estaba al volver del reproductor ([play]). */
+    class Past(val ch: Channel) : Page { var back by mutableStateOf(0); var list by mutableStateOf<List<Programme>?>(null); var last by mutableStateOf(0L); var play = false }
     data object Downloads : Page
 }
-val CH_VIEWS = listOf("guide" to "Guía por horas", "list" to "Lista", "grid" to "Cuadrícula"); val VOD_VIEWS = listOf("posters" to "Carátulas", "small" to "Carátulas pequeñas", "list" to "Lista")
+val CH_VIEWS = listOf("guide" to "Guía por horas", "list" to "Lista", "grid" to "Cuadrícula"); val CA_VIEWS = listOf("" to "Como en directo", "list" to "Lista", "grid" to "Cuadrícula"); val VOD_VIEWS = listOf("posters" to "Carátulas", "small" to "Carátulas pequeñas", "list" to "Lista")
 data class Option(val label: String, val value: String = "", val on: Boolean = false, val danger: Boolean = false, val main: Boolean = false, val act: () -> Unit = {})
 /** Hoja inferior con opciones. Una sola pieza para elegir, confirmar y ver detalles. */
 data class Sheet(val title: String, val options: List<Option> = emptyList(), val sub: String = "", val body: String = "", val facts: List<Pair<String, String>> = emptyList())
@@ -206,6 +208,9 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     /** [timeline] es el ajuste anterior a que hubiera tres vistas. */
     fun chView(tv: Boolean) = store.settings.run { vch.ifEmpty { if (tv || timeline) "guide" else "list" } }
     fun chooseChView(tv: Boolean) { val v = chView(tv); sheet = Sheet("Vista de los canales", CH_VIEWS.map { (k, n) -> Option(n, on = k == v) { store.update { it.copy(vch = k) } } }) }
+    /** Vista de TV a la carta. Sin elegir ninguna, la de directo; la guía por horas aquí es una lista. */
+    fun caView(tv: Boolean) = store.settings.vca.ifEmpty { if (chView(tv) == "grid") "grid" else "list" }
+    fun chooseCaView() { val v = store.settings.vca; sheet = Sheet("Vista de TV a la carta", CA_VIEWS.map { (k, n) -> Option(n, on = k == v) { store.update { it.copy(vca = k) } } }) }
     fun chooseVodView() { val v = store.settings.vvod; sheet = Sheet("Vista", VOD_VIEWS.map { (k, n) -> Option(n, on = k == v) { store.update { it.copy(vvod = k) } } }) }
     fun showChannel(c: Channel, tv: Boolean = false) { sheet = Sheet(c.n, buildList {
         add(Option(if (isFav(c)) "Quitar de favoritos" else "Añadir a favoritos") { toggleFav(c) })
@@ -216,6 +221,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     }) }
     /** Programas anteriores, por días. En la tele el directo se corta: detrás de la página no se vería. */
     fun showArchive(c: Channel) { if (tv) pb.stop(); full = false; pages.removeAll { it is Page.Past }; pages += Page.Past(c) }
+    fun openCarta() { if (tv) pb.stop(); full = false; pages.clear(); pages += Page.Carta() }
+    fun watchLive(c: Channel) { pages.clear(); go(Tab.LIVE); tune(c) }
     fun daysText(c: Channel) = if (c.a == 1) "Último día" else "Últimos ${c.a} días"
     /* ---- Películas y series ---- */
     fun isFav(kind: String, x: VodItem) = store.user.vfav.any { it.kind == kind && it.it.id == x.id }

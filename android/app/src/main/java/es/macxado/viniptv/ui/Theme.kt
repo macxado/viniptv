@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.em
 @Immutable
 data class Brand(val focus: Color, val now: Color, val nowOnLight: Color, val past: Color, val hair: Color, val cell: Color, val cellNow: Color, val calm: Boolean,
     val dark: Boolean = true, val glass: Boolean = false, val glows: List<Color> = emptyList(),
-    /** Ficha de los logos: oscura siempre, porque casi todos están pensados para fondo oscuro. */
-    val plate: Color = Color(0xFF1D1B18), val plateOn: Color = Color(0xFF2F2B26),
+    /** Lo que hay detrás es claro: el modo claro, o el foco de la tele en modo oscuro. Los logos se adaptan. */
+    val light: Boolean = false,
     /** Relleno denso de hojas, diálogos y paneles: se lee aunque debajo haya vídeo. */
     val sheet: Color = Color(0xFF161412),
     /** Símbolo del logo: el color principal si se ha elegido uno o manda el del sistema; si no, el propio del tema. */
@@ -101,8 +101,8 @@ fun paletteOf(theme: String, dark: Boolean, seed: Color?, system: ColorScheme? =
         surfaceBright = n(86), surfaceDim = n(88), surfaceContainerLowest = n(99), surfaceContainerLow = n(95), surfaceContainer = n(93), surfaceContainerHigh = n(91), surfaceContainerHighest = n(87),
         outline = nv(52), outlineVariant = nv(80), error = Color(0xFF9C2B20), onError = white, errorContainer = Color(0xFFF7D9D4), onErrorContainer = Color(0xFF3B0D08), inverseSurface = n(15), inverseOnSurface = n(96), scrim = Color.Black,
     )
-    val b = Brand(pri, now, mark?.let(Tones::of)?.let { Tones.color(if (dark) 40.0 else 84.0, if (dark) it[1] else minOf(it[1], 32.0), it[2]) } ?: if (own) onPri else p(if (dark) 34 else 84), nv(if (dark) 60 else 43), nv(if (dark) 14 else 88), n(if (dark) 7 else 94), n(if (dark) 12 else 89), calm = false, dark = dark,
-        plate = n(if (dark) 13 else 17), plateOn = n(if (dark) 20 else 24), sheet = n(if (dark) 9 else 95), mark = if (own) now else pri)
+    val b = Brand(pri, now, mark?.let(Tones::of)?.let { Tones.color(if (dark) 40.0 else 84.0, if (dark) it[1] else minOf(it[1], 32.0), it[2]) } ?: if (own) onPri else p(if (dark) 34 else 84), nv(if (dark) 60 else 43), nv(if (dark) 14 else 88), n(if (dark) 7 else 94), n(if (dark) 12 else 89), calm = false, dark = dark, light = !dark,
+        sheet = n(if (dark) 9 else 95), mark = if (own) now else pri)
     if (!glass) return Palette(s, b)
     // Cristal: todo lo que reposa es luz translúcida sobre los brillos del fondo; lo que flota desenfoca lo que tiene debajo (ver Glass.kt).
     val gl = if (own) th.gl!! else listOf(h, h + 16, h - 34)
@@ -110,7 +110,7 @@ fun paletteOf(theme: String, dark: Boolean, seed: Color?, system: ColorScheme? =
     fun v(d: Float, l: Float) = white.copy(alpha = if (dark) d else l)
     return Palette(
         s.copy(onSurface = n(if (dark) 98 else 8), onBackground = n(if (dark) 98 else 8), onSurfaceVariant = nv(if (dark) 82 else 34), secondary = nv(if (dark) 89 else 24), surfaceContainerLowest = if (dark) Color.Black.copy(alpha = .16f) else v(0f, .3f), surfaceContainerLow = v(.045f, .38f), surfaceContainer = v(.075f, .5f), surfaceContainerHigh = v(.105f, .62f), surfaceContainerHighest = v(.17f, .82f), surfaceBright = v(.24f, .95f), surfaceVariant = v(.1f, .6f), secondaryContainer = v(.15f, .75f), outlineVariant = if (dark) v(.17f, 0f) else Color.Black.copy(alpha = .13f)),
-        b.copy(glass = true, hair = if (dark) v(.1f, 0f) else Color.Black.copy(alpha = .07f), cell = v(.07f, .5f), cellNow = v(.13f, .86f), past = nv(if (dark) 72 else 38), plate = if (dark) Color.Black.copy(alpha = .28f) else n(19), plateOn = if (dark) Color.Black.copy(alpha = .4f) else n(26), sheet = n(if (dark) 12 else 95),
+        b.copy(glass = true, hair = if (dark) v(.1f, 0f) else Color.Black.copy(alpha = .07f), cell = v(.07f, .5f), cellNow = v(.13f, .86f), past = nv(if (dark) 72 else 38), sheet = n(if (dark) 12 else 95),
             glows = if (dark) listOf(g(37, gl[0], .6f), g(31, gl[1], .5f), g(34, gl[2], .46f)) else listOf(g(80, gl[0], .75f), g(86, gl[1], .7f), g(83, gl[2], .62f))),
     )
 }

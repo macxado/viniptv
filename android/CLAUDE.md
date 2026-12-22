@@ -6,7 +6,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) + Media3. Una sola APK para mó
 - `data/Header.kt`, `data/Ink.kt` y `ui/Groups.kt`: calidad leída del archivo, logos aclarados y gestor de grupos. Mismas reglas que `../app/js/header.js`, `ink.js` y `F.grp`.
 - El estado de la búsqueda y de la videoteca se crea en `Root`, por encima del reproductor: si baja de ahí, se pierde al volver de un canal.
 - `data/Cast.kt` y `data/CastServer.kt`: transmitir a Chromecast, sin los servicios de Google (protocolo CASTV2 propio, receptor predeterminado `CC1AD845`). El receptor nunca habla con el proveedor: pide todo a un servidor local con una clave en la ruta que solo sirve direcciones registradas. Un MPEG-TS continuo se trocea en HLS (`Cutter`): solo salen paquetes de vídeo y audio completos, con las marcas de tiempo cosidas tras cada corte y el hueco de audio relleno (`Tone`); un fotograma a medias para la reproducción. En `Playback`, transmitir es otro motor con los mismos reintentos y copias. Al pausar un directo se suelta al proveedor, y lo que falle en el receptor no cuenta hasta que se reanuda.
-- `data/Downloads.kt`, `ui/Downloads.kt` y `sys/DownloadService.kt`: películas y series sin conexión, en `datos/descargas`. Van de una en una; un `.parte` se retoma con `Range` y un HLS se une trozo a trozo. Si la cuenta admite una sola conexión, reproducir algo del proveedor la pausa (`hold`) y al terminar sigue. El nombre del archivo no lleva nada de la cuenta. Las descargas no se sincronizan y se conservan aunque se quite la lista.
+- `data/Downloads.kt`, `ui/Downloads.kt` y `sys/DownloadService.kt`: películas y series sin conexión, en `datos/descargas`. Van de una en una; un `.parte` se retoma con `Range` y un HLS se une trozo a trozo. Si la cuenta admite una sola conexión, reproducir algo del proveedor la pausa (`hold`) y al terminar sigue. Cada una lleva su señal de parada (`Turn`): interrumpir el hilo no basta. El nombre del archivo no lleva nada de la cuenta. Las descargas no se sincronizan y se conservan aunque se quite la lista.
 - `sys/CastService.kt`: mantiene la transmisión con la pantalla apagada y pone el aviso con los controles.
 - `SteadyTs.kt`: reabre por debajo un directo MPEG-TS cortado y descarta lo que el servidor repite.
 - **Este código es también el de Windows** (`../windows`). Lo que dependa de Android va en `sys/` (o en `App.kt`, `MainActivity.kt`, `Playback.kt`, `SteadyTs.kt`), nunca suelto en `ui/` o `data/`: allí no compilaría. Al terminar, compila las dos.
@@ -39,14 +39,14 @@ Identidad de `../DESIGN.md`. De serie, Medianoche oscuro: el latón solo marca �
 
 - En Cristal, las tarjetas son translúcidas sobre `Modifier.page()` y lo que flota usa `Modifier.float()`, con desenfoque real (Haze) en Android 12 o posterior. Una pantalla completa nunca pinta `color.surface`: usa `page()`.
 - Lo que va sobre el vídeo se envuelve en `OnVideo { }`, siempre oscuro. El vídeo a pantalla completa no se puede desenfocar: tinte denso.
-- Los logos van siempre sobre `brand.plate`, oscura también en modo claro.
+- Los logos de canal van sin ficha. `ChannelLogo` elige la versión según `brand.light` (lo que hay detrás es claro), que `Lit` invierte al enfocar.
 - **Menús de la tele** (`Rail`, `TvSheet`, grupos y listas): `pane()` e `InPane` para el panel, `glow()` para la elegida, `rememberFrost`/`FrostLayer` para el fondo. `Frost.kt` hace una foto pequeña de la pantalla con el vídeo y la desenfoca una vez: vale desde Android 8. Solo en los temas translúcidos; en los lisos, panel opaco y velo. El menú principal y los grupos comparten foto y panel (`TvMain`): al pasar de uno a otro solo cambian el tamaño y el contenido. No des a cada uno su fondo: entre medias se vería la pantalla nítida. El desenfoque crece fundiendo tres fotos (`FrostLayer`). `brand.blur` es el ajuste «Desenfoque».
 - La barra flotante del móvil dibuja los iconos dos veces, recortados por la marca (`cut`): no animes su color aparte o quedan ilegibles a medio cambio.
 - Al arrastrar una fila no cambies su cadena de modificadores (`Groups.kt`, `Sorter`): se cortaría el gesto. Lo que Atrás deba cancelar primero va en `m.drop`.
 - En la tele el foco lo pinta `focusFill`/`Lit`. Las funciones de `remote { }` llevan `@DontMemoize`: sin él el mando actúa con datos viejos.
 
 - Onda solo en lo que está sonando (`PlayingWave`); el resto de medidores, lisos (`Meter`).
-- Forma: lo activo se redondea del todo (píldora elegida, logo del canal en marcha). El botón de reproducir pasa de círculo a cuadrado redondeado.
+- Forma: lo activo se redondea del todo (píldora elegida). El botón de reproducir pasa de círculo a cuadrado redondeado.
 - Movimiento con `MaterialTheme.motionScheme`; se respeta «Quitar animaciones».
 - El filete de «ahora» nunca cruza un título: el texto se coloca a su derecha o el filete se parte.
 - Toque mínimo de 48 dp.

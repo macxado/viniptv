@@ -76,6 +76,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
         item { pick("Modo", s.mode, listOf("dark" to "Oscuro", "light" to "Claro", "auto" to "El del sistema"), "Los controles del vídeo son siempre oscuros.") { v -> set { it.copy(mode = v) } } }
         item { ColorPicker(m) }
         item { pick("Vista de los canales", m.chView(tv), CH_VIEWS) { v -> set { it.copy(vch = v) } } }
+        item { pick("Vista de TV a la carta", s.vca, CA_VIEWS) { v -> set { it.copy(vca = v) } } }
         item { pick("Vista de películas y series", s.vvod, VOD_VIEWS) { v -> set { it.copy(vvod = v) } } }
         if (!tv && !PC) item { Toggle("Ocultar la barra de estado", s.noBar, "Se muestra al deslizar desde el borde superior.") { v -> set { it.copy(noBar = v) } } }
         item { Toggle("Desenfoque", s.blur, "Difumina el fondo de los menús en los temas translúcidos. Desactivarlo mejora el rendimiento.") { v -> set { it.copy(blur = v) } } }

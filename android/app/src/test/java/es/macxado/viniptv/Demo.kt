@@ -1,5 +1,6 @@
 package es.macxado.viniptv
 
+import coil3.request.transformations
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -36,7 +37,7 @@ class DemoNet(var fail: Int = 0) : Net {
             "" -> if ("player_api" in u) """{"user_info":{"auth":1,"status":"Active","exp_date":"1830000000","max_connections":"2","active_cons":1,"allowed_output_formats":["m3u8","ts"]},"server_info":{"timestamp_now":1700000000,"time_now":"2023-11-14 23:13:20"}}""" else ""
             "get_live_categories" -> cats(listOf("Generalistas", "Deportes", "Cine", "Infantil", "Documentales", "Música", "Noticias"), 10)
             "get_live_streams" -> (0 until 84).joinToString(",", "<br>Aviso de PHP\n[", "]") { i -> """{"num":${i + 1},"name":"${NAMES[i % 12]}${if (i > 11) " ${i / 12 + 1}" else ""}","stream_id":${1000 + i},"stream_icon":"${if (i % 7 != 5) "http://x/logo/${i % 12}.png" else ""}","epg_channel_id":null,"category_id":"${10 + i % 7}","tv_archive":${if (i % 3 == 0) 1 else 0},"tv_archive_duration":"7","custom":{"a":[1]}}""" }
-            "get_short_epg", "get_simple_data_table" -> epg(q("stream_id")!!.toInt() - 1000)
+            "get_short_epg" -> epg(q("stream_id")!!.toInt() - 1000); "get_simple_data_table" -> epg(q("stream_id")!!.toInt() - 1000, 4)
             "get_vod_categories" -> cats(listOf("Estrenos", "Drama", "Aventura", "Comedia"), 30)
             "get_vod_streams" -> (0 until 24).joinToString(",", "[", "]") { i -> """{"stream_id":${5000 + i},"name":"${FILMS[i % 12]}${if (i > 11) " II" else ""}","stream_icon":"http://x/poster/$i.jpg","rating":"${5 + i % 5}.${i % 10}","year":"${2010 + i % 15}","container_extension":"mkv"}""" }
             "get_series_categories" -> cats(listOf("Suspense", "Costa"), 50)
@@ -46,9 +47,9 @@ class DemoNet(var fail: Int = 0) : Net {
             else -> "[]"
         }
     }
-    private fun epg(id: Int): String {
-        val h = 1800; val now = System.currentTimeMillis() / 1000; var t = now / h * h - h * 8 - id % 3 * 600
-        return (0 until 40).joinToString(",", """{"epg_listings":[""", "]}") { i -> val d = listOf(h, 2 * h, 3 * h / 2, 3 * h)[(i * 7 + id) % 4]; val s = t; t += d
+    private fun epg(id: Int, past: Int = 0): String {
+        val h = 1800; val now = System.currentTimeMillis() / 1000; var t = now / h * h - h * 8 - id % 3 * 600 - past * 86_400
+        return (0 until 40 + past * 28).joinToString(",", """{"epg_listings":[""", "]}") { i -> val d = listOf(h, 2 * h, 3 * h / 2, 3 * h)[(i * 7 + id) % 4]; val s = t; t += d
             """{"start_timestamp":"$s","stop_timestamp":"$t","title":"${b(PROGS[(i * 5 + id * 3) % PROGS.size])}","description":"${b("Un recorrido por la costa y sus oficios, con quienes siguen saliendo al mar cada madrugada. Hoy, los últimos carpinteros de ribera.")}"}""" }
     }
     private fun b(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
@@ -68,7 +69,7 @@ fun scene(w: Int, h: Int, seed: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.
     p.shader = null; for (k in 0..3) { val q = android.graphics.Path(); var yy = h * (.52f + k * .12f); q.moveTo(0f, h.toFloat()); q.lineTo(0f, yy); var xx = 0f; while (xx < w) { xx += w / 6f; yy = h * (.5f + k * .12f + r.nextFloat() * .08f); q.lineTo(xx, yy) }; q.lineTo(w.toFloat(), h.toFloat()); q.close(); p.color = android.graphics.Color.argb(70 + k * 45, 12, 11, 10); c.drawPath(q, p) }
 }
 fun badge(i: Int): Bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888).apply {
-    val c = Canvas(this); val p = Paint(Paint.ANTI_ALIAS_FLAG); p.color = listOf(0xFFE6DFD2, 0xFF9FB4BC, 0xFFD08A6E, 0xFFB7C08E, 0xFFE0C27A, 0xFFB4A3C4)[i % 6].toInt()
+    val c = Canvas(this); val p = Paint(Paint.ANTI_ALIAS_FLAG); p.color = listOf(0xFFE6DFD2, 0xFF9FB4BC, 0xFFD08A6E, 0xFFB7C08E, 0xFFE0C27A, 0xFFB4A3C4)[i % 6].toInt(); if (i == 6) p.color = -1; if (i == 3) p.color = 0xFF000000.toInt()   // uno blanco y otro negro
     when (i % 4) { 0 -> c.drawCircle(60f, 60f, 44f, p); 1 -> c.drawRoundRect(12f, 34f, 108f, 86f, 14f, 14f, p); 2 -> c.drawPath(android.graphics.Path().apply { moveTo(60f, 14f); lineTo(108f, 104f); lineTo(12f, 104f); close() }, p); else -> { p.style = Paint.Style.STROKE; p.strokeWidth = 16f; c.drawCircle(60f, 60f, 38f, p) } }
     if (i % 4 < 2) { p.color = 0xFF14120F.toInt(); p.textSize = 40f; p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true; c.drawText(DemoNet.NAMES[i].take(1) + DemoNet.NAMES[i].substringAfter(' ', "").take(1), 60f, 74f, p) }
 }
@@ -77,7 +78,7 @@ const val DEMO = "demo"
 fun demoList() = Playlist(DEMO, "xtream", "Casa", "http://ejemplo.invalid:8080", "u", "p")
 fun demoModel(app: Application, net: Net = DemoNet(), list: Playlist? = demoList(), mail: String = ""): AppModel {
     val dir = File(app.cacheDir, "t" + System.nanoTime()); if (mail.isNotEmpty()) { dir.mkdirs(); File(dir, "cuenta.json").writeText("""{"token":"x","mail":"$mail"}""") }; val m = AppModel(es.macxado.viniptv.sys.Host(app), dir, OkHttpClient(), net)
-    SingletonImageLoader.setUnsafe(ImageLoader.Builder(app).components { add(FakeImageLoaderEngine.Builder().intercept({ it is String && "/logo/" in it }, { val i = Regex("(\\d+)\\.").find(it.request.data as String)!!.groupValues[1].toInt(); coil3.request.SuccessResult(badge(i).asImage(), it.request, coil3.decode.DataSource.MEMORY) })
+    SingletonImageLoader.setUnsafe(ImageLoader.Builder(app).components { add(FakeImageLoaderEngine.Builder().intercept({ it is String && "/logo/" in it }, { val i = Regex("(\\d+)\\.").find(it.request.data as String)!!.groupValues[1].toInt(); val b = it.request.transformations.fold(badge(i)) { x, t -> kotlinx.coroutines.runBlocking { t.transform(x, coil3.size.Size.ORIGINAL) } }; coil3.request.SuccessResult(b.asImage(), it.request, coil3.decode.DataSource.MEMORY) })
         .intercept({ it is String && "/poster/" in it }, { val i = Regex("(\\d+)\\.").find(it.request.data as String)!!.groupValues[1].toInt(); coil3.request.SuccessResult(scene(240, 360, i).asImage(), it.request, coil3.decode.DataSource.MEMORY) })
         .default { coil3.request.SuccessResult(scene(800, 450, 1).asImage(), it.request, coil3.decode.DataSource.MEMORY) }.build()) }.build())
     if (list != null) { m.store.savePlaylist(list); m.start(); until { m.src.live != null && m.busy == null || m.problem.isNotEmpty() } }

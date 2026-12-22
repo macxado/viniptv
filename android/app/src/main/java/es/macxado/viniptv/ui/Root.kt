@@ -93,7 +93,7 @@ private val backProgress = mutableFloatStateOf(0f)
         if (m.store.settings.playlists.isEmpty()) Welcome(m, wide) else Main(m, wide, twoPane, libs, search)
         AnimatedContent(m.pages.lastOrNull(), Modifier.fillMaxSize().then(if (m.pages.isEmpty()) Modifier else Modifier.graphicsLayer { val k = backProgress.floatValue; scaleX = 1f - k * .1f; scaleY = 1f - k * .1f; translationX = k * 24.dp.toPx(); shape = androidx.compose.foundation.shape.RoundedCornerShape((k * 32).dp); clip = k > 0f }),
             transitionSpec = { if (targetState != null) (slideInHorizontally(spatial) { it / 4 } + fadeIn(fx)) togetherWith fadeOut(fx) else fadeIn(fx) togetherWith (slideOutHorizontally(spatial) { it / 4 } + fadeOut(fx)) }, label = "pagina") { p ->
-            when (p) { is Page.Info -> InfoScreen(m, p, twoPane); is Page.Form -> FormScreen(m, p); is Page.Groups -> GroupsScreen(m, p); is Page.Past -> PastScreen(m, p); Page.Downloads -> DownloadsScreen(m); Page.Link -> LinkScreen(m); else -> {} }
+            when (p) { is Page.Info -> InfoScreen(m, p, twoPane); is Page.Form -> FormScreen(m, p); is Page.Groups -> GroupsScreen(m, p); is Page.Carta -> CartaScreen(m, p, twoPane); is Page.Past -> PastScreen(m, p, twoPane); Page.Downloads -> DownloadsScreen(m); Page.Link -> LinkScreen(m); else -> {} }
         }
     }
 }

@@ -66,6 +66,14 @@ class DownloadsTest {
         until { d.run?.id == d.of("L", MOVIE, "8")!!.id }; d.remove(listOf(d.of("L", MOVIE, "8")!!.id)); assertNull(d.run); slow = false; d.resume(listOf(a)); d.wait(); assertArrayEquals(film, File(d.path(d.of("L", MOVIE, "7"))!!).readBytes())
         assertTrue(asked.count { "/7.mkv" in it } == 2 && asked.last { "/7.mkv" in it }.split(' ')[1].toInt() > 0); until { File(dir, "descargas").list()!!.none { "-8" in it } } }
 
+    /** Borrar una descarga justo cuando empieza no deja archivos sueltos: ni el vídeo a medias ni la carátula. Se borra en muchos instantes, con el equipo ocupado. */
+    @Test fun borrarAlEmpezar() { slow = true; val d = new(); val f = File(dir, "descargas"); var busy = true; val load = List(6) { thread { while (busy) Math.sqrt(Math.random()) } }; val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(200) { i -> val id = "9$i"; d.add(listOf(movie(id, "movie/$id.mkv"))); while (d.run == null) main.idle(); val end = System.nanoTime() + i % 50 * 200_000L; while (System.nanoTime() < end) Thread.onSpinWait(); d.remove(listOf(d.of("L", MOVIE, id)!!.id)); assertNull(d.run) }
+        busy = false; load.forEach { it.join() }; repeat(60) { main.idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(10) }; assertEquals(emptyList<String>(), f.list().orEmpty().toList()) }
+
+    /** Borrarla y volver a añadirla enseguida: la nueva se baja entera. */
+    @Test fun borrarYRepetir() { slow = true; val d = new(); d.add(listOf(movie())); until { (d.run?.got ?: 0) > 100_000 }; d.remove(listOf(d.of("L", MOVIE, "7")!!.id)); slow = false; d.add(listOf(movie())); d.wait(); Thread.sleep(300); assertArrayEquals(film, File(d.path(d.of("L", MOVIE, "7"))!!).readBytes()) }
+
     /** Con una sola conexión, reproducir algo del proveedor corta la descarga; al terminar, continúa. */
     @Test fun cede() { slow = true; val d = new(); d.add(listOf(movie())); until { (d.run?.got ?: 0) > 200_000 }; assertTrue(d.hold(true)); assertNull(d.run); until { d.waiting.isNotEmpty() }; assertEquals(DlState.QUEUED, d.of("L", MOVIE, "7")!!.state)
         slow = false; d.hold(false); d.wait(); assertArrayEquals(film, File(d.path(d.of("L", MOVIE, "7"))!!).readBytes()) }

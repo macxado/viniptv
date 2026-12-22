@@ -81,10 +81,12 @@ svg { display: block; fill: currentColor; }
 .vl.foc > .grp.sel .n, .vl.foc > .grp.sel svg { color: #12100e; }
 
 /* Logos: ficha oscura neutra que no altera sus colores */
-.lg { position: absolute; border-radius: 10px; overflow: hidden; background: #1d1b18; text-align: center; font-weight: 600; color: #9c958a; letter-spacing: .04em; }
-.lg img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; padding: 8px 10px; object-fit: contain; background: #1d1b18; border-radius: inherit; }
+.lg { position: absolute; border-radius: 10px; overflow: hidden; text-align: center; font-weight: 600; color: #9c958a; letter-spacing: .04em; }
+.lg img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; padding: 4px 5px; object-fit: contain; border-radius: inherit; }
+.lg .f, .vl.foc > .c.sel .duo img, .row .chn.sel .duo img { visibility: hidden; } .vl.foc > .c.sel .duo .f, .row .chn.sel .duo .f { visibility: visible; }
+.vl.foc > .c.sel .lg, .row .chn.sel .lg { color: #6b6459; }
+.lg.poster, .vl.foc > .c.sel .lg.poster { background: #1d1b18; color: #9c958a; }
 .lg.poster img { object-fit: cover; padding: 0; }
-.side .lg, .side .lg img { background-color: #22201c; }
 /* Favorito: estrella marfil sobre un disco de laca, en canales y carátulas */
 .fv { position: absolute; width: 32px; height: 32px; padding: 7px; border-radius: 16px; background: #12100e; color: #efe9df; } .fv svg { width: 18px; height: 18px; }
 
@@ -195,6 +197,8 @@ svg { display: block; fill: currentColor; }
 .ct .no { position: absolute; right: 18px; top: 14px; line-height: 32px; font-size: 24px; color: #847e73; } .ct .no svg { width: 24px; height: 32px; }
 .ct .nm { position: absolute; left: 16px; right: 16px; top: 94px; line-height: 38px; font-size: 28px; font-weight: 600; } .ct .pg { position: absolute; left: 16px; right: 16px; top: 131px; line-height: 32px; font-size: 24px; }
 .ct .bar { position: absolute; left: 16px; right: 16px; bottom: 10px; height: 3px; } .ct .bar i { height: 3px; } .ct .nx { display: none; }
+.cc .lg { left: 12px; top: 12px; width: 204px; height: 112px; line-height: 112px; font-size: 38px; } .cc .fv { left: auto; right: 20px; top: 20px; } .cc .nm { left: 18px; right: 14px; top: 134px; line-height: 34px; font-size: 26px; }
+.cr .lg { left: 14px; top: 13px; width: 132px; height: 81px; line-height: 81px; font-size: 30px; } .cr .fv { left: auto; right: 26px; top: 37px; } .cr .nm { left: 174px; right: 80px; top: 15px; line-height: 42px; font-size: 31px; } .cr .dy { position: absolute; left: 174px; right: 80px; top: 57px; line-height: 34px; font-size: 26px; }
 .cl.play .nm, .ct.play .nm { color: #c8a46a; } .vl.foc > .cl.sel .nm, .vl.foc > .ct.sel .nm { color: #12100e; } .vl.foc > .cl.sel .no, .vl.foc > .ct.sel .no { color: #6b6459; } .vl.foc > .cl.sel .no.on, .vl.foc > .ct.sel .no.on { color: #8a6a35; }
 .vl.foc > .cl.sel .bar, .vl.foc > .ct.sel .bar { background: rgba(18,16,14,.14); } .vl.foc > .cl.sel .bar i, .vl.foc > .ct.sel .bar i { background: #8a6a35; }
 .big { position: absolute; right: 60px; top: 50px; border-radius: 16px; padding: 18px 44px; font-size: 64px; font-weight: 600; line-height: 76px; text-align: right; max-width: 900px; }
@@ -260,9 +264,9 @@ svg { display: block; fill: currentColor; }
 .plc h3 { font-size: 36px; line-height: 46px; margin-bottom: 4px; }
 .sts { margin: 16px 0 12px; font-size: 0; } .sts div { display: inline-block; width: 250px; } .sts b { display: block; font-size: 36px; line-height: 44px; font-weight: 600; } .sts span { display: block; }
 .ginf { position: absolute; left: 652px; top: 84px; width: 1160px; font-size: 26px; line-height: 40px; }
-.past .ginf { left: 690px; top: 48px; }
-.pg .h { position: absolute; left: 28px; top: 0; width: 170px; line-height: 104px; font-size: 32px; color: #c8a46a; } .pg .n { position: absolute; left: 200px; right: 32px; top: 14px; line-height: 42px; font-size: 31px; } .pg .k { position: absolute; left: 200px; right: 32px; top: 56px; line-height: 34px; font-size: 25px; }
-.pg.now .h { color: #efe9df; } .vl.foc > .pg.sel .h, .vl.foc > .pg.sel .n { color: #12100e; } .vl.foc > .pg.sel .k { color: #6b6459; }
+.past .ginf { left: 652px; top: 36px; font-size: 46px; line-height: 56px; font-weight: 600; } .past .ginf.days { top: 94px; font-size: 27px; line-height: 40px; font-weight: 500; }
+.pg .h { position: absolute; left: 28px; top: 0; width: 170px; line-height: 104px; font-size: 32px; } .pg .h { top: 14px; line-height: 42px; font-weight: 600; } .pg .e { position: absolute; left: 28px; top: 56px; line-height: 34px; font-size: 25px; } .pg .n { position: absolute; left: 200px; right: 32px; top: 14px; line-height: 42px; font-size: 31px; } .pg .k { position: absolute; left: 200px; right: 32px; top: 56px; line-height: 34px; font-size: 25px; }
+.pg.now .h { color: #c8a46a; } .vl.foc > .pg.sel .h, .vl.foc > .pg.sel .n { color: #12100e; } .vl.foc > .pg.now.sel .h { color: #8a6a35; } .vl.foc > .pg.sel .k { color: #6b6459; }
 .gk .n { position: absolute; left: 92px; right: 290px; line-height: 86px; font-size: 31px; } .gk .k { position: absolute; right: 92px; line-height: 86px; font-size: 26px; } .gk .mvh { position: absolute; right: 24px; top: 23px; width: 40px; height: 40px; } .gk .mvh svg { position: absolute; left: 0; top: 0; margin: 0; width: 40px; height: 40px; fill: currentColor; }
 .gk .ck { position: absolute; left: 28px; top: 26px; width: 34px; height: 34px; border-radius: 9px; background: #efe9df; } .gk .ck:after { content: ''; position: absolute; left: 12px; top: 5px; width: 7px; height: 15px; border: solid #12100e; border-width: 0 4px 4px 0; -webkit-transform: rotate(45deg); transform: rotate(45deg); }
 /* Grupo cogido para moverlo: los demás se apagan y se apartan */
@@ -425,8 +429,8 @@ svg { display: block; fill: currentColor; }
 .veil { z-index: 3; background: rgba(13,12,11,.5); }
 .ui .row .chn, .ui .row .pr { background: #161412; } .ui .row .pr.now { background: #24211d; } .ui .row .pr.past, .ui .row .pr.gap { background: #100f0d; } .ui .row .soft { background: #2a2622; }
 .ui .row .chn.sel, .ui .row .pr.sel { background: #efe9df; color: #12100e; }
-.ui .vl > .c.cl, .ui .vl > .c.ct, .ui .vl > .c.pl, .ui .vl > .c.ep { background: #161412; } .ui .vl > .c.cl.sel, .ui .vl > .c.ct.sel, .ui .vl > .c.pl.sel, .ui .vl > .c.ep.sel { background: #24211d; }
-.ui .vl.foc > .c.cl.sel, .ui .vl.foc > .c.ct.sel, .ui .vl.foc > .c.pl.sel, .ui .vl.foc > .c.ep.sel { background: #efe9df; }
+.ui .vl > .c.cl, .ui .vl > .c.ct, .ui .vl > .c.pl, .ui .vl > .c.pg, .ui .vl > .c.ep { background: #161412; } .ui .vl > .c.cl.sel, .ui .vl > .c.ct.sel, .ui .vl > .c.pl.sel, .ui .vl > .c.pg.sel, .ui .vl > .c.ep.sel { background: #24211d; }
+.ui .vl.foc > .c.cl.sel, .ui .vl.foc > .c.ct.sel, .ui .vl.foc > .c.pl.sel, .ui .vl.foc > .c.pg.sel, .ui .vl.foc > .c.ep.sel { background: #efe9df; }
 .ui .vl.foc > .c.po.sel .lg { box-shadow: 0 0 0 4px #efe9df, 0 18px 40px rgba(0,0,0,.65); }
 .ui .btn { background: #24211d; } .ui .btn.sel { background: #efe9df; } .ui .btn.bad.sel { background: #e8a29a; }
 .ui .ib.lit { background: rgba(47,43,38,.9); } .ui .ib.sel { background: #efe9df; }
@@ -460,9 +464,10 @@ body.th-glass { color: #fff; }
 .th-glass .grp .n { color: #d1d1d6; }
 .th-glass .grp.act .n { color: #fff; }
 .th-glass .vl.foc > .grp.sel .n, .th-glass .vl.foc > .grp.sel svg { color: #000; }
-.th-glass .lg, .th-glass .lg img { background-color: #2c2c2e; }
+.th-glass .lg.poster { background-color: #2c2c2e; }
 .th-glass .lg { color: #a1a1a6; }
-.th-glass .side .lg, .th-glass .side .lg img { background-color: #3a3a3c; }
+/* En los paneles de cristal la elegida no se vuelve clara: el logo no cambia */
+.th-glass .side .vl.foc > .c.sel .duo img { visibility: visible; } .th-glass .side .vl.foc > .c.sel .duo .f { visibility: hidden; } .th-glass .side .vl.foc > .c.sel .lg { color: #d1d1d6; }
 .th-glass .fv { background: #000; color: #fff; }
 .th-glass .pv .msg { background: #1c1c1e; color: #d1d1d6; }
 .th-glass .info .ch { color: #a1a1a6; }
@@ -505,9 +510,9 @@ body.th-glass { color: #fff; }
 .th-glass .vl.foc > .po.sel .nm { color: #fff; }
 .th-glass .po .bar { background: rgba(0,0,0,.6); }
 .th-glass .po .st { background: rgba(0,0,0,.7); color: #fff; }
-.th-glass .vl > .c.cl, .th-glass .vl > .c.ct, .th-glass .vl > .c.pl { background: #1c1c1e; }
-.th-glass .vl > .c.cl.sel, .th-glass .vl > .c.ct.sel, .th-glass .vl > .c.pl.sel { background: #2c2c2e; }
-.th-glass .vl.foc > .c.cl.sel, .th-glass .vl.foc > .c.ct.sel, .th-glass .vl.foc > .c.pl.sel { background: #fff; }
+.th-glass .vl > .c.cl, .th-glass .vl > .c.ct, .th-glass .vl > .c.pl, .th-glass .vl > .c.pg { background: #1c1c1e; }
+.th-glass .vl > .c.cl.sel, .th-glass .vl > .c.ct.sel, .th-glass .vl > .c.pl.sel, .th-glass .vl > .c.pg.sel { background: #2c2c2e; }
+.th-glass .vl.foc > .c.cl.sel, .th-glass .vl.foc > .c.ct.sel, .th-glass .vl.foc > .c.pl.sel, .th-glass .vl.foc > .c.pg.sel { background: #fff; }
 .th-glass .cl .no, .th-glass .ct .no { color: #8e8e93; }
 .th-glass .vl.foc > .cl.sel .nm, .th-glass .vl.foc > .ct.sel .nm, .th-glass .vl.foc > .pl.sel .nm { color: #000; }
 .th-glass .vl.foc > .cl.sel .no, .th-glass .vl.foc > .ct.sel .no, .th-glass .vl.foc > .pl.sel .sb, .th-glass .vl.foc > .pl.sel .st { color: #48484a; }

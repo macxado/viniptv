@@ -17,7 +17,7 @@ class PaletteTest {
             fun need(n: String, fg: Color, bg: Color, min: Double) = floors.forEach { f -> val under = bg.compositeOver(f); val r = Tones.contrast(fg.compositeOver(under), under); if (r < min) bad += "$t ${if (dark) "oscuro" else "claro"} ${sd?.let(Tones::hex) ?: "tema"} $n %.2f".format(r) }
             val clear = Color.Transparent
             need("texto", c.onSurface, clear, 7.0); need("texto en tarjeta", c.onSurface, b.cellNow, 7.0); need("segundo", c.secondary, b.cell, 4.5); need("tercero", c.onSurfaceVariant, clear, 4.5); need("tercero en tarjeta", c.onSurfaceVariant, b.cell, 4.5); need("pasado", b.past, clear, 3.0)
-            need("botón", c.onPrimary, c.primary, 4.5); need("foco", c.onPrimary, b.focus, 4.5); need("foco se distingue", b.focus, b.cell, 3.0); need("ahora", b.now, clear, 3.0); need("ahora en el foco", b.nowOnLight, b.focus, 3.0); need("etiqueta de hora", c.onTertiary, b.now, 4.5); need("error", c.error, clear, 4.5); need("hoja", c.onSurfaceVariant, b.sheet, 4.5); need("logo", Color(0xFFA8A29A), b.plate, 4.5) }
+            need("botón", c.onPrimary, c.primary, 4.5); need("foco", c.onPrimary, b.focus, 4.5); need("foco se distingue", b.focus, b.cell, 3.0); need("ahora", b.now, clear, 3.0); need("ahora en el foco", b.nowOnLight, b.focus, 3.0); need("etiqueta de hora", c.onTertiary, b.now, 4.5); need("error", c.error, clear, 4.5); need("hoja", c.onSurfaceVariant, b.sheet, 4.5) }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
     /** Los colores del arranque se escriben aquí a partir de los temas: si cambia un tema, se repite la prueba y listo. */
