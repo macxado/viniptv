@@ -2,6 +2,22 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.8.1
+
+### Cambios
+
+- Windows: la interfaz crece con la ventana y se recoloca al cambiar su tamaño.
+- Windows: la ventana flotante solo se abre cuando tú quieres, con su botón o la tecla P.
+- Windows: el menú lateral va centrado y Ajustes se reparte en columnas.
+- Android: en tablets, el menú lateral va centrado y Ajustes aprovecha todo el ancho.
+
+### Arreglado
+
+- Windows: pulsar en otra pantalla ya no quita la pantalla completa.
+- Windows: la app ya no se bloquea al volver de la ventana flotante.
+- Windows: la ventana flotante se puede mover y el vídeo la llena entera.
+- Windows: con un tema translúcido, la app ya no se cierra al estrechar la ventana.
+
 ## 2.8.0
 
 ### Nuevo

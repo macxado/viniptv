@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -44,7 +45,7 @@ fun notesFor(body: String, me: String): String { val out = ArrayList<String>()
     return out.mapIndexed { i, l -> if (i > 0 && !l.startsWith("•")) "\n$l" else l }.joinToString("\n").take(1500) }
 
 /**
- * Actualizaciones sin tienda: mira la última versión publicada en GitHub, la descarga y se la entrega al instalador del sistema.
+ * Actualizaciones sin tienda: busca en GitHub la última versión que traiga el archivo de esta app (cada publicación lleva solo las que cambian), la descarga y se la entrega al instalador del sistema.
  * Solo se instala si el archivo coincide con la suma que publica GitHub. Además, Android exige que lleve la misma firma que la app instalada.
  */
 class Update(private val host: Host, http: OkHttpClient, private val scope: CoroutineScope, private val me: () -> String = { "Android" }, private val now: String = BuildConfig.VERSION_NAME, private val api: String = BuildConfig.NOVEDADES) {
@@ -72,9 +73,10 @@ class Update(private val host: Host, http: OkHttpClient, private val scope: Coro
             checked = System.currentTimeMillis(); if (r == null) { state = S.IDLE; found = null } else { state = if (was == S.READY && found?.v == r.v) S.READY else S.NEW; found = r; then(r) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Buscar actualizaciones", e); state = S.ERROR; error = "No se pudo comprobar. Revisa la conexión" }
     } }
-    /** Nulo si no hay nada posterior o no trae archivo para este sistema con su suma. */
-    internal fun read(t: String): Release? { val a = json.decodeFromString(Answer.serializer(), t); val v = a.tag_name.removePrefix("v"); if (a.draft || a.prerelease || !newer(v, now)) return null
-        val f = a.assets.firstOrNull { it.name.endsWith(host.packageEnd) } ?: return null; val sha = f.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase() ?: return null
+    /** [t] es la lista de versiones publicadas. Nulo si ninguna posterior trae archivo para este sistema con su suma. */
+    internal fun read(t: String): Release? { var a: Answer? = null; var v = now
+        for (x in json.decodeFromString(ListSerializer(Answer.serializer()), t)) { val n = x.tag_name.removePrefix("v"); if (!x.draft && !x.prerelease && newer(n, v) && x.assets.any { it.name.endsWith(host.packageEnd) }) { a = x; v = n } }
+        val f = (a ?: return null).assets.first { it.name.endsWith(host.packageEnd) }; val sha = f.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase() ?: return null
         return Release(v, notes(a.body.orEmpty()), f.browser_download_url, f.size, sha) }
     private fun notes(b: String) = notesFor(b, me())
 

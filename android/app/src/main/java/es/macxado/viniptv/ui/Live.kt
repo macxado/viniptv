@@ -45,13 +45,14 @@ val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boole
 
 @Composable fun LiveScreen(m: AppModel, wide: Boolean, bottom: androidx.compose.ui.unit.Dp) {
     val now = rememberNow(); val live = m.pb.play?.takeIf { it.mode != Mode.VOD }
-    if (wide) Row(Modifier.fillMaxSize().topPadding()) {
-        Column(Modifier.weight(.44f).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) {
+    if (wide) BoxWithConstraints { val k = ((maxWidth.value - 1200f) / 800f).coerceIn(0f, 1f) * .08f      // cuanto más ancha, más sitio para el vídeo
+      Row(Modifier.fillMaxSize().topPadding()) {
+        Column(Modifier.weight(.44f + k).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) {
             if (live != null) { Preview(m, Modifier.clip(MaterialTheme.shapes.extraLarge)); NowBlock(m, now, Modifier.padding(top = 4.dp), long = true) }
-            else Blank("Directo", if (PC) "Elige un canal. Púlsalo otra vez para ampliarlo a toda la ventana." else "Elige un canal. Púlsalo otra vez para verlo a pantalla completa.")
+            else Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(MaterialTheme.shapes.extraLarge).background(brand.cell), Alignment.Center) { Blank("Directo", if (PC) "Elige un canal. Púlsalo otra vez para ampliarlo a toda la ventana." else "Elige un canal. Púlsalo otra vez para verlo a pantalla completa.") }
         }
-        Column(Modifier.weight(.56f).fillMaxHeight()) { Filters(m, true); Channels(m, now, bottom) }
-    } else Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(.56f - k).fillMaxHeight()) { Filters(m, true); Channels(m, now, bottom) }
+    } } else Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(live != null, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
             Column(Modifier.background(color.surfaceContainerLowest)) { Spacer(Modifier.topPadding()); if (live != null) { Preview(m, Modifier); NowBlock(m, now) } }
         }

@@ -6,6 +6,10 @@ La misma app que en Android: `build.gradle.kts` compila `../android/app/src/main
 - `Mpv.kt`: puente con libmpv por JNA. mpv pinta cada fotograma en memoria y la app lo dibuja como una imagen, así que nada se superpone al vídeo. **Todo bloque de memoria que se pase a mpv debe seguir referenciado**: Java lo libera en cuanto nadie lo nombra y falla al azar (`PlaybackTest.arrancaSiempre`).
 - `MpvPlayback.kt`: la clase `Playback`, con la misma interfaz y las mismas reglas que la de Android.
 - `PlayerPc.kt`: reproductor con ratón y teclado, y hojas de opciones. `Main.kt`: ventanas, atajos, instancia única. `Win.kt`: barra de título, pantalla encendida.
+- **Pantalla completa:** `Win.full` quita el marco y da a la ventana el tamaño de la pantalla. No uses `WindowPlacement.Fullscreen` en Windows: la de Java es exclusiva, se minimiza al pulsar en otra pantalla y, si se oculta, la ventana queda muerta. `Win.settle` repite el tamaño anterior al salir.
+- **Ventana flotante** (`MiniWindow`): solo a mano. `Win.Grab` la mueve en píxeles reales. `Win.fit` vigila que el dibujo llene la ventana: entre pantallas con distinta escala, Java no lo ajusta (JDK-8296633). Al volver, el foco va al componente que lo tenía; dárselo a la ventana deja el teclado sin efecto.
+- **Tamaño de la interfaz:** `MainWindow` aumenta la densidad según la ventana (`grow`). No hay medidas distintas por pantalla: se reparte con el ancho disponible (`BoxWithConstraints`), y Ajustes usa de una a tres columnas (`Columns`).
+- Haze no se usa aquí (`float`, `behind`): la 1.7.2 no va con Compose 1.13 y cierra la app.
 - `SheetHost` (`PlayerPc.kt`): con un panel abierto el teclado no sale de él y ninguna opción está elegida de entrada, para que Intro no actúe en lo de detrás (`SheetTest`).
 - `src/shim`: las pocas clases de Android que usa el código común.
 - `src/main/resources/font`: Geist con un archivo por grosor, sacados de la variable de Android con fontTools (`wght=400…700`). Con la variable, Windows engordaba la letra a mano.
@@ -17,7 +21,8 @@ La misma app que en Android: `build.gradle.kts` compila `../android/app/src/main
 - `./construir.sh test`: pruebas del reproductor con el mpv de Linux y vídeos hechos con ffmpeg.
 - `CastTest`: transmisión de punta a punta con un receptor inventado; prueba también el código de Android (`data/Cast*.kt`).
 - `./construir.sh instalador`: `build/VINIPTV-X.Y.Z-windows.exe`, desde Linux. Java y mpv se descargan con la suma fijada en `herramientas/instalador.sh`.
-- `./construir.sh -Pnovedades=http://…/latest reunir`: servidor de versiones de prueba.
+- `./construir.sh -Pnovedades=http://… reunir`: servidor de versiones de prueba (una lista, como la de GitHub).
+- La versión es propia de Windows: `appVersion` en `build.gradle.kts`.
 - La imagen de Docker trae Wine 11 para abrir el `.exe`. El Wine de Ubuntu (9.0) no vale: le faltan funciones de red.
 
 ## Límites

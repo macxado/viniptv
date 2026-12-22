@@ -22,13 +22,13 @@ android {
         applicationId = "es.macxado.viniptv"
         minSdk = 26
         targetSdk = 36
-        // La misma versión que la app de Samsung (app/config.xml): si no coinciden, empaquetar.py falla. 2.6.0 → 20600.
-        versionName = "2.8.0"
+        // Cada app lleva su versión: solo sube la de la que cambia. 2.6.0 → 20600.
+        versionName = "2.8.1"
         versionCode = versionName!!.split(".").fold(0) { a, n -> a * 100 + n.toInt() }
         // Servidor de cuentas. Para pruebas: -Pcuenta=http://…
         buildConfigField("String", "CUENTA", "\"" + (findProperty("cuenta") ?: "https://viniptv.macxado.wtf") + "\"")
-        // Última versión publicada. Para pruebas: -Pnovedades=http://…
-        buildConfigField("String", "NOVEDADES", "\"" + (findProperty("novedades") ?: "https://api.github.com/repos/macxado/viniptv/releases/latest") + "\"")
+        // Versiones publicadas: la app busca la última que traiga su archivo. Para pruebas: -Pnovedades=http://…
+        buildConfigField("String", "NOVEDADES", "\"" + (findProperty("novedades") ?: "https://api.github.com/repos/macxado/viniptv/releases?per_page=20") + "\"")
         // Chromecast de mentira para el emulador, que no ve la red: -Preceptor=10.0.2.2:8009
         buildConfigField("String", "RECEPTOR", "\"" + (findProperty("receptor") ?: "") + "\"")
     }

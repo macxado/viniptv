@@ -38,7 +38,7 @@ import kotlin.math.max
 val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
 @Composable fun rememberHaze(): HazeState = rememberHazeState(blurEnabled = canBlur())
 /** Marca lo que se verá desenfocado bajo las piezas flotantes. Debe incluir el fondo ([page]): si no, los brillos se pierden y la pieza sale casi negra. */
-@Composable fun Modifier.behind(h: HazeState): Modifier = if (brand.glass) hazeSource(h) else this
+@Composable fun Modifier.behind(h: HazeState): Modifier = if (brand.glass && !PC) hazeSource(h) else this
 
 private fun DrawScope.backdrop(base: Color, glows: List<Color>) {
     drawRect(base); if (glows.isEmpty()) return; val m = max(size.width, size.height)
@@ -52,11 +52,11 @@ fun DrawScope.backdropAt(x: Float, y: Float, w: Float, h: Float, base: Color, gl
 /** Canto de cristal: más luz arriba a la izquierda, como en el borde de un vaso. */
 @Composable fun edge(): BorderStroke { val d = brand.dark; val w = Color.White; return BorderStroke(1.dp, Brush.linearGradient(listOf(w.copy(alpha = if (d) .42f else .95f), w.copy(alpha = if (d) .07f else .35f), w.copy(alpha = if (d) .2f else .7f)))) }
 
-/** Pieza flotante. [clear] es casi transparente; [dense] es para lo que puede tener vídeo debajo. En los temas lisos es un relleno opaco con filete. */
+/** Pieza flotante. En el ordenador, sin desenfoque: Haze 1.7.2 no va con su versión de Compose y cerraba la app. [clear] es casi transparente; [dense] es para lo que puede tener vídeo debajo. En los temas lisos es un relleno opaco con filete. */
 @Composable fun Modifier.float(shape: Shape, state: HazeState? = LocalHaze.current, clear: Boolean = false, dense: Boolean = false, rest: Color = brand.sheet): Modifier {
     val b = brand; if (!b.glass) return clip(shape).background(rest).border(1.dp, color.outlineVariant.copy(alpha = .6f), shape)
     val s = b.sheet; val a = if (dense) .78f else if (clear) (if (b.dark) .29f else .38f) else if (b.dark) .56f else .66f
-    val m = clip(shape); return (if (state == null) m.background(s.copy(alpha = if (dense) .84f else .94f))
+    val m = clip(shape); return (if (state == null || PC) m.background(s.copy(alpha = if (dense) .84f else .94f))
         else m.hazeEffect(state, HazeStyle(color.background, listOf(HazeTint(s.copy(alpha = a))), if (clear) 20.dp else 32.dp, .04f, HazeTint(s.copy(alpha = .94f))))).border(edge(), shape)
 }
 /** Panel de un menú de la tele. En los temas translúcidos, cristal: [a] es su opacidad, menor si detrás hay un fondo ya desenfocado por [FrostLayer]. En los lisos, opaco. */

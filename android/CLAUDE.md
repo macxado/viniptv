@@ -32,7 +32,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) + Media3. Una sola APK para mó
 - Media3 va en la misma versión que `org.jellyfin.media3:media3-ffmpeg-decoder` (audio AC-3, E-AC-3, MP2, DTS por software; GPL-3.0).
 - Material 3 se queda en 1.5.0-alpha18 mientras compileSdk sea 36: la 1.5.0 pide Android 37 y AGP 9.1.
 - El registro de errores nunca muestra usuarios ni contraseñas (`Log.clean`).
-- La versión es la misma que la de Samsung: `versionName` en `app/build.gradle.kts`; `versionCode` se calcula de ella.
+- La versión es propia de Android: `versionName` en `app/build.gradle.kts`; `versionCode` se calcula de ella. Solo sube si cambia algo aquí.
 
 ## Diseño
 

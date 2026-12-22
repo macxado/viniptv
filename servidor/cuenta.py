@@ -61,20 +61,20 @@ class Bd:
 bd = None
 
 class Version:
-    """Última versión publicada en GitHub. Un hilo la mira cada CADA segundos y guarda los enlaces directos: la web siempre ofrece los más recientes y nadie espera a GitHub.
-    Solo cambia cuando están los tres archivos. Si GitHub falla, sigue la anterior, también tras reiniciar (version.json)."""
-    REPO = 'macxado/viniptv'; FIN = {'apk': '.apk', 'wgt': '.wgt', 'exe': '-windows.exe'}; API = os.environ.get('NOVEDADES', f'https://api.github.com/repos/{REPO}/releases/latest'); CADA = int(os.environ.get('CADA', 300))
+    """Última versión de cada app publicada en GitHub: cada publicación trae solo las que cambian. Un hilo la mira cada CADA segundos y guarda los enlaces directos: la web siempre ofrece los más recientes y nadie espera a GitHub.
+    Si GitHub falla, sigue la anterior, también tras reiniciar (version.json)."""
+    REPO = 'macxado/viniptv'; FIN = {'apk': '.apk', 'wgt': '.wgt', 'exe': '-windows.exe'}; API = os.environ.get('NOVEDADES', f'https://api.github.com/repos/{REPO}/releases?per_page=20'); CADA = int(os.environ.get('CADA', 300))
     def __init__(self, d):
         self.f = os.path.join(d, 'version.json'); self.d = None; self.etag = ''
-        try: self.d = json.load(open(self.f))
-        except (OSError, ValueError): pass
-    def lee(self, r):
-        a = {}
-        for k, fin in self.FIN.items():
-            x = next((x for x in r['assets'] if x['name'].endswith(fin) and x.get('state', 'uploaded') == 'uploaded'), None)
-            if not x or not x['browser_download_url'].startswith(f'https://github.com/{self.REPO}/releases/download/'): return None
-            a[k] = {'url': x['browser_download_url'], 'mb': x['size'] / 1048576}
-        return {'v': re.sub(r'[^0-9.]', '', r['tag_name']), 'fecha': r['published_at'][:10], 'a': a}
+        try: self.d = json.load(open(self.f)); self.d = {'a': {k: {'v': self.d.get('v'), 'fecha': self.d.get('fecha'), **x} for k, x in self.d['a'].items()}}      # hasta la 2.8.0, una versión para todas
+        except (OSError, ValueError, KeyError): self.d = None
+    def lee(self, rs):
+        a = dict(self.d['a']) if self.d else {}; num = lambda r: [int(n) for n in re.findall(r'\d+', r['tag_name'])]
+        for r in sorted((r for r in rs if not r.get('draft') and not r.get('prerelease')), key=num):      # de la más antigua a la más nueva: se queda la última que traiga cada archivo
+            for k, fin in self.FIN.items():
+                x = next((x for x in r['assets'] if x['name'].endswith(fin) and x.get('state', 'uploaded') == 'uploaded'), None)
+                if x and x['browser_download_url'].startswith(f'https://github.com/{self.REPO}/releases/download/'): a[k] = {'v': re.sub(r'[^0-9.]', '', r['tag_name']), 'fecha': r['published_at'][:10], 'url': x['browser_download_url'], 'mb': x['size'] / 1048576}
+        return {'a': a} if len(a) == len(self.FIN) else None
     def mira(self):
         h = {'User-Agent': 'viniptv', 'Accept': 'application/vnd.github+json', **({'If-None-Match': self.etag} if self.etag else {})}      # con la etiqueta, lo que no ha cambiado no gasta consultas
         try:
@@ -87,7 +87,7 @@ class Version:
         self.etag = e
         if d != self.d:
             with open(self.f + '.t', 'w') as h: json.dump(d, h)
-            os.replace(self.f + '.t', self.f); self.d = d; print('versión publicada:', d['v'], flush=True)
+            os.replace(self.f + '.t', self.f); self.d = d; print('versiones publicadas:', *(f'{k} {x["v"]}' for k, x in d['a'].items()), flush=True)
     def vigila(self):
         while True:
             try: self.mira()
@@ -328,7 +328,10 @@ DESC_CSP = "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsa
 MES = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split()
 def p_descargas():
     d = ver.d; mb = lambda x: ', ' + (f'{x:.1f}'.replace('.', ',') if x < 1 else str(round(x))) + '\u00a0MB'
-    if d: a, m, i = d['fecha'].split('-'); t = f'Versión {d["v"]}, publicada el {int(i)} de {MES[int(m) - 1]} de {a}.'
+    if d:
+        a, m, i = max(x['fecha'] for x in d['a'].values()).split('-'); f = f'{int(i)} de {MES[int(m) - 1]} de {a}'; vs = {}
+        for k, n in (('apk', 'Android'), ('exe', 'Windows'), ('wgt', 'TV Samsung')): vs.setdefault(d['a'][k]['v'], []).append(n)
+        t = f'Versión {next(iter(vs))}, publicada el {f}.' if len(vs) == 1 else 'Versión ' + ', '.join(f'{v} para {" y ".join(n)}' for v, n in vs.items()) + f'. Última actualización: {f}.'
     else: t = 'Las descargas no están disponibles ahora. Prueba en unos minutos.'
     return re.sub(r'\{\{mb:(\w+)\}\}', lambda m: mb(d['a'][m[1]]['mb']) if d else '', DESC).replace('{{version}}', esc(t))
 

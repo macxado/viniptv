@@ -7,7 +7,7 @@
 
 <p align="center">Reproductor IPTV para televisores Samsung, Android, Android TV y Windows.<br>Una sola app en todas las pantallas, con las mismas listas, perfiles y progreso.</p>
 
-<p align="center"><a href="https://github.com/macxado/viniptv/releases/latest"><b>Descargar la última versión</b></a></p>
+<p align="center"><a href="https://viniptv.macxado.wtf/descargas"><b>Descargar la última versión</b></a></p>
 
 <img src="docs/tv.webp" alt="Guía de canales en la TV, tema Cristal">
 
@@ -16,8 +16,8 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
 | TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.8.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.8.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.8.0-windows.exe` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.8.1.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.8.1-windows.exe` |
 
 ## Características
 

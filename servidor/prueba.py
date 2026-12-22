@@ -8,10 +8,10 @@ class Goog(BaseHTTPRequestHandler):
         f = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers['Content-Length'])).decode())); j = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).rstrip(b'=').decode()
         b = json.dumps({'id_token': 'x.' + j({'aud': 'gid', 'iss': 'https://accounts.google.com', 'nonce': no['n'], 'exp': time.time() + 60, 'email': f['code'], 'email_verified': f['code'] != 'falso@x.es'}) + '.y'}).encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
-gh = {'v': None, 'falta': '', 'si': 0, 'no': 0}      # GitHub inventado
+gh = {'antes': [], 'v': None, 'falta': '', 'si': 0, 'no': 0}      # GitHub inventado
 def publica(self):
     v, e = gh['v'], f'"{gh["v"]}{gh["falta"]}"'; igual = self.headers.get('If-None-Match') == e; gh['no' if igual else 'si'] += 1; u = f'https://github.com/macxado/viniptv/releases/download/v{v}/'
-    b = json.dumps({'tag_name': f'v{v}', 'published_at': '2026-12-22T07:05:30Z', 'assets': [{'name': x, 'size': s, 'state': 'uploaded', 'browser_download_url': u + x} for x, s in ((f'VINIPTV-{v}-windows.exe', 98379109), (f'VINIPTV-{v}.wgt', 201274), (f'VINIPTV-Android-{v}.apk', 9442332)) if not gh['falta'] or gh['falta'] not in x]}).encode()
+    b = json.dumps([{'tag_name': f'v{v}', 'published_at': '2026-12-22T07:05:30Z', 'assets': [{'name': x, 'size': s, 'state': 'uploaded', 'browser_download_url': u + x} for x, s in ((f'VINIPTV-{v}-windows.exe', 98379109), (f'VINIPTV-{v}.wgt', 201274), (f'VINIPTV-Android-{v}.apk', 9442332)) if not gh['falta'] or gh['falta'] not in x]}] + gh['antes']).encode()
     self.send_response(500 if not v else 304 if igual else 200); self.send_header('ETag', e); self.send_header('Content-Length', '0' if igual else str(len(b))); self.end_headers(); igual or self.wfile.write(b)
 Goog.do_GET = publica
 threading.Thread(target=HTTPServer(('127.0.0.1', GP), Goog).serve_forever, daemon=True).start()
@@ -44,8 +44,8 @@ try:
     fs = set(re.findall(r'/web/[\w.?-]+', x)); ys = [pide(p) for p in fs]; ok(f'capturas y letra ({len(fs)})', len(fs) == 15 and all(y[0] == 200 and y[1] > (200 if 'icono' in p else 9000) and y[2] in ('image/webp', 'font/woff2', 'image/svg+xml', 'image/png') and [v for k, v in y[3] if k == 'Cache-Control'] == ['public, max-age=31536000, immutable'] for p, y in zip(list(fs), ys))); f = pide('/favicon.ico')
     ok('icono de la pestaña en todas las páginas', f[0] == 200 and f[2] == 'image/png' and all('rel="icon"' in r('GET', p)[1] for p in ('/descargas', '/')))
     ok('nada más a la vista', pide('/web/descargas.html')[0] == 404 and pide('/web/../cuenta.py')[0] == 404 and baja('otra')[0] == 404); ok('dirección corta para la TV', r('GET', '/tv')[3] == baja('androidtv')[3])
-    gh.update(v='9.2.0', falta='windows', si=0); espera(lambda: gh['si'] > 1); ok('versión a medio subir: sigue la anterior', '/v9.1.0/' in baja('windows')[3] and '/v9.1.0/' in baja('android')[3])
-    gh['falta'] = ''; ok('al completarse, cambia sola', espera(lambda: '/v9.2.0/' in baja('windows')[3])); gh['no'] = 0; espera(lambda: gh['no'] > 0); gh['v'] = None; time.sleep(1.3); ok('si GitHub falla, sigue la última conocida', '/v9.2.0/' in baja('samsung')[3] and json.load(open(os.path.join(D, 'version.json')))['v'] == '9.2.0')
+    gh.update(v='9.2.0', falta='windows', si=0); espera(lambda: gh['si'] > 1); ok('cada app lleva su versión', '/v9.1.0/' in baja('windows')[3] and '/v9.2.0/' in baja('android')[3] and '/v9.2.0/' in baja('samsung')[3]); ok('la página dice la de cada una', 'Versión 9.2.0 para Android y TV Samsung, 9.1.0 para Windows. Última actualización: 22 de diciembre de 2026.' in r('GET', '/descargas')[1])
+    gh['falta'] = ''; ok('al publicarse la que falta, cambia sola', espera(lambda: '/v9.2.0/' in baja('windows')[3])); gh['no'] = 0; espera(lambda: gh['no'] > 0); gh['v'] = None; time.sleep(1.3); ok('si GitHub falla, sigue la última conocida', '/v9.2.0/' in baja('samsung')[3] and json.load(open(os.path.join(D, 'version.json')))['a']['exe']['v'] == '9.2.0')
     inv = lambda *a: subprocess.run(A + ['invitar', *a], env=env, capture_output=True, text=True).stdout.strip().replace(B, '')
     l = inv('Ana@x.es', '--admin'); x = r('GET', l); ok('invitación abre el alta', x[0] == 200 and 'ana@x.es' in x[1]); ok('contraseña corta rechazada', r('POST', l, {'clave': 'corta'})[0] == 400)
     x = r('POST', l, {'clave': 'clave-larga-1'}); ok('alta', x[0] == 303); ana = x[2][0]; ok('invitación de un solo uso', r('GET', l)[0] == 404); ok('cuenta', 'Invitar' in r('GET', '/', ck=ana)[1])

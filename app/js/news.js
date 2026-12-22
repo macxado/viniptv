@@ -1,7 +1,7 @@
 /* VINIPTV · versiones nuevas. Una app de TV no puede instalarse a sí misma: aquí solo se avisa. En Android y Windows sí se instala (Update.kt). */
 (function (F) {
   'use strict';
-  var N = F.news = { found: '', notes: '', at: 0, url: 'https://api.github.com/repos/macxado/viniptv/releases/latest' }, asked = 0, failed = false, due = '', tm;
+  var N = F.news = { found: '', notes: '', at: 0, url: 'https://api.github.com/repos/macxado/viniptv/releases?per_page=20' }, asked = 0, failed = false, due = '', tm;
   /* Por números: 2.10.0 es posterior a 2.9.1. Las mismas cuentas que newer() en Update.kt. */
   N.newer = function (a, b) {
     var x = String(a).split('.'), y = String(b).split('.');
@@ -36,8 +36,9 @@
       x.onload = function () {
         try {
           if (x.status !== 200) throw new Error('HTTP ' + x.status);
-          var r = JSON.parse(x.responseText), v = String(r.tag_name || '').replace(/^v/, '');
-          N.at = Date.now(); N.found = !r.draft && !r.prerelease && N.newer(v, F.VERSION) && (r.assets || []).some(function (a) { return /\.wgt$/.test(a.name); }) ? v : ''; N.notes = N.found ? N.text(r.body) : ''; ok(N.found);
+          var v = F.VERSION, r = null;      // la última que traiga un .wgt: cada publicación lleva solo las apps que cambian
+          JSON.parse(x.responseText).forEach(function (y) { var n = String(y.tag_name || '').replace(/^v/, ''); if (!y.draft && !y.prerelease && N.newer(n, v) && (y.assets || []).some(function (a) { return /\.wgt$/.test(a.name); })) { r = y; v = n; } });
+          N.at = Date.now(); N.found = r ? v : ''; N.notes = r ? N.text(r.body) : ''; ok(N.found);
         } catch (e) { ko(e); }
       };
       x.onerror = function () { ko(new Error('Sin conexión')); }; x.ontimeout = x.onerror; x.send();

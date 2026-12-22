@@ -8,8 +8,8 @@ int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR line, int show) {
     while (n && dir[n - 1] != L'\\') n--; dir[n] = 0; SetCurrentDirectoryW(dir);
     lstrcatW(dir, L"runtime\\bin"); SetDllDirectoryW(dir); lstrcatW(dir, L"\\jli.dll");
     HMODULE jli = LoadLibraryExW(dir, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-    if (!jli) return fail(L"Faltan archivos del programa. Vuelva a instalar VINIPTV.");
-    Launch go = (Launch)(void *)GetProcAddress(jli, "JLI_Launch"); if (!go) return fail(L"Faltan archivos del programa. Vuelva a instalar VINIPTV.");
+    if (!jli) return fail(L"Faltan archivos del programa. Vuelve a instalar VINIPTV.");
+    Launch go = (Launch)(void *)GetProcAddress(jli, "JLI_Launch"); if (!go) return fail(L"Faltan archivos del programa. Vuelve a instalar VINIPTV.");
     char *v[] = { "VINIPTV.exe", "-Xms96m", "-Xmx1200m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=8", "-Xshare:auto", "-Dfile.encoding=UTF-8", "-Dviniptv.mpv=app", "--enable-native-access=ALL-UNNAMED", "-cp", "app\\*", "es.macxado.viniptv.MainKt", NULL };
     return go(sizeof v / sizeof *v - 1, v, 0, NULL, 0, NULL, "21", "21", "VINIPTV", "VINIPTV", 0, 1, 1, 0);
 }

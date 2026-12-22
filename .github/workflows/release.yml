@@ -1,4 +1,5 @@
-# Al subir una etiqueta vX.Y.Z, genera el .wgt y lo publica en Releases.
+# Al subir una etiqueta vX.Y.Z, publica en Releases los archivos de las apps que llevan esa versión, y solo esos: cada app tiene la suya.
+# El .wgt se genera aquí si la de Samsung (app/config.xml) es la de la etiqueta.
 # El APK va firmado y la clave no está en GitHub: se compila fuera y se sube antes en la rama «apk», junto con el instalador de Windows. Esa rama solo contiene esos archivos.
 # Las apps de Android y Windows se actualizan desde aquí: buscan los archivos acabados en .apk y -windows.exe.
 name: Release
@@ -13,12 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 empaquetar.py
-      - name: La etiqueta coincide con la versión
-        run: test -f "VINIPTV-${GITHUB_REF_NAME#v}.wgt"
       - name: APK de Android e instalador de Windows, si se han subido
-        run: if git fetch --depth 1 origin apk; then git checkout FETCH_HEAD -- .; else echo "Sin rama apk"; fi; ls -la *.wgt *.apk *.exe || true
+        run: if git fetch --depth 1 origin apk; then git checkout FETCH_HEAD -- .; else echo "Sin rama apk"; fi
+      - name: Solo los archivos de esta versión
+        run: |
+          V="${GITHUB_REF_NAME#v}"; mkdir publicar
+          for f in "VINIPTV-$V.wgt" "VINIPTV-Android-$V.apk" "VINIPTV-$V-windows.exe"; do if test -f "$f"; then mv "$f" publicar/; fi; done
+          ls -la publicar; test -n "$(ls publicar)"
       - name: Notas de la versión, de CHANGELOG.md
         run: python3 notas.py "$GITHUB_REF_NAME" > notas.md
-      - run: gh release create "$GITHUB_REF_NAME" "VINIPTV-${GITHUB_REF_NAME#v}.wgt" $(ls *.apk *.exe 2>/dev/null) --title "VINIPTV ${GITHUB_REF_NAME#v}" --notes-file notas.md
+      - run: gh release create "$GITHUB_REF_NAME" publicar/* --title "VINIPTV ${GITHUB_REF_NAME#v}" --notes-file notas.md
         env:
           GH_TOKEN: ${{ github.token }}

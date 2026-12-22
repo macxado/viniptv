@@ -1,7 +1,7 @@
 #!/bin/sh
 # Genera build/VINIPTV-X.Y.Z-windows.exe desde Linux: Java y mpv de Windows, lanzador propio e instalador NSIS. Antes: gradlew reunir.
 set -e
-cd "$(dirname "$0")/.."; C=/cache/win; mkdir -p $C; V=$(sed -n 's/.*versionName = "\([0-9.]*\)".*/\1/p' ../android/app/build.gradle.kts | head -1)
+cd "$(dirname "$0")/.."; C=/cache/win; mkdir -p $C; V=$(sed -n 's/^val appVersion = "\([0-9.]*\)".*/\1/p' build.gradle.kts)
 # Descargas fijadas por su suma: si cambia un solo byte, se para.
 baja() { [ -f "$C/$2" ] && echo "$3  $C/$2" | sha256sum -c --quiet 2>/dev/null || { curl -fsSL -o "$C/$2" "$1"; echo "$3  $C/$2" | sha256sum -c --quiet; rm -rf "$C/$4"; }; }
 baja 'https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip' jdk.zip bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2 jdk &

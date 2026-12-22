@@ -30,7 +30,7 @@ class UpdateTest {
     private fun serve(digest: String, status: Int = 200, use: (String) -> Unit) = ServerSocket(0, 9, InetAddress.getByName("127.0.0.1")).use { s ->
         val base = "http://127.0.0.1:${s.localPort}"
         thread(isDaemon = true) { runCatching { while (true) s.accept().use { c -> val r = c.getInputStream().bufferedReader(); val path = r.readLine().split(' ')[1]; while (r.readLine().isNotEmpty()) Unit
-            val b = if (path == "/a.apk") file else answer("v2.5.0", "sha256:$digest", "$base/a.apk").toByteArray()
+            val b = if (path == "/a.apk") file else "[${answer("v2.5.0", "sha256:$digest", "$base/a.apk")}]".toByteArray()
             c.getOutputStream().apply { write("HTTP/1.1 $status X\r\nContent-Length: ${b.size}\r\nConnection: close\r\n\r\n".toByteArray()); write(b); flush() } } } }
         use("$base/") }
     private fun wait(u: Update, vararg s: Update.S) { val t = System.currentTimeMillis(); while (u.state !in s) { if (System.currentTimeMillis() - t > 10_000) fail("se queda en ${u.state}"); Thread.sleep(20) } }
@@ -40,10 +40,12 @@ class UpdateTest {
         assertFalse(newer("2.4.1", "2.4.1")); assertFalse(newer("2.4", "2.4.0")); assertFalse(newer("2.4.0", "2.4.1")); assertFalse(newer("raro", "2.4.1"))
     }
 
-    @Test fun lectura() { val u = up(); val h = "ab".repeat(32)
-        u.read(answer("v2.5.0", "sha256:$h"))!!.run { assertEquals("2.5.0", v); assertEquals("http://x/a.apk", url); assertEquals(h, sha); assertEquals(file.size.toLong(), size); assertEquals("Novedades\n• Mejora", notes) }
-        assertNull("la misma", u.read(answer("v2.4.1", "sha256:$h"))); assertNull("anterior", u.read(answer("v2.4.0", "sha256:$h"))); assertNull("sin suma no se ofrece", u.read(answer("v2.5.0", null)))
-        assertNull("borrador", u.read(answer("v2.5.0", "sha256:$h", more = ",\"draft\":true"))); assertNull("preliminar", u.read(answer("v2.5.0", "sha256:$h", more = ",\"prerelease\":true")))
+    @Test fun lectura() { val u = up(); val h = "ab".repeat(32); fun Update.read1(t: String) = read("[$t]")
+        u.read1(answer("v2.5.0", "sha256:$h"))!!.run { assertEquals("2.5.0", v); assertEquals("http://x/a.apk", url); assertEquals(h, sha); assertEquals(file.size.toLong(), size); assertEquals("Novedades\n• Mejora", notes) }
+        assertNull("la misma", u.read1(answer("v2.4.1", "sha256:$h"))); assertNull("anterior", u.read1(answer("v2.4.0", "sha256:$h"))); assertNull("sin suma no se ofrece", u.read1(answer("v2.5.0", null)))
+        assertNull("borrador", u.read1(answer("v2.5.0", "sha256:$h", more = ",\"draft\":true"))); assertNull("preliminar", u.read1(answer("v2.5.0", "sha256:$h", more = ",\"prerelease\":true")))
+        val solo = """{"tag_name":"v2.6.0","assets":[{"name":"VINIPTV-2.6.0.wgt","digest":"sha256:$h","browser_download_url":"http://x/a.wgt"}]}"""
+        assertNull("solo para otra app", u.read1(solo)); assertEquals("la última con su archivo", "2.5.0", u.read("[$solo,${answer("v2.4.2", "sha256:$h")},${answer("v2.5.0", "sha256:$h")}]")!!.v); assertNull("ninguna", u.read("[]"))
     }
 
     /** Cada app enseña lo suyo y lo común. Lo que publica GitHub sale de CHANGELOG.md. */

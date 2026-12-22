@@ -33,11 +33,13 @@ for u in set(re.findall(r'url\(([^)]+)\)', css)):
 # 3. Manifiesto
 cfg = leer(A + '/config.xml'); minidom.parseString(cfg.encode()); ver = re.search(r'<widget[^>]* version="([^"]+)"', cfg).group(1)
 if f"VERSION = '{ver}'" not in js['js/util.js']: fallos.append(f'La versión de config.xml ({ver}) no coincide con la de js/util.js')
-for f, que in (('package.json', f'"version": "{ver}"'), ('android/app/build.gradle.kts', f'versionName = "{ver}"')):
-    if que not in leer(os.path.join(R, f)): fallos.append(f'La versión de config.xml ({ver}) no coincide con la de {f}: todas las plataformas llevan la misma')
-n = notas(ver)
-if not n: fallos.append(f'CHANGELOG.md no tiene notas de la versión {ver}: son las que enseñan GitHub y las apps')
-elif len(n) > MAX: fallos.append(f'Las notas de la versión {ver} pasan de {MAX} caracteres: las apps las cortarían')
+if f'"version": "{ver}"' not in leer(os.path.join(R, 'package.json')): fallos.append(f'La versión de config.xml ({ver}) no coincide con la de package.json')
+# Cada app lleva su versión, y todas necesitan sus novedades
+otra = lambda f, pat: re.search(pat, leer(os.path.join(R, f))).group(1)
+for v in sorted({ver, otra('android/app/build.gradle.kts', r'versionName = "([\d.]+)"'), otra('windows/build.gradle.kts', r'appVersion = "([\d.]+)"')}):
+    n = notas(v)
+    if not n: fallos.append(f'CHANGELOG.md no tiene notas de la versión {v}: son las que enseñan GitHub y las apps')
+    elif len(n) > MAX: fallos.append(f'Las notas de la versión {v} pasan de {MAX} caracteres: las apps las cortarían')
 if 'package="FaroIptv01"' not in cfg: fallos.append('No cambies package="FaroIptv01": la TV perdería las listas guardadas')
 if fallos: print('\n'.join('ERROR  ' + f for f in fallos)); sys.exit(1)
 

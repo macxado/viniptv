@@ -5,12 +5,12 @@ plugins {
     id("org.jetbrains.compose") version "1.13.0"
 }
 
-// La misma versión que las otras apps: se lee de la de Android.
+// Cada app lleva su versión: solo sube la de la que cambia. La lee también herramientas/instalador.sh.
+val appVersion = "2.8.1"
 val android = file("../android/app")
-val appVersion = Regex("versionName = \"([\\d.]+)\"").find(android.resolve("build.gradle.kts").readText())!!.groupValues[1]
 val cuenta = (findProperty("cuenta") ?: "https://viniptv.macxado.wtf").toString()
 val receptor = (findProperty("receptor") ?: "").toString()
-val novedades = (findProperty("novedades") ?: "https://api.github.com/repos/macxado/viniptv/releases/latest").toString()
+val novedades = (findProperty("novedades") ?: "https://api.github.com/repos/macxado/viniptv/releases?per_page=20").toString()
 version = appVersion
 
 val buildConfig by tasks.registering {
