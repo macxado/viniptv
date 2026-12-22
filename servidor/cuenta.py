@@ -5,6 +5,8 @@ Guarda por usuario pares clave-valor con fecha: gana el cambio más reciente. En
 Las teles y los móviles se enlazan con un código que se aprueba en la web, así que nunca ven la contraseña.
 Uso: python cuenta.py            arranca el servicio
      python cuenta.py invitar correo [--admin]    imprime el enlace para crear la cuenta o poner contraseña nueva
+Administración desde otro programa del mismo servidor (Media Hub): /api/admin/* con la clave del archivo ADMIN. No atiende nada
+que llegue por el proxy (trae X-Forwarded-For), así que desde internet no existe aunque se acierte la clave.
 """
 import base64, collections, hashlib, hmac, html, json, os, re, secrets, sqlite3, sys, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +14,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 DIR = os.environ.get('DATOS', '/data'); LLAVE = os.environ.get('CLAVE', os.path.join(DIR, 'clave')); BASE = os.environ.get('URL', 'http://localhost:8080').rstrip('/'); PORT = int(os.environ.get('PUERTO', 8080))
 GID, GSEC = os.environ.get('GOOGLE_ID', ''), os.environ.get('GOOGLE_SECRETO', '')
+ADMIN = os.environ.get('ADMIN', '')       # archivo con la clave de administración; sin él, /api/admin no existe
 AUTH, TOKEN = os.environ.get('GOOGLE_AUTH', 'https://accounts.google.com/o/oauth2/v2/auth'), os.environ.get('GOOGLE_TOKEN', 'https://oauth2.googleapis.com/token')
 SECURE = BASE.startswith('https://'); COOKIE = '__Host-sesion' if SECURE else 'sesion'
 DIA = 86400; OLVIDO = 180 * DIA; MAX_BODY = 4 << 20; MAX_VAL = 64 << 10; MAX_ITEMS = 20000
@@ -60,8 +63,11 @@ def baja(c, uid, correo):
     """Elimina una cuenta con todo lo suyo, y su invitación si queda alguna."""
     for t in ('cifrado', 'aparato', 'sesion', 'enlace'): c.execute(f'delete from {t} where usuario=?', (uid,))
     c.execute('delete from invitacion where correo=?', (correo,)); c.execute('delete from usuario where id=?', (uid,))
-def invitar(c, correo, admin=False):
-    t = secrets.token_urlsafe(24); c.execute('delete from invitacion where correo=?', (correo,)); c.execute('insert into invitacion values(?,?,?,?)', (sha(t), correo, int(admin), now() + 7 * DIA)); return f'{BASE}/invitacion/{t}'
+def invitar(c, correo, admin=False, dias=7):
+    t = secrets.token_urlsafe(24); c.execute('delete from invitacion where correo=?', (correo,)); c.execute('insert into invitacion values(?,?,?,?)', (sha(t), correo, int(admin), now() + dias * DIA)); return f'{BASE}/invitacion/{t}'
+def clave_admin():
+    try: return open(ADMIN).read().strip() if ADMIN else ''
+    except OSError: return ''
 def alta(c, correo, clave=None, admin=0):
     u = c.execute('select * from usuario where correo=?', (correo,)).fetchone()
     if u: c.execute('update usuario set clave=coalesce(?,clave), admin=max(admin,?) where id=?', (clave, admin, u['id'])); return u['id']
@@ -197,6 +203,7 @@ class W(BaseHTTPRequestHandler):
 
     def post(self, u):
         p = u.path; raw = self.cuerpo()
+        if p.startswith('/api/admin/'): return self.admin(p[11:], raw)
         if p.startswith('/api/'): return self.api(p, raw)
         # Los formularios solo se aceptan desde esta misma web.
         if self.headers.get('Origin') not in (BASE, None) or self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin': return self.out(403, pagina('Error', '<h1>Petición rechazada</h1>'))
@@ -279,6 +286,35 @@ class W(BaseHTTPRequestHandler):
                 if not ap(c): return self.js(401, {'error': 'Este dispositivo ya no está conectado a la cuenta'})
                 rev, l = leer(c, a['usuario'], desde)
         self.js(200, {'rev': rev, 'cambios': l, 'ahora': int(time.time() * 1000)})
+
+    # ---- Administración (Media Hub, desde el propio servidor)
+    def admin(self, p, raw):
+        k, ip = clave_admin(), self.ip()
+        if fallos.lleno('a' + ip): return self.js(429, {'error': 'Demasiados intentos. Espera unos minutos.'})
+        if not k or self.headers.get('X-Forwarded-For') is not None or not hmac.compare_digest((self.headers.get('Authorization') or '').encode(), f'Bearer {k}'.encode()):
+            fallos.suma('a' + ip); return self.js(404, {'error': 'no existe'})
+        o = json.loads(raw or b'{}')
+        if not isinstance(o, dict): raise ValueError('petición no válida')
+        m = str(o.get('correo') or '').strip().lower()
+        with bd as c:
+            if p == 'personas':
+                c.execute('delete from invitacion where caduca<?', (now(),)); ap = collections.defaultdict(list)
+                for a in c.execute('select usuario, nombre, tipo, creado, visto from aparato order by visto desc'): ap[a['usuario']].append({'nombre': a['nombre'], 'tipo': TIPOS.get(a['tipo'], 'Otro'), 'desde': a['creado'], 'visto': a['visto']})
+                inv = {i['correo']: i['caduca'] for i in c.execute('select correo, caduca from invitacion')}
+                l = [{'correo': u['correo'], 'admin': bool(u['admin']), 'creado': u['creado'], 'aparatos': ap[u['id']], 'visto': max((a['visto'] for a in ap[u['id']]), default=None), 'invitacion': inv.pop(u['correo'], None)} for u in c.execute('select * from usuario order by creado')]
+                return self.js(200, {'personas': l + [{'correo': m, 'pendiente': True, 'invitacion': t} for m, t in inv.items()]})
+            if not MAIL.match(m): raise ValueError('Ese correo no es válido')
+            x = c.execute('select id, admin from usuario where correo=?', (m,)).fetchone()
+            if p == 'invitar':
+                dias = int(o.get('dias') or 7)
+                if not 1 <= dias <= 30: raise ValueError('La invitación vale entre 1 y 30 días')
+                return self.js(200, {'url': invitar(c, m, False, dias), 'caduca': now() + dias * DIA, 'cuenta': bool(x)})
+            if p == 'quitar':
+                if x and x['admin']: raise ValueError('No se puede quitar el acceso a un administrador')
+                if x: baja(c, x['id'], m); return self.js(200, {'quitado': 'cuenta'})
+                n = c.execute('delete from invitacion where correo=?', (m,)).rowcount
+                return self.js(200, {'quitado': 'invitacion' if n else None})
+        return self.js(404, {'error': 'no existe'})
 
     # ---- Google (OpenID Connect con PKCE)
     def google(self, sig):

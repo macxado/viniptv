@@ -9,7 +9,7 @@ class Goog(BaseHTTPRequestHandler):
         b = json.dumps({'id_token': 'x.' + j({'aud': 'gid', 'iss': 'https://accounts.google.com', 'nonce': no['n'], 'exp': time.time() + 60, 'email': f['code'], 'email_verified': f['code'] != 'falso@x.es'}) + '.y'}).encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 threading.Thread(target=HTTPServer(('127.0.0.1', GP), Goog).serve_forever, daemon=True).start()
-K = tempfile.mkdtemp(); env = dict(os.environ, DATOS=D, CLAVE=os.path.join(K, 'clave'), URL=B, PUERTO=str(P), GOOGLE_ID='gid', GOOGLE_SECRETO='s', GOOGLE_TOKEN=f'http://127.0.0.1:{GP}/'); A = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cuenta.py')]
+K = tempfile.mkdtemp(); AK = tempfile.mkdtemp(); open(os.path.join(AK, 'admin'), 'w').write('clave-admin-123\n'); env = dict(os.environ, ADMIN=os.path.join(AK, 'admin'), DATOS=D, CLAVE=os.path.join(K, 'clave'), URL=B, PUERTO=str(P), GOOGLE_ID='gid', GOOGLE_SECRETO='s', GOOGLE_TOKEN=f'http://127.0.0.1:{GP}/'); A = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cuenta.py')]
 s = subprocess.Popen(A, env=env)
 def r(m, p, b=None, ck='', tok='', h={}):
     c = http.client.HTTPConnection('127.0.0.1', P, timeout=40); hh = dict(h)
@@ -55,6 +55,15 @@ try:
     l = re.search(r'/invitacion/[\w-]+', r('POST', '/invitar', {'correo': 'eva@x.es'}, ck=ana)[1])[0]; eva = r('POST', l, {'clave': 'clave-larga-2'})[2][0]; et = aparato('Tele de Eva', eva)[2]['token']; sy(et, 0, [{'k': 'q', 'v': 1, 't': T}]); antes = q('select count(*) from cifrado')
     ok('quien no administra no quita accesos', r('GET', '/acceso?correo=ana@x.es', ck=eva)[0] == 404 and r('POST', '/acceso', {'correo': 'ana@x.es'}, ck=eva)[0] == 404 and 'Cuenta' in r('GET', '/', ck=ana)[1]); r('POST', '/acceso', {'correo': 'ana@x.es'}, ck=ana); ok('nadie se quita a sí mismo por error', q("select count(*) from usuario where correo='ana@x.es'") == 1)
     ok('antes de quitar pregunta', 'eva@x.es' in r('GET', '/acceso?correo=eva%40x.es', ck=ana)[1] and sy(et)[0] == 200); r('POST', '/acceso', {'correo': 'eva@x.es'}, ck=ana); ok('acceso quitado al momento', sy(et)[0] == 401 and 'Iniciar sesión' in r('GET', '/', ck=eva)[1] and q("select count(*) from usuario where correo='eva@x.es'") == 0 and q('select count(*) from cifrado') == antes - 1)
+    ad = lambda q, o={}, tok='clave-admin-123', h={}: r('POST', '/api/admin/' + q, o, tok=tok, h=h)
+    ok('administración sin clave no existe', ad('personas', tok='mala')[0] == 404 and ad('personas', tok='')[0] == 404); ok('administración por el proxy no existe', ad('personas', h={'X-Forwarded-For': '1.2.3.4'})[0] == 404)
+    x = J(ad('invitar', {'correo': 'Teo@x.es', 'dias': 3})); ok('invitar desde Media Hub', x['url'].startswith(B + '/invitacion/') and not x['cuenta'] and 2 * 86400 < x['caduca'] - time.time() <= 3 * 86400)
+    ps = {z['correo']: z for z in J(ad('personas'))['personas']}; ok('lista de personas', ps['ana@x.es']['admin'] and ps['teo@x.es']['pendiente'] and ps['teo@x.es']['invitacion'])
+    teo = r('POST', x['url'].replace(B, ''), {'clave': 'clave-larga-3'})[2][0]; aparato('Móvil de Teo', teo, 'android'); ps = {z['correo']: z for z in J(ad('personas'))['personas']}
+    ok('ve sus aparatos y cuándo entró', ps['teo@x.es']['aparatos'][0]['nombre'] == 'Móvil de Teo' and ps['teo@x.es']['aparatos'][0]['tipo'] == 'Android' and ps['teo@x.es']['visto'] and not ps['teo@x.es'].get('pendiente') and ps['teo@x.es']['invitacion'] is None)
+    ok('no quita a un administrador', ad('quitar', {'correo': 'ana@x.es'})[0] == 400 and q("select count(*) from usuario where correo='ana@x.es'") == 1); ok('correo no válido', ad('invitar', {'correo': 'no'})[0] == 400 and ad('invitar', {'correo': 'z@x.es', 'dias': 99})[0] == 400)
+    ok('quitar el acceso', J(ad('quitar', {'correo': 'teo@x.es'}))['quitado'] == 'cuenta' and 'Iniciar sesión' in r('GET', '/', ck=teo)[1]); u = J(ad('invitar', {'correo': 'pia@x.es'}))['url'].replace(B, '')
+    ok('anular una invitación', J(ad('quitar', {'correo': 'pia@x.es'}))['quitado'] == 'invitacion' and r('GET', u)[0] == 404 and J(ad('quitar', {'correo': 'pia@x.es'}))['quitado'] is None)
     s.terminate(); s.wait(); os.rename(os.path.join(K, 'clave'), os.path.join(K, 'x')); ok('sin la clave no arranca ni crea otra', subprocess.run(A, env=env, capture_output=True, timeout=10).returncode != 0 and not os.path.exists(os.path.join(K, 'clave')))
     print(f'{n} comprobaciones correctas')
 finally: s.terminate()
