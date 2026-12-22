@@ -51,6 +51,10 @@ En disco, nombres y valores van cifrados (AES-256-GCM) con una clave que se guar
 
 `app/` es la app, `dev/` la vista previa y `DESIGN.md` el sistema visual.
 
+## Licencia
+
+VINIPTV es software libre con licencia [GNU GPL versión 3](LICENSE). Copyright © 2026 macxado. Se distribuye sin ninguna garantía.
+
 ## Licencias de terceros
 
 Tipografía Geist (SIL OFL 1.1, `app/fonts/OFL.txt`) y pako (MIT, `app/js/lib/pako-LICENSE.txt`).
