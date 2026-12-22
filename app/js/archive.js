@@ -51,7 +51,7 @@
       if (old) { e.replaceChild(gr.el, old.el); gr.set(old.items, old.i); gr.focus(old.foc); }
     }
     setView();
-    none.style.cssText = 'left:660px;top:200px;width:1100px;font-size:34px'; add(gp, el('h2', 'cut', 'TV a la carta'), gl.el); add(e, gp, clock, h, meta, gr.el, none);
+    none.style.cssText = 'left:660px;top:200px;width:1100px;font-size:34px'; add(gp, el('h2', 'cut', 'TV a la carta'), gl.el); var tip = ui.tip('añadir a favoritos o cambiar la vista'); add(e, gp, clock, h, meta, tip, gr.el, none);
 
     function of(id) { var l = F.src.channels('past'); return id === '*' ? l : id === 'fav' ? F.src.channels('fav').filter(function (c) { return c.a > 0; }) : l.filter(function (c) { return c.g === id; }); }
     function cats() {
@@ -60,7 +60,7 @@
       return o;
     }
     function head() {
-      var c = gr.cur(), g = gl.cur(), on = zone === 'grid' && c; clock.textContent = F.time(Date.now());
+      var c = gr.cur(), g = gl.cur(), on = zone === 'grid' && c; F.show(tip, !!on); F.toggle(meta, 'short', !!on); clock.textContent = F.time(Date.now());
       h.textContent = on ? c.n : g ? g.n : ''; meta.textContent = on ? F.daysText(c) : gr.items.length ? F.num(gr.items.length) + (gr.items.length === 1 ? ' canal' : ' canales') : '';
       none.textContent = gr.items.length ? '' : 'Los grupos con programas anteriores están ocultos. Puede mostrarlos en Ajustes.'; F.show(none, !gr.items.length);
     }
@@ -96,7 +96,7 @@
     var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 858, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, d) { n.n.textContent = F.dayName(dayStart(d, Date.now()) + 432e5); F.toggle(n, 'on', d === back); } });
     var vl = new ui.VList({ x: 640, y: 156, w: 1212, h: 920, ih: 115, gap: 8, cls: 'pg', make: function (n) { n.h = el('div', 'h'); n.e = el('div', 'e dim'); n.n = el('div', 'n cut'); n.k = el('div', 'k dim cut'); add(n, n.h, n.e, n.n, n.k); },
       fill: function (n, p) { var on = p[1] > Date.now(); n.h.textContent = F.time(p[0]); n.e.textContent = F.time(p[1]); n.n.textContent = p[2]; n.k.textContent = (on ? 'En emisión. Ver desde el principio' : F.mins(p[1] - p[0])) + (p[3] ? ' \u2022 ' + p[3] : ''); F.toggle(n, 'now', on); } });
-    none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, el('h1', null, 'TV a la carta'), info, sub, sl.el, vl.el, none);
+    none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, el('h1', null, 'TV a la carta'), info, sub, ui.tip('ver los detalles'), sl.el, vl.el, none);
 
     function days() { var o = [], now = Date.now(), i; for (i = 0; i <= ch.a; i++) if (dayStart(i - 1, now) > now - ch.a * 864e5 + 6e5) o.push(i); return o; }
     function draw(keep) {

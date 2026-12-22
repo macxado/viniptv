@@ -18,29 +18,25 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-/* Fondo desenfocado de los menús de la tele en los temas translúcidos; en los lisos solo se oscurece. Una foto pequeña de la pantalla, con el fotograma del vídeo, desenfocada en tres grados y estirada:
-   vale desde Android 8 y también para el vídeo, que va en otro plano y no admite el desenfoque del sistema. */
+/* Fondo desenfocado de los menús de la tele en los temas translúcidos; en los lisos solo se oscurece. Una foto pequeña de la pantalla, con el fotograma del vídeo, algo desenfocada y estirada:
+   vale desde Android 8 y también para el vídeo, que va en otro plano y no admite el desenfoque del sistema. El menú no espera por ella: sale en el acto y el desenfoque aparece detrás. */
 
-/** Fondo de un menú: [img] son fotos cada vez más desenfocadas (vacío si no se pudo o el tema es liso) y [k] cuánto se ha enfocado ya el menú, de 0 a 1. */
-class Frost { internal var img by mutableStateOf(emptyList<ImageBitmap>()); internal var ready by mutableStateOf(false); internal var anim: State<Float> = mutableFloatStateOf(0f); val k get() = anim.value }
+/** Fondo de un menú: [img] es la foto desenfocada (nula si aún no está, no se pudo o el tema es liso), [k] cuánto se ha oscurecido y [b] cuánto se ve la foto, de 0 a 1. */
+class Frost { internal var img by mutableStateOf<ImageBitmap?>(null); internal var dim: State<Float> = mutableFloatStateOf(0f); internal var seen: State<Float> = mutableFloatStateOf(0f); val k get() = dim.value; val b get() = seen.value }
 
-/** Hace la foto al activarse y la conserva mientras se desvanece. El fondo no se mueve hasta tenerla: así oscurecer y desenfocar son un solo gesto. */
+/** Hace la foto al activarse y la conserva mientras se desvanece. */
 @Composable fun rememberFrost(on: Boolean): Frost {
-    val shot = rememberShot(); val glass = brand.glass && brand.blur; val f = remember { Frost() }
-    LaunchedEffect(on) {
-        if (on) { if (!f.ready || f.k < .05f) { f.ready = false; f.img = (if (glass) withTimeoutOrNull(2500) { shot() } else null).orEmpty(); f.ready = true } }
-        else if (f.ready) { delay(1100); f.ready = false; f.img = emptyList() }
-    }
-    f.anim = animateFloatAsState(if (on && f.ready) 1f else 0f, spring(1f, if (brand.calm) 1500f else if (on) 55f else 120f), label = "fondo")
+    val shot = rememberShot(); val glass = brand.glass && brand.blur; val calm = brand.calm; val f = remember { Frost() }
+    LaunchedEffect(on) { if (on) { if (f.b < .05f) f.img = null; if (glass && f.img == null) f.img = withTimeoutOrNull(600) { shot() } } else { delay(400); f.img = null } }
+    f.dim = animateFloatAsState(if (on) 1f else 0f, spring(1f, if (calm) 4000f else 1400f), label = "fondo"); f.seen = animateFloatAsState(if (on && f.img != null) 1f else 0f, spring(1f, if (calm) 4000f else 1400f), label = "desenfoque")
     return f
 }
-/** El desenfoque crece poco a poco: cada foto se funde sobre la anterior, más nítida, a la vez que se oscurece. */
 @Composable fun FrostLayer(f: Frost) {
-    val dark = brand.dark; val bg = color.background
+    val dark = brand.dark; val bg = color.background; val glass = brand.glass && brand.blur
     Canvas(Modifier.fillMaxSize()) {
-        val k = f.k; if (k < .004f) return@Canvas; val all = IntSize(size.width.toInt(), size.height.toInt())
-        f.img.forEachIndexed { i, b -> val a = ((k - i * .27f) / .42f).coerceIn(0f, 1f); if (a > 0f) drawImage(b, dstSize = all, alpha = a, filterQuality = FilterQuality.Low) }
-        drawRect(bg.copy(alpha = k * if (f.img.isEmpty()) .72f else if (dark) .46f else .4f))
+        val k = f.k; val b = f.b; if (k < .004f && b < .004f) return@Canvas
+        f.img?.let { if (b > .004f) drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = b, filterQuality = FilterQuality.Low) }
+        drawRect(bg.copy(alpha = k * if (!glass) .72f else if (dark) .4f else .34f))
     }
 }
 

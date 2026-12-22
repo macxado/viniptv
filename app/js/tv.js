@@ -61,7 +61,7 @@
   };
 
   F.screens.tv = function () {
-    var s = { rail: 'tv' }, out = s.el = el('div', 'screen tv'), e = s.body = el('div', 'fill'), veil = el('div', 'fill veil'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], i;
+    var s = { rail: 'tv' }, out = s.el = el('div', 'screen tv'), e = s.body = el('div', 'fill'), veil = el('div', 'fill over'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], i;
     /* Cuatro franjas negras dejan un hueco por el que asoma el vídeo. */
     [[0, 0, 1920, PY], [0, PY, 136, 360], [776, PY, 1144, 360], [0, PY + 360, 1920, 720 - PY]].forEach(function (r, i) { var m = el('div', 'mask m' + i); m.style.cssText = 'left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px'; e.appendChild(m); });
     /* Esquinas redondeadas del hueco */
@@ -78,8 +78,8 @@
     /* Sin luz del logo en la guía: teñía toda la pantalla con el color del canal */
     function mood() {}
     var pv = el('div', 'pv'), msg = el('div', 'msg'); pv.appendChild(msg);
-    var info = el('div', 'info'), iCh = el('div', 'ch cut'), iT = el('h1', 'two'), iM = el('div', 'tm dim'), iB = el('div', 'bar'), iBi = el('i'), iD = el('p', 'two');
-    iB.appendChild(iBi); add(info, iCh, iT, iM, iB, iD);
+    var info = el('div', 'info'), iCh = el('div', 'ch cut'), iT = el('h1', 'two'), iM = el('div', 'tm dim'), iB = el('div', 'bar'), iBi = el('i'), iD = el('p', 'two'), tip = ui.tip('añadir a favoritos o cambiar la vista');
+    iB.appendChild(iBi); add(info, iCh, iT, iM, iB, iD, tip);
     var clock = el('div', 'clock'), hours = el('div', 'hours'), hG = el('span', 'gname'), hN = el('span', 'cut'), hP = el('span', 'pos'), hs = [], nowp = el('span', 'nowp'), none = el('div', 'empty');
     none.style.cssText = 'left:136px;top:510px;width:1200px;font-size:34px';
     add(hG, ui.icon('chev'), hN, hP); hours.appendChild(hG); for (i = 0; i < 5; i++) { hs.push(el('span', 'dim')); hours.appendChild(hs[i]); }

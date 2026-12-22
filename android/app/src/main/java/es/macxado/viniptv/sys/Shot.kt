@@ -30,28 +30,29 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Foto pequeña de la ventana, con el fotograma del vídeo, en tres grados de desenfoque. */
-@Composable fun rememberShot(): suspend () -> List<ImageBitmap>? { val win = LocalActivity.current?.window; return { win?.let { shoot(it) } } }
+/** Foto pequeña de la ventana, con el fotograma del vídeo, desenfocada. */
+@Composable fun rememberShot(): suspend () -> ImageBitmap? { val win = LocalActivity.current?.window; return { win?.let { shoot(it) } } }
 
-private const val W = 240
+private const val W = 320
 private suspend fun copy(ask: (Bitmap, PixelCopy.OnPixelCopyFinishedListener, Handler) -> Unit, w: Int, h: Int): Bitmap? {
     val b = Bitmap.createBitmap(w.coerceAtLeast(2), h.coerceAtLeast(2), Bitmap.Config.ARGB_8888)
     return suspendCancellableCoroutine { c -> try { ask(b, { r -> if (c.isActive) c.resume(b.takeIf { r == PixelCopy.SUCCESS }) }, Handler(Looper.getMainLooper())) } catch (_: Exception) { if (c.isActive) c.resume(null) } }
 }
 private fun video(v: View): SurfaceView? = if (v is SurfaceView) v.takeIf { it.isShown && it.holder.surface.isValid && it.width > 0 } else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { video(g.getChildAt(it)) } }
 
-private suspend fun shoot(win: Window): List<ImageBitmap>? {
+private suspend fun shoot(win: Window): ImageBitmap? {
     val root = win.decorView; if (root.width <= 0 || root.height <= 0) return null
     val k = W.toFloat() / root.width; val h = (root.height * k).toInt()
     val ui = copy({ b, l, t -> PixelCopy.request(win, b, l, t) }, W, h) ?: return null
     val sv = video(root); val at = IntArray(2).also { sv?.getLocationInWindow(it) }
-    val film = sv?.let { s -> copy({ b, l, t -> PixelCopy.request(s, b, l, t) }, (s.width * k).toInt(), (s.height * k).toInt()) }
+    // En algunas cajas el fotograma del vídeo tarda: sin él, su hueco queda en negro bajo el velo.
+    val film = sv?.let { s -> withTimeoutOrNull(180) { copy({ b, l, t -> PixelCopy.request(s, b, l, t) }, (s.width * k).toInt(), (s.height * k).toInt()) } }
     return withContext(Dispatchers.Default) {
         val out = Bitmap.createBitmap(W, h, Bitmap.Config.ARGB_8888); Canvas(out).apply {
             drawColor(android.graphics.Color.BLACK); drawBitmap(ui, 0f, 0f, null)
             if (film != null) { val x = (at[0] * k).toInt(); val y = (at[1] * k).toInt(); drawBitmap(film, null, Rect(x, y, x + film.width, y + film.height), null) }
         }
         val px = IntArray(W * h); out.getPixels(px, 0, W, 0, 0, W, h)
-        listOf(1, 2, 4).map { r -> val p = px.copyOf(); soften(p, W, h, r); Bitmap.createBitmap(p, W, h, Bitmap.Config.ARGB_8888).asImageBitmap() }
+        soften(px, W, h, 2); Bitmap.createBitmap(px, W, h, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 }

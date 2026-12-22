@@ -58,17 +58,23 @@ import es.macxado.viniptv.data.initials
 import kotlinx.coroutines.delay
 
 /* ---- Mando a distancia ----
-   En la tele cada control enfocado se llena de marfil y su contenido pasa a tinta. Los mismos controles sirven para las dos interfaces. */
+   En la tele, la fila enfocada toma el color del tema con un filete vivo y un botón se llena de marfil con el contenido en tinta. Los mismos controles sirven para las dos interfaces. */
 val LocalTv = staticCompositionLocalOf { false }
 
-/** Colores de lo que va encima del foco. Mantiene siempre el mismo árbol, para que nada se recargue al enfocar. */
-@Composable fun Lit(on: Boolean, content: @Composable () -> Unit) {
+/** Colores de lo que va encima del foco. Una fila o tarjeta conserva los suyos, con lo secundario algo más claro; en un botón ([solid]) pasan a tinta. Mantiene siempre el mismo árbol, para que nada se recargue al enfocar. */
+@Composable fun Lit(on: Boolean, solid: Boolean = false, content: @Composable () -> Unit) {
     if (!LocalTv.current || LocalPane.current) return content()
-    val c = color; val b = brand; val ink = c.onPrimary
-    val lit = remember(c) { c.copy(onSurface = ink, onSurfaceVariant = ink.copy(alpha = .74f), secondary = ink.copy(alpha = .84f), primary = ink, onPrimary = c.primary, outlineVariant = ink.copy(alpha = .22f), outline = ink.copy(alpha = .5f), error = if (b.dark) Color(0xFF8E2A1E) else Color(0xFFFFB4AA)) }
+    val c = color; val b = brand; val ink = if (solid) c.onPrimary else c.onSurface
+    val lit = remember(c, solid) { if (!solid) c.copy(onSurfaceVariant = c.secondary) else c.copy(onSurface = ink, onSurfaceVariant = ink.copy(alpha = .74f), secondary = ink.copy(alpha = .84f), primary = ink, onPrimary = c.primary, outlineVariant = ink.copy(alpha = .22f), outline = ink.copy(alpha = .5f), error = if (b.dark) Color(0xFF8E2A1E) else Color(0xFFFFB4AA)) }
     MaterialTheme(if (on) lit else c, motion, MaterialTheme.shapes, type) {
-        CompositionLocalProvider(LocalContentColor provides (if (on) ink else c.onSurface), LocalBrand provides (if (on) b.copy(now = b.nowOnLight, light = !b.light, past = ink.copy(alpha = .62f)) else b), content = content)
+        CompositionLocalProvider(LocalContentColor provides (if (on) ink else c.onSurface), LocalBrand provides (if (!on) b else if (solid) b.copy(now = b.nowOnLight, light = !b.light, past = ink.copy(alpha = .62f)) else b.copy(past = c.secondary)), content = content)
     }
+}
+/** Fila o tarjeta enfocada: el color del tema, apagado, con un filete vivo. */
+@Composable fun Modifier.picked(on: Boolean, shape: androidx.compose.ui.graphics.Shape, rest: Color = Color.Transparent): Modifier = clip(shape).background(if (on) brand.fill else rest).then(if (on) Modifier.border(2.dp, brand.now, shape) else Modifier)
+/** En la tele, para qué sirve mantener pulsado OK en esta pantalla. */
+@Composable fun HoldHint(what: String, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Text("OK", Modifier.border(1.dp, color.outline, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp), color.secondary, style = type.labelSmallEmphasized); Text("Mantenga pulsado para $what", color = color.onSurfaceVariant, style = type.bodySmall)
 }
 /** Al perder el foco el relleno se quita de golpe, como el color del texto: a medias quedaría texto claro sobre fondo claro. */
 @Composable fun focusFill(on: Boolean, rest: Color = Color.Transparent): Color { val c by animateColorAsState(if (on) brand.focus else rest, if (on) motion.fastEffectsSpec() else androidx.compose.animation.core.snap(), label = "foco"); return if (on) c else rest }
@@ -80,7 +86,7 @@ val LocalTv = staticCompositionLocalOf { false }
     val body: @Composable RowScope.() -> Unit = { if (icon != null) { Icon(icon, null, Modifier.size(if (big) 26.dp else 18.dp)); Spacer(Modifier.width(if (left) 16.dp else 8.dp)) }; Text(text, style = if (big) type.titleMediumEmphasized else type.labelLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis); if (left) Spacer(Modifier.weight(1f)) }
     if (LocalTv.current) {
         val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState(); val sh = RoundedCornerShape(12.dp)
-        Lit(f) { Row(modifier.heightIn(min = 46.dp).clip(sh).background(focusFill(f)).border(1.dp, if (f) Color.Transparent else color.outline, sh).clickable(src, null, enabled, role = Role.Button, onClick = click).padding(horizontal = 20.dp).alpha(if (enabled) 1f else .45f), Arrangement.Center, Alignment.CenterVertically, body) }
+        Lit(f, true) { Row(modifier.heightIn(min = 46.dp).clip(sh).background(focusFill(f)).border(1.dp, if (f) Color.Transparent else color.outline, sh).clickable(src, null, enabled, role = Role.Button, onClick = click).padding(horizontal = 20.dp).alpha(if (enabled) 1f else .45f), Arrangement.Center, Alignment.CenterVertically, body) }
     } else {
         val h = if (big) 56.dp else 40.dp; val mod = modifier.heightIn(min = if (big) 56.dp else 48.dp)
         if (soft) FilledTonalButton(click, shapes = ButtonDefaults.shapesFor(h), modifier = mod, enabled = enabled, contentPadding = ButtonDefaults.contentPaddingFor(h), content = body)
@@ -99,14 +105,12 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
 @Composable fun Line(text: String, style: TextStyle = type.bodyMedium, tint: Color = Color.Unspecified, modifier: Modifier = Modifier, lines: Int = 1, align: TextAlign? = null) =
     Text(text, modifier, tint, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
-/** Logo de canal, sin ficha: sus letras se aclaran o se oscurecen según lo que tenga detrás. Mientras carga o si falta, las iniciales.
- *  En la tele, al enfocar se carga la otra versión encima y la anterior no se quita hasta que está lista: no parpadea. */
+/** Logo de canal, sin ficha: sus letras se aclaran o se oscurecen según lo que tenga detrás. Mientras carga o si falta, las iniciales. */
 @Composable fun ChannelLogo(url: String, name: String, modifier: Modifier = Modifier) {
-    val light = brand.light; val got = remember(url) { mutableStateMapOf<Boolean, Boolean>() }; if (light !in got) got[light] = false
-    val show = if (got[light] == true) light else !light; val ok = got[show] == true
+    val light = brand.light; var ok by remember(url) { mutableStateOf(false) }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (!ok) Text(initials(name), style = type.titleMedium, color = color.onSurfaceVariant, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
-        if (url.isNotEmpty()) for (v in booleanArrayOf(false, true)) if (v in got) key(v) { AsyncImage(logo(url, v), null, Modifier.fillMaxSize().padding(3.dp).graphicsLayer { alpha = if (ok && v == show) 1f else 0f }.clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit, onState = { if (it is AsyncImagePainter.State.Success) got[v] = true else if (it is AsyncImagePainter.State.Error) got[v] = false }) }
+        if (url.isNotEmpty()) AsyncImage(logo(url, light), null, Modifier.fillMaxSize().padding(3.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit, onState = { ok = it is AsyncImagePainter.State.Success })
     }
 }
 @Composable private fun logo(url: String, light: Boolean): ImageRequest { val c = coil3.compose.LocalPlatformContext.current; return remember(url, light) { ImageRequest.Builder(c).data(url).transformations(if (light) Ink.OnLight else Ink.OnDark).build() } }

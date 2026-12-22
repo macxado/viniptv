@@ -72,11 +72,12 @@ import kotlinx.coroutines.launch
 enum class K { UP, DOWN, LEFT, RIGHT, OK, HOLD, CHUP, CHDN, TOGGLE, PLAY, PAUSE, STOP, RW, FF, NEXT, PREV, INFO, GUIDE, MENU, LAST, DIGIT }
 data class Press(val k: K, val rep: Boolean = false, val digit: Int = 0)
 
+private val OKS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA, Key.Spacebar)
 private fun K(e: KeyEvent): Press? {
     val rep = e.repeats; e.digit?.let { return Press(K.DIGIT, rep, it) }
     return when (e.key) {
         Key.DirectionUp -> K.UP; Key.DirectionDown -> K.DOWN; Key.DirectionLeft -> K.LEFT; Key.DirectionRight -> K.RIGHT
-        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA, Key.Spacebar -> K.OK
+        in OKS -> K.OK
         Key.ChannelUp, Key.PageUp -> K.CHUP; Key.ChannelDown, Key.PageDown -> K.CHDN
         Key.MediaPlayPause, Key.HeadsetHook -> K.TOGGLE; Key.MediaPlay -> K.PLAY; Key.MediaPause -> K.PAUSE; Key.MediaStop -> K.STOP
         Key.MediaRewind -> K.RW; Key.MediaFastForward -> K.FF; Key.MediaNext -> K.NEXT; Key.MediaPrevious -> K.PREV
@@ -181,10 +182,10 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
         }
         // Menú principal y grupos comparten fondo y panel: al pasar de uno a otro el panel cambia de tamaño y lo de detrás no se mueve.
         val list = s.guide.groups && m.tab == Tab.LIVE && ready; val open = onRail || list; val frost = rememberFrost(open); val side = remember { SideSize() }
-        val show by animateFloatAsState(if (open) 1f else 0f, if (open) motion.defaultEffectsSpec() else motion.fastEffectsSpec(), label = "panel"); val go by animateFloatAsState(if (open) 1f else 0f, if (open) motion.defaultSpatialSpec() else motion.fastSpatialSpec(), label = "entrada")
-        val inRail by animateFloatAsState(if (onRail) 1f else 0f, if (onRail) motion.defaultEffectsSpec() else motion.fastEffectsSpec(), label = "menu"); val inList by animateFloatAsState(if (list) 1f else 0f, if (list) motion.defaultEffectsSpec() else motion.fastEffectsSpec(), label = "grupos")
+        val show by animateFloatAsState(if (open) 1f else 0f, motion.fastEffectsSpec(), label = "panel"); val go by animateFloatAsState(if (open) 1f else 0f, motion.fastSpatialSpec(), label = "entrada")
+        val inRail by animateFloatAsState(if (onRail) 1f else 0f, motion.fastEffectsSpec(), label = "menu"); val inList by animateFloatAsState(if (list) 1f else 0f, motion.fastEffectsSpec(), label = "grupos")
         if (onRail) side.now = side.rail else if (list) side.now = side.list
-        val box by animateIntSizeAsState(side.now, if (show < .2f) snap() else spring(.9f, 520f), label = "tamaño")
+        val box by animateIntSizeAsState(side.now, if (show < .2f) snap() else spring(1f, 1400f), label = "tamaño")
         fun place(alpha: () -> Float) = Modifier.align(Alignment.CenterStart).padding(start = 28.dp).graphicsLayer { this.alpha = alpha(); val z = .95f + .05f * go; scaleX = z; scaleY = z; translationX = (go - 1f) * 28.dp.toPx(); transformOrigin = TransformOrigin(0f, .5f) }
         FrostLayer(frost)
         if (open || show > .01f) with(LocalDensity.current) { Box(place { show }.size(box.width.toDp(), box.height.toDp()).pane(RoundedCornerShape(26.dp), paneOver(frost))) }
@@ -202,9 +203,9 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
 /** Menú: iconos en reposo; al entrar con el mando se abre un panel centrado en vertical, con la pantalla desenfocada (temas translúcidos) u oscurecida. */
 @Composable private fun BoxScope.Rail(m: AppModel, tabs: List<Tab>, fr: FocusRequester, body: FocusRequester, open: Boolean, covered: Boolean, place: Modifier, on: (Boolean) -> Unit) {
     // Al salir sigue abierto hasta que se desvanece; entonces vuelven los iconos, también con un fundido. Los grupos ocupan su sitio.
-    val back by animateFloatAsState(if (open || covered) 0f else 1f, if (covered) motion.fastEffectsSpec() else motion.defaultEffectsSpec(), label = "iconos"); val cur = remember { FocusRequester() }; val who = m.store.settings.profile; val many = m.store.settings.profs.size > 1
+    val back by animateFloatAsState(if (open || covered) 0f else 1f, motion.fastEffectsSpec(), label = "iconos"); val cur = remember { FocusRequester() }; val who = m.store.settings.profile; val many = m.store.settings.profs.size > 1
     val item = RoundedCornerShape(if (open) 16.dp else 22.dp); val high = if (open) 46.dp else 44.dp
-    CompositionLocalProvider(LocalPane provides (open && brand.glass)) { val lit = brand.glass && open; Column((if (open) place else Modifier.fillMaxHeight().width(RAIL).graphicsLayer { alpha = back }).focusRequester(fr).onFocusChanged { on(it.hasFocus) }
+    CompositionLocalProvider(LocalPane provides (open && brand.glass)) { Column((if (open) place else Modifier.fillMaxHeight().width(RAIL).graphicsLayer { alpha = back }).focusRequester(fr).onFocusChanged { on(it.hasFocus) }
         .focusProperties { onEnter = { cur.requestFocus() } }.focusGroup().padding(vertical = if (open) 12.dp else 27.dp, horizontal = if (open) 12.dp else 10.dp)) {
         Box(if (open) Modifier.padding(start = 13.dp, top = 16.dp, bottom = 24.dp) else Modifier.height(44.dp).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) { if (open) ViniPtvLogo(LogoVariant.Full, height = 28.dp) else ViniPtvLogo(LogoVariant.Icon, height = 26.dp) }
         if (!open) Spacer(Modifier.weight(1f))
@@ -213,14 +214,14 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
             Row(Modifier.padding(vertical = if (open) 2.dp else 3.dp).fillMaxWidth().height(high).glow(f, item, if (sel) color.onSurface.copy(alpha = .09f) else Color.Transparent).then(if (sel) Modifier.focusRequester(cur) else Modifier)
                 .focusProperties { right = body; up = if (t == tabs.first()) FocusRequester.Cancel else FocusRequester.Default; down = if (t == tabs.last() && !many) FocusRequester.Cancel else FocusRequester.Default }
                 .semantics { selected = sel }.clickable(src, null, role = Role.Tab) { m.go(t); runCatching { body.requestFocus() } }.padding(horizontal = if (open) 14.dp else 11.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-                Icon(t.icon(), t.label, Modifier.size(22.dp), tint = if (f && !lit) color.onPrimary else if (f || sel) color.onSurface else if (open) color.secondary else color.onSurfaceVariant)
-                if (open) Text(t.label, color = if (f && !lit) color.onPrimary else if (f || sel) color.onSurface else color.secondary, style = if (sel || f) type.titleMediumEmphasized else type.titleMedium, maxLines = 1)
+                Icon(t.icon(), t.label, Modifier.size(22.dp), tint = if (f || sel) color.onSurface else if (open) color.secondary else color.onSurfaceVariant)
+                if (open) Text(t.label, color = if (f || sel) color.onSurface else color.secondary, style = if (sel || f) type.titleMediumEmphasized else type.titleMedium, maxLines = 1)
             }
         }
         if (many) { val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState()
             if (open) HorizontalDivider(Modifier.padding(horizontal = 14.dp).padding(top = 9.dp), color = color.onSurface.copy(alpha = .18f))
             Row(Modifier.padding(top = if (open) 9.dp else 14.dp).fillMaxWidth().height(high).glow(f, item).focusProperties { right = body; down = FocusRequester.Cancel }.clickable(src, null, onClickLabel = "Cambiar de perfil") { m.pb.stop(); m.choosing = true }.padding(horizontal = if (open) 11.dp else 8.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
-                Face(who, 28.dp); if (open) Line(who.n, if (f) type.titleMediumEmphasized else type.titleMedium, if (f && !lit) color.onPrimary else if (f) color.onSurface else color.secondary)
+                Face(who, 28.dp); if (open) Line(who.n, if (f) type.titleMediumEmphasized else type.titleMedium, if (f) color.onSurface else color.secondary)
             }
         }
         if (!open) Spacer(Modifier.weight(1.4f))
@@ -238,7 +239,10 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
     if (s == null) return
     Dialog(close, BARE) {
         BareDialog()
-        TvScale { Box(Modifier.fillMaxSize().background(if (veil) Color.Transparent else Color.Black.copy(alpha = .5f)), Alignment.Center) {
+        // El panel se abre con OK aún pulsado: hasta que se suelte y se vuelva a pulsar, OK no elige nada.
+        val armed = remember { BooleanArray(1) }
+        val calm = Modifier.onPreviewKeyEvent { e -> if (e.key !in OKS || armed[0]) false else if (e.type == KeyEventType.KeyDown && !e.repeats) { armed[0] = true; false } else true }
+        TvScale { Box(calm.fillMaxSize().background(if (veil) Color.Transparent else Color.Black.copy(alpha = .5f)), Alignment.Center) {
             Surface(Modifier.padding(vertical = 24.dp).width(if (s.body.length > 240) 580.dp else 440.dp).pane(RoundedCornerShape(26.dp), if (veil) a else { { .84f } }), color = Color.Transparent, contentColor = color.onSurface) { InPane { key(s) { TvSheetBody(s, close) } } }
         } }
     }

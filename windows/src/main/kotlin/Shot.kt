@@ -21,12 +21,12 @@ import java.nio.ByteOrder
 
 /** Lo que hay dibujado en la ventana, vídeo incluido. Lo rellena Main en la interfaz de tele. */
 val LocalShot = staticCompositionLocalOf<GraphicsLayer?> { null }
-private const val W = 240
-/** Foto pequeña de la ventana en tres grados de desenfoque. */
-@Composable fun rememberShot(): suspend () -> List<ImageBitmap>? { val l = LocalShot.current; return { l?.takeIf { it.size.width > 0 }?.let { shoot(it.toImageBitmap()) } } }
-private suspend fun shoot(b: ImageBitmap): List<ImageBitmap> = withContext(Dispatchers.Default) {
+private const val W = 320
+/** Foto pequeña de la ventana desenfocada. */
+@Composable fun rememberShot(): suspend () -> ImageBitmap? { val l = LocalShot.current; return { l?.takeIf { it.size.width > 0 }?.let { shoot(it.toImageBitmap()) } } }
+private suspend fun shoot(b: ImageBitmap): ImageBitmap = withContext(Dispatchers.Default) {
     val h = (b.height * W / b.width).coerceAtLeast(2); val info = ImageInfo(W, h, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
     val small = Bitmap().apply { allocPixels(info) }; org.jetbrains.skia.Canvas(small).drawImageRect(Image.makeFromBitmap(b.asSkiaBitmap()), Rect.makeWH(b.width.toFloat(), b.height.toFloat()), Rect.makeWH(W.toFloat(), h.toFloat()), SamplingMode.LINEAR, null, true)
     val px = IntArray(W * h); ByteBuffer.wrap(small.readPixels(info, W * 4)!!).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(px)
-    listOf(1, 2, 4).map { r -> val p = px.copyOf(); soften(p, W, h, r); val o = ByteBuffer.allocate(W * h * 4).order(ByteOrder.LITTLE_ENDIAN); o.asIntBuffer().put(p); Bitmap().apply { allocPixels(info); installPixels(info, o.array(), W * 4); setImmutable() }.asComposeImageBitmap() }
+    soften(px, W, h, 2); val o = ByteBuffer.allocate(W * h * 4).order(ByteOrder.LITTLE_ENDIAN); o.asIntBuffer().put(px); Bitmap().apply { allocPixels(info); installPixels(info, o.array(), W * 4); setImmutable() }.asComposeImageBitmap()
 }

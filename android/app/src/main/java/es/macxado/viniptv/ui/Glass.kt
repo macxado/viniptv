@@ -65,14 +65,14 @@ fun DrawScope.backdropAt(x: Float, y: Float, w: Float, h: Float, base: Color, gl
     val top = lerp(b.sheet, Color.White, if (b.dark) .14f else .5f); val fill = Brush.verticalGradient(0f to top, .38f to b.sheet, 1f to lerp(b.sheet, top, .5f))
     return clip(shape).drawBehind { drawRect(fill, alpha = a()) }.border(edge(), shape)
 }
-/** Denso al abrirse y cada vez más transparente según se desenfoca lo de detrás. */
-@Composable fun paneOver(f: Frost): () -> Float { val end = if (brand.dark) .5f else .56f; return { if (f.img.isEmpty()) .95f else .95f + (end - .95f) * f.k } }
+/** Denso al abrirse y algo más transparente cuando lo de detrás ya está desenfocado. */
+@Composable fun paneOver(f: Frost): () -> Float { val end = if (brand.dark) .7f else .72f; return { .95f + (end - .95f) * f.b } }
 /** Dentro de un [pane] translúcido: el foco es una pieza de cristal y el texto conserva su color. */
 val LocalPane = staticCompositionLocalOf { false }
 @Composable fun InPane(content: @Composable () -> Unit) = CompositionLocalProvider(LocalPane provides brand.glass, content = content)
-/** Fondo de lo enfocado en la tele: relleno liso o, en un [pane] translúcido, cristal con canto claro. */
+/** Fondo de la fila enfocada en la tele: el color del tema con un filete vivo o, en un [pane] translúcido, cristal con canto claro. */
 @Composable fun Modifier.glow(on: Boolean, shape: Shape, rest: Color = Color.Transparent): Modifier {
-    if (!LocalPane.current) return clip(shape).background(focusFill(on, rest)); if (!on) return clip(shape).background(rest)
+    if (!LocalPane.current) return picked(on, shape, rest); if (!on) return clip(shape).background(rest)
     val d = brand.dark; val c = Color.White; val k = if (d) 1f else 2.4f
     return clip(shape).background(Brush.linearGradient(listOf(c.copy(alpha = .36f * k), c.copy(alpha = .18f * k), c.copy(alpha = .31f * k)))).border(1.dp, c.copy(alpha = if (d) .5f else 1f), shape)
 }

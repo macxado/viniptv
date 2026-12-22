@@ -100,13 +100,12 @@
   };
   ui.editing = function () { return !!editing; };
 
-  /* Logo con las letras adaptadas al fondo: «light», sobre claro. La otra versión, la del foco, se prepara después y llega por «alt» solo si es distinta. Se baja aparte porque una imagen de otro servidor no deja leer sus píxeles; si algo falla, el original. */
+  /* Logo con las letras adaptadas al fondo: «light», sobre claro. Se baja aparte porque una imagen de otro servidor no deja leer sus píxeles; si algo falla, el original. */
   var inked = {}, inkN = 0;
-  function clear(u, light, cb, alt) {
-    var a = light ? 1 : 0, o = inked[u];
-    if (o) { cb(o[a]); if (alt && o[1 - a] !== o[a]) alt(o[1 - a]); return; }
-    function done(v, w) { if (inkN++ > 400) { inked = {}; inkN = 0; } o = inked[u] = []; o[a] = v; o[1 - a] = w || v; if (alt && o[0] !== o[1]) alt(o[1 - a]); }
-    function fail() { cb(u); done(u); }
+  function clear(u, light, cb) {
+    var key = (light ? '1' : '0') + u; if (inked[key]) return cb(inked[key]);
+    function done(v) { if (inkN++ > 400) { inked = {}; inkN = 0; } inked[key] = v; cb(v); }
+    function fail() { done(u); }
     var x = new XMLHttpRequest();
     try { x.open('GET', u, true); } catch (e) { return fail(); }
     x.responseType = 'blob'; x.timeout = 12000; x.onerror = x.ontimeout = fail;
@@ -117,11 +116,10 @@
         var i = new Image(); i.onerror = fail;
         i.onload = function () {
           try {
-            var k = Math.min(1, 256 / Math.max(i.naturalWidth, i.naturalHeight)), c = el('canvas'), g = c.getContext('2d'), d, raw, one;
+            var k = Math.min(1, 256 / Math.max(i.naturalWidth, i.naturalHeight)), c = el('canvas'), g = c.getContext('2d'), d;
             c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k)); g.drawImage(i, 0, 0, c.width, c.height);
-            raw = g.getImageData(0, 0, c.width, c.height); d = g.createImageData(c.width, c.height);
-            one = function (l) { d.data.set(raw.data); if (!F.ink(d.data, c.width, c.height, l)) return u; g.putImageData(d, 0, 0); return c.toDataURL(); };
-            var v = one(!!light); cb(v); setTimeout(function () { done(v, one(!light)); }, 60);
+            d = g.getImageData(0, 0, c.width, c.height); if (!F.ink(d.data, c.width, c.height, light)) return done(u);
+            g.putImageData(d, 0, 0); done(c.toDataURL());
           } catch (e) { fail(); }
         };
         i.src = r.result;
@@ -139,22 +137,19 @@
     var day = !d.poster && !d.night && document.body.classList.contains('day');
     if (d.u === url && d.nm === nameTxt && d.day === day) return;
     d.day = day; d.u = url; d.nm = nameTxt; d.t.textContent = F.initials(nameTxt);
-    if (d.im) { d.im.onload = d.im.onerror = null; d.removeChild(d.im); d.im = null; } drop(d);
+    if (d.im) { d.im.onload = d.im.onerror = null; d.removeChild(d.im); d.im = null; } d.classList.remove('has');
     if (!url || bad[url]) return;
     pend.push(d); clearTimeout(imgT); imgT = setTimeout(flush, 140);
   };
-  function drop(d) { if (d.alt) { d.removeChild(d.alt); d.alt = null; d.classList.remove('duo'); } }
   function flush() {
     var l = pend; pend = [];
     l.forEach(function (d) {
       if (d.im || !d.u || bad[d.u] || !d.offsetParent) { if (d.u && !d.im && !d.offsetParent) d.u = null; return; }
       var i = new Image(), u = d.u;
       i.style.visibility = 'hidden';
-      i.onload = function () { i.style.visibility = ''; };
+      i.onload = function () { i.style.visibility = ''; if (d.im === i) d.classList.add('has'); };          /* sin ficha detrás, las iniciales se verían bajo el logo */
       i.onerror = function () { bad[u] = 1; if (d.im === i) { d.removeChild(i); d.im = null; } };
-      d.im = i; d.appendChild(i); if (d.poster) i.src = u; else clear(u, d.day, function (v) { if (d.im === i) i.src = v; }, d.night ? null : function (v) {
-        if (d.im !== i) return; drop(d); var f = new Image(); f.className = 'f'; f.onload = function () { if (d.alt === f) d.classList.add('duo'); }; f.src = v; d.alt = f; d.appendChild(f);
-      });
+      d.im = i; d.appendChild(i); if (d.poster) i.src = u; else clear(u, d.day, function (v) { if (d.im === i) i.src = v; });
     });
   }
 
@@ -163,6 +158,8 @@
     if (on ? n.on_ : !n.on_ && n.textContent === String(num)) return;
     n.on_ = on; F.toggle(n, 'on', on); F.clear(n); if (on) n.appendChild(ui.icon('play')); else n.textContent = num;
   };
+  /* Para qué sirve mantener pulsado OK en esta pantalla */
+  ui.tip = function (t) { var d = el('div', 'tip'); add(d, el('b', null, 'OK'), document.createTextNode('Mantenga pulsado para ' + t)); return d; };
   ui.star = function () { var d = el('div', 'fv'); d.appendChild(ui.icon('star')); F.show(d, false); return d; };
 
   /* ---- Lista/rejilla virtual ---- */
@@ -252,7 +249,7 @@
   /* Salida breve: una copia se desvanece mientras el original ya está cerrado y el mando sigue respondiendo */
   ui.bye = function (n) {
     if (!n || !n.parentNode || n.style.display === 'none' || !document.body.classList.contains('full')) return;
-    var c = n.cloneNode(true); c.classList.add('bye'); n.parentNode.insertBefore(c, n.nextSibling); setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 320);
+    var c = n.cloneNode(true); c.classList.add('bye'); n.parentNode.insertBefore(c, n.nextSibling); setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 180);
   };
 
   /* ---- Diálogos ---- */

@@ -1,6 +1,6 @@
 /* VINIPTV · aspecto. Tema (THEMES), modo (oscuro, claro o por horas) y color.
    Chromium 47 no tiene variables CSS: se parte del texto de app.css (F.CSS, lo incrusta empaquetar.py en js/css.js) y se
-   escribe una segunda hoja con los mismos selectores y los colores cambiados. Con Medianoche oscuro y su color no hace falta y no se toca nada.
+   escribe una segunda hoja con los mismos selectores y los colores cambiados. Con Marfil oscuro y su color no hace falta y no se toca nada.
    Las cuentas de color y los valores son los de android/…/ui/Tones.kt y Theme.kt. */
 (function (F) {
   'use strict';
@@ -35,8 +35,8 @@
      h y nc: matiz y croma de los neutros · base y card: tonos del fondo y de las tarjetas en oscuro · pri: tono del foco · now: color de «ahora», en oscuro y en claro (vacío, el del foco)
      gl: matices de los tres brillos del fondo, solo en los translúcidos · gc: su croma, en oscuro y en claro */
   look.THEMES = [
-    { id: 'night', n: 'Medianoche', h: 80, nc: 4, base: 3.5, card: 7, pri: 93, now: ['#c8a46a', '#7d5a1e'] },
-    { id: 'black', n: 'Negro', h: 0, nc: 0, base: 0, card: 7, pri: 100 },
+    { id: 'night', n: 'Marfil', h: 80, nc: 4, base: 3.5, card: 7, pri: 93, now: ['#c8a46a', '#7d5a1e'] },
+    { id: 'black', n: 'Monocromo', h: 0, nc: 0, base: 0, card: 7, pri: 100 },
     { id: 'graphite', n: 'Grafito', h: 255, nc: 4, base: 11, card: 15, pri: 95, now: ['#8fb4cf', '#33607f'] },
     { id: 'forest', n: 'Bosque', h: 155, nc: 7, base: 6, card: 10, pri: 93, now: ['#a3c585', '#46682c'] },
     { id: 'glass', n: 'Cristal', h: 265, nc: 2, base: 5, card: 7, pri: 100, gl: [265, 75, 231], gc: [17, 9] },
@@ -48,12 +48,13 @@
   function palette(T, dark, seed) {
     var s = seed ? lch(parse(seed)) : null, grey = s && s[1] < 6, h = s ? s[2] : T.h, nc = grey ? 0 : s ? 5 : dark ? T.nc : Math.min(T.nc, 4), pc = !s || grey ? nc : Math.max(34, Math.min(52, s[1])), P = { h: h, nc: nc, pc: pc, own: !s, grey: grey, glass: !!T.gl, dark: dark }, w = T.now && T.now[dark ? 0 : 1], v = w && lch(parse(w));
     P.n = function (t) { return tone(t, nc, h); }; P.p = function (t) { return tone(t, pc, h); };
-    /* Tonos oscuros de Medianoche a los de este tema */
+    /* Tonos oscuros de Marfil a los de este tema */
     P.k = function (l) { return P.glass || l >= 60 ? l : l <= 3.5 ? T.base * l / 3.5 : l < 7 ? T.base + (T.card - T.base) * (l - 3.5) / 3.5 : T.card + (60 - T.card) * (l - 7) / 53; };
     P.pri = dark ? (P.own ? P.n(T.pri) : tone(87, Math.min(pc, 26), h)) : P.own ? P.n(13) : P.p(36);
     P.on = dark ? P.p(10) : P.n(99);
     P.now = !P.own ? P.p(dark ? 80 : 40) : w ? parse(w).slice(0, 3) : P.pri;
-    P.nowOn = !P.own ? P.p(dark ? 34 : 84) : w ? tone(dark ? 44 : 84, dark ? v[1] : Math.min(v[1], 32), v[2]) : P.on;
+    /* Relleno de la fila elegida: el color del tema, apagado, con un filete vivo alrededor */
+    v = lch(P.now); P.fill = tone(dark ? 25 : 86, v[1] * (dark ? 0.55 : 0.5), v[2]);
     P.base = P.n(dark ? T.base : 97);
     function g(t, hue) { return tone(t, grey ? 0 : P.own ? T.gc[dark ? 0 : 1] : dark ? 36 : 19, (hue + 360) % 360); }
     if (!P.glass) return P;
@@ -74,12 +75,12 @@
     t = lch(c); L = t[0]; src = src.replace(/\s/g, '');
     /* sombras, velos y luces */
     if (prop === 'box-shadow' && L < 5) return out([0, 0, 0], dark ? a : a * 0.35);
-    if (/#scrim|\.modal|\.veil/.test(sel)) return !dark && /\.(full|blur)\b/.test(sel) ? 'rgba(' + WHITE + ',.2)' : out(P.n(dark ? 3 : 12), dark ? a : 0.42);
+    if (/#scrim|\.modal|\.over\b/.test(sel)) return !dark && /\.(full|blur)\b/.test(sel) ? 'rgba(' + WHITE + ',.2)' : out(P.n(dark ? 3 : 12), dark ? a : 0.42);
     if (a < 0.35 && L > 90) return dark ? src : /\.bar/.test(sel) ? out(P.n(10), 0.16) : prop === 'background' ? 'rgba(' + WHITE + ',' + Math.min(0.92, 0.5 + a * 1.6) + ')' : 'rgba(' + WHITE + ',' + Math.min(1, 0.6 + a) + ')';
     if (a < 0.2 && L < 10 && prop === 'background') return dark ? src : 'rgba(' + WHITE + ',' + (a + 0.08) + ')';
     /* latón, avisos y foco */
     if (/\.sy\b/.test(sel)) return hex(P.own ? P.now : P.pri);
-    if (/^#(c8a46a)$/.test(src)) return hex(P.now); if (src === '#8a6a35') return hex(P.nowOn);
+    if (/^#(c8a46a)$/.test(src)) return hex(P.now); if (src === '#3f3019') return hex(P.fill);
     if (t[1] > 14) return dark ? src : hex(tone(38, t[1] + 14, t[2]));
     if (!ink && L > 90 && a === 1) return hex(P.pri);
     if (!ink && L > 80 && a === 1) return hex(dark ? tone(78, Math.min(P.pc, 26), P.h) : tone(28, P.pc, P.h));

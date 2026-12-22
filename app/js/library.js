@@ -46,12 +46,12 @@
     setView();
     none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px';
     var amb = new ui.Ambient(e), aT = 0;
-    add(e, gp, clock, h, meta, gr.el, none);
+    var tip = ui.tip('añadir a favoritos o cambiar la vista'); add(e, gp, clock, h, meta, tip, gr.el, none);
     /* El fondo toma los colores de la carátula enfocada cuando la selección se detiene */
     function mood() { clearTimeout(aT); aT = setTimeout(function () { var n = gr.el.querySelector('.c.sel .lg'); if (zone === 'grid' && n && n.im) { if (n.im.complete) amb.show(n.im); else n.im.addEventListener('load', mood); } }, 260); }
 
     function head() {
-      mood();
+      mood(); F.show(tip, zone === 'grid'); F.toggle(meta, 'short', zone === 'grid');
       var x = gr.cur(), g = gl.items.filter(function (c) { return c.id === cat; })[0];
       if (zone === 'grid' && x) { h.textContent = H.title(x.n); meta.textContent = x.sub || [F.src.resOf(x), x.y, x.r ? F.rate(x.r) : ''].filter(Boolean).join(' • '); }
       else { h.textContent = g ? g.n : ''; meta.textContent = gr.items.length ? F.num(gr.items.length) + (gr.items.length === 1 ? ' título' : ' títulos') : ''; }

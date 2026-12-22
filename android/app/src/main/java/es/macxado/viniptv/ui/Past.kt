@@ -85,7 +85,7 @@ import es.macxado.viniptv.sys.*
         tiles(Modifier.fillMaxSize())
     }
 }
-@Composable private fun CartaHead(m: AppModel, title: String) = if (LocalTv.current) Text(title, Modifier.padding(start = 14.dp, top = 30.dp, bottom = 18.dp), style = type.headlineMediumEmphasized)
+@Composable private fun CartaHead(m: AppModel, title: String) = if (LocalTv.current) Column(Modifier.padding(start = 14.dp, end = 8.dp, top = 30.dp, bottom = 16.dp)) { Text(title, style = type.headlineMediumEmphasized); HoldHint("añadir a favoritos o cambiar la vista", Modifier.padding(top = 8.dp)) }
     else Row(Modifier.padding(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") { m.back() }; Line(title, type.headlineSmallEmphasized, modifier = Modifier.weight(1f))
         RoundIcon(if (m.caView(false) == "grid") Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, "Cambiar la vista", solid = true) { m.chooseCaView() } }
 
@@ -98,7 +98,7 @@ import es.macxado.viniptv.sys.*
         Column(Modifier.weight(1f)) { Line(c.n, type.titleMediumEmphasized); Line(m.daysText(c), type.bodyMedium, color.onSurfaceVariant, Modifier.padding(top = 1.dp)) }
         if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(16.dp), tint = color.onSurfaceVariant)
     }
-    Lit(lit) { Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(focusFill(lit, brand.cell)).menu(more).combinedClickable(src, if (tv) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = more, onClick = click).padding(8.dp)) {
+    Lit(lit) { Column(modifier.fillMaxWidth().picked(lit, MaterialTheme.shapes.large, brand.cell).menu(more).combinedClickable(src, if (tv) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = more, onClick = click).padding(8.dp)) {
         Box { ChannelLogo(c.l, c.n, Modifier.fillMaxWidth().height(if (tv) 58.dp else 66.dp)); if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.align(Alignment.TopEnd).size(13.dp), tint = color.onSurfaceVariant) }
         Text(c.n, Modifier.padding(start = 3.dp, end = 3.dp, top = 7.dp, bottom = 1.dp), style = if (tv) type.bodyMediumEmphasized else type.titleSmallEmphasized, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     } }
@@ -146,7 +146,7 @@ fun dayPart(t: Long): String { val h = java.util.Calendar.getInstance().run { ti
     }
     fun name(d: Int) = dayName(dayStart(d, now) + 43_200_000, now)
     if (split) Row(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.page()).topPadding()) {
-        SideList(days, pg.back, { it }, ::day, Modifier.width(if (tv) 268.dp else 300.dp).padding(start = if (tv) 28.dp else 0.dp), { head() }) { d -> Line(name(d), if (d == pg.back) type.titleMediumEmphasized else type.titleMedium) }
+        SideList(days, pg.back, { it }, ::day, Modifier.width(if (tv) 268.dp else 300.dp).padding(start = if (tv) 28.dp else 0.dp), { head(); if (tv) HoldHint("ver los detalles", Modifier.padding(start = 14.dp, bottom = 14.dp)) }) { d -> Line(name(d), if (d == pg.back) type.titleMediumEmphasized else type.titleMedium) }
         programmes(Modifier.weight(1f).fillMaxHeight())
     } else Column(Modifier.fillMaxSize().page().topPadding()) {
         head()

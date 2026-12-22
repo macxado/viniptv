@@ -25,24 +25,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 
-/** Lo que Material no nombra. [now] marca «ahora» y «en emisión»; [focus] es el relleno del foco en la tele. */
+/** Lo que Material no nombra. [now] marca «ahora», «en emisión» y el borde de la fila enfocada en la tele; [focus] rellena los botones enfocados. */
 @Immutable
 data class Brand(val focus: Color, val now: Color, val nowOnLight: Color, val past: Color, val hair: Color, val cell: Color, val cellNow: Color, val calm: Boolean,
     val dark: Boolean = true, val glass: Boolean = false, val glows: List<Color> = emptyList(),
-    /** Lo que hay detrás es claro: el modo claro, o el foco de la tele en modo oscuro. Los logos se adaptan. */
+    /** Lo que hay detrás es claro: el modo claro, o un botón enfocado de la tele en modo oscuro. Los logos se adaptan. */
     val light: Boolean = false,
     /** Relleno denso de hojas, diálogos y paneles: se lee aunque debajo haya vídeo. */
     val sheet: Color = Color(0xFF161412),
     /** Símbolo del logo: el color principal si se ha elegido uno o manda el del sistema; si no, el propio del tema. */
     val mark: Color = Color(0xFFC8A46A),
     /** Ajuste «Desenfoque»: sin él, lo que flota en los temas translúcidos es casi opaco. */
-    val blur: Boolean = true)
+    val blur: Boolean = true,
+    /** Relleno de la fila o tarjeta enfocada en la tele: el color de «ahora», apagado. Su filete es [now]. Los botones usan [focus]. */
+    val fill: Color = fillOf(now, dark))
+private fun fillOf(now: Color, dark: Boolean): Color { val v = Tones.of(now); return Tones.color(if (dark) 25.0 else 86.0, v[1] * (if (dark) .55 else .5), v[2]) }
 
 private val Night = Brand(Color(0xFFEFE9DF), Color(0xFFC8A46A), Color(0xFF7A5C2A), Color(0xFF928B7F), Color(0xFF26231F), Color(0xFF161412), Color(0xFF24211D), calm = false)
 val LocalBrand = staticCompositionLocalOf { Night }
 
 private val Ivory = Color(0xFFEFE9DF); private val Ink = Color(0xFF12100E)
-/* Medianoche: laca cálida, marfil y nada más. */
+/* Marfil: laca cálida, marfil y nada más. */
 private val NightScheme = darkColorScheme(
     primary = Ivory, onPrimary = Ink, primaryContainer = Color(0xFF35302A), onPrimaryContainer = Ivory, inversePrimary = Color(0xFF5C5346),
     secondary = Color(0xFFCFC8BC), onSecondary = Ink, secondaryContainer = Color(0xFF2B2722), onSecondaryContainer = Ivory,
@@ -61,8 +64,8 @@ fun hueSeed(h: Int) = Tones.hex(Tones.color(50.0, 46.0, h.toDouble()))
  *  [gl]: matices de los tres brillos del fondo, solo en los translúcidos; [gc], su croma en oscuro y en claro. */
 @Immutable class Theme(val id: String, val name: String, val h: Double, val nc: Double, val base: Double, val card: Double, val pri: Int, val now: Pair<Long, Long>? = null, val gl: List<Double>? = null, val gc: Pair<Double, Double> = 0.0 to 0.0) { val glass get() = gl != null }
 val THEMES = listOf(
-    Theme("night", "Medianoche", 80.0, 4.0, 5.0, 7.0, 93, 0xFFC8A46A to 0xFF7D5A1E),
-    Theme("black", "Negro", 0.0, 0.0, 0.0, 7.0, 100),
+    Theme("night", "Marfil", 80.0, 4.0, 5.0, 7.0, 93, 0xFFC8A46A to 0xFF7D5A1E),
+    Theme("black", "Monocromo", 0.0, 0.0, 0.0, 7.0, 100),
     Theme("graphite", "Grafito", 255.0, 4.0, 11.0, 15.0, 95, 0xFF8FB4CF to 0xFF33607F),
     Theme("forest", "Bosque", 155.0, 7.0, 6.0, 10.0, 93, 0xFFA3C585 to 0xFF46682C),
     Theme("glass", "Cristal", 265.0, 2.0, 5.0, 7.0, 100, gl = listOf(265.0, 75.0, 231.0), gc = 17.0 to 9.0),
@@ -79,7 +82,7 @@ fun paletteOf(theme: String, dark: Boolean, seed: Color?, system: ColorScheme? =
     if (th.id == "night" && dark && seed == null && system == null) return Palette(NightScheme, Night)
     val sd = (system?.primary ?: seed)?.let(Tones::of); val grey = sd != null && sd[1] < 6
     val h = sd?.get(2) ?: th.h; val nc = if (grey) 0.0 else if (sd != null) 5.0 else if (dark) th.nc else minOf(th.nc, 4.0); val pc = if (sd == null || grey) nc else sd[1].coerceIn(34.0, 52.0)
-    // Los tonos oscuros se escriben como en Medianoche y aquí se llevan a los de cada tema.
+    // Los tonos oscuros se escriben como en Marfil y aquí se llevan a los de cada tema.
     fun k(t: Int): Double { val l = t.toDouble(); return if (!dark || glass || l >= 60) l else if (l <= 5) th.base * l / 5 else if (l < 7) th.base + (th.card - th.base) * (l - 5) / 2 else th.card + (60 - th.card) * (l - 7) / 53 }
     fun n(t: Int) = Tones.color(k(t), nc, h)
     fun nv(t: Int) = Tones.color(k(t), nc * 1.7, h)

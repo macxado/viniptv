@@ -125,6 +125,9 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
 
 /** Lo que hay bajo el foco, junto a la vista previa. */
 @Composable private fun TvInfo(m: AppModel, c: Channel, p: Programme?, now: Long) = Column(Modifier.offset(INFO_X, INFO_Y).width(440.dp).height(180.dp)) {
+    TvInfoText(m, c, p, now, Modifier.weight(1f)); HoldHint("añadir a favoritos o cambiar la vista", Modifier.padding(top = 4.dp))
+}
+@Composable private fun TvInfoText(m: AppModel, c: Channel, p: Programme?, now: Long, modifier: Modifier) = Column(modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) { val q = if (m.pb.play?.let { it.mode == Mode.LIVE && it.channel?.k == c.k } == true) m.pb.quality() else ""; Line("${c.num}  ${c.n}" + if (q.isEmpty()) "" else "  ·  $q", type.titleSmall.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.widthIn(max = 330.dp)); if (c.a > 0) Icon(Icons.Rounded.Replay, "TV a la carta", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.padding(start = 8.dp).size(14.dp), tint = color.onSurfaceVariant) }
     Text(p?.title ?: "Sin información del programa", Modifier.padding(top = 6.dp), style = type.headlineSmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (p == null) return@Column
@@ -163,7 +166,7 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
     @Composable fun mark() { if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (sounding) Box(Modifier.size(7.dp).background(brand.now, CircleShape)); Text("${c.num}", color = brand.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM)) }
     @Composable fun title() = Line(p?.title ?: if (m.epg.state.busy) "Cargando guía…" else "Sin guía", if (grid) type.bodySmall else type.bodyMedium, if (p == null) brand.past else color.secondary)
     @Composable fun bar(top: androidx.compose.ui.unit.Dp) { if (p != null) Meter((now - p.start).toFloat() / (p.end - p.start), Modifier.padding(top = top).fillMaxWidth(), if (sounding) brand.now else color.onSurfaceVariant, 2.dp) }
-    Lit(lit) { Box(modifier.padding(if (grid) 3.dp else 0.dp, if (grid) 3.dp else 2.dp).clip(RoundedCornerShape(if (grid) 14.dp else 10.dp)).background(focusFill(lit, rest)).tap(click)) {
+    Lit(lit) { Box(modifier.padding(if (grid) 3.dp else 0.dp, if (grid) 3.dp else 2.dp).picked(lit, RoundedCornerShape(if (grid) 14.dp else 10.dp), rest).tap(click)) {
         if (grid) Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { ChannelLogo(c.l, c.n, Modifier.size(34.dp)); Spacer(Modifier.weight(1f)); mark() }
             Line(c.n, type.bodyMediumEmphasized, modifier = Modifier.padding(top = 3.dp)); title(); bar(3.dp)
@@ -179,10 +182,10 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
     LaunchedEffect(c.k) { m.epg.want(c) }
     m.epg.version; val b = brand; val l = m.epg.of(c); val sel = if (on && g.col) g.pick(l, now) else null; val lit = on && !g.col && foc
     Box(modifier.size(CH_W + GRID_W, ROW_H)) {
-        Lit(lit) { Row(Modifier.width(CH_W - 6.dp).fillMaxHeight().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp)).background(focusFill(lit, if (on) color.surfaceContainerHighest else Color.Transparent)).tap { click(null) }.padding(horizontal = 8.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+        Lit(lit) { Row(Modifier.width(CH_W - 6.dp).fillMaxHeight().padding(vertical = 2.dp).picked(lit, RoundedCornerShape(10.dp), if (on) color.surfaceContainerHighest else Color.Transparent).tap { click(null) }.padding(horizontal = 8.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
             ChannelLogo(c.l, c.n, Modifier.size(36.dp))
             Text(c.n, Modifier.weight(1f), style = type.bodyMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (sounding) Box(Modifier.size(7.dp).background(b.now.let { if (lit) brand.now else it }, CircleShape))
+            if (sounding) Box(Modifier.size(7.dp).background(b.now, CircleShape))
             Text("${c.num}", color = brand.past, style = type.labelMedium.copy(fontFeatureSettings = TNUM))
         } }
         Box(Modifier.offset(x = CH_W).size(GRID_W, ROW_H)) {
@@ -193,7 +196,7 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
                 if (w > 2.dp) { val live = p.start <= now && p.end > now; val past = p.end <= now; val f = p == sel && foc
                     val l0 = p.start < w0; val r0 = p.end > w0 + SPAN; val sh = RoundedCornerShape(if (l0) 0.dp else 9.dp, if (r0) 0.dp else 9.dp, if (r0) 0.dp else 9.dp, if (l0) 0.dp else 9.dp)
                     val rest = if (p == sel) color.surfaceContainerHighest else if (live) b.cellNow else if (past) color.surfaceContainerLow else b.cell
-                    Lit(f) { Box(Modifier.offset(a).size(w, ROW_H).padding(vertical = 2.dp).clip(sh).background(focusFill(f, rest)).tap { click(p) }, Alignment.CenterStart) {
+                    Lit(f) { Box(Modifier.offset(a).size(w, ROW_H).padding(vertical = 2.dp).picked(f, sh, rest).tap { click(p) }, Alignment.CenterStart) {
                         if (w > 54.dp) Text(p.title, Modifier.padding(horizontal = 11.dp), if (past) brand.past else if (live || f) color.onSurface else color.secondary, style = if (live || f) type.bodyMediumEmphasized else type.bodyMedium, maxLines = if (w > 90.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
                     } }
                 }

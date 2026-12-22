@@ -23,7 +23,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // La misma versión que la app de Samsung (app/config.xml): si no coinciden, empaquetar.py falla. 2.6.0 → 20600.
-        versionName = "2.7.0"
+        versionName = "2.7.1"
         versionCode = versionName!!.split(".").fold(0) { a, n -> a * 100 + n.toInt() }
         // Servidor de cuentas. Para pruebas: -Pcuenta=http://…
         buildConfigField("String", "CUENTA", "\"" + (findProperty("cuenta") ?: "https://viniptv.macxado.wtf") + "\"")

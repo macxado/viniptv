@@ -38,7 +38,11 @@ class TvLiveTest : TvBase() {
         rule.runOnUiThread { m.back() }; idle(12); assertSame(p, m.pages.last()); snap("83-tv-anteriores-vuelta"); keys(D, U); assertEquals(at, p.last)
         rule.runOnUiThread { m.back() }; idle(12); assertSame(g, m.pages.last()); keys(OK); idle(12); assertEquals(k, (m.pages.last() as Page.Past).ch.k)
         rule.runOnUiThread { m.back(); m.back() }; idle(); assertTrue(m.pages.isEmpty()) }
-    /** El logo se adapta al relleno claro del foco y al modo claro. */
+    /** Mantener OK abre las opciones y soltarlo no elige ninguna; la siguiente pulsación sí. */
+    @Test fun mantenerOk() { fun key(a: Int, rep: Int = 0) { val r = rule.onAllNodes(isRoot()); val t = android.os.SystemClock.uptimeMillis(); r[r.fetchSemanticsNodes().size - 1].performKeyPress(androidx.compose.ui.input.key.KeyEvent(KeyEvent(t, t, a, OK, rep))) }
+        open { store.update { it.copy(vca = "list") }; openCarta() }; keys(R, D); rule.onAllNodes(isRoot())[0].performKeyInput { keyDown(Key(OK)); advanceEventTime(900) }; idle(); assertNotNull("mantener abre las opciones", m.sheet); snap("65-tv-carta-opciones")
+        key(KeyEvent.ACTION_DOWN, 3); idle(); key(KeyEvent.ACTION_UP); idle(); assertNotNull("soltar no elige", m.sheet); assertTrue(m.pages.last() is Page.Carta); keys(OK); assertNull(m.sheet); assertTrue(m.pages.last() is Page.Past) }
+    /** El logo se ve igual enfocado y se adapta al modo claro. */
     @Test fun logosFoco() { open { store.update { it.copy(vca = "grid") }; openCarta() }; keys(R, R, R); assertEquals("Galaxia Docs 4", m.src.byKey[(m.pages.last() as Page.Carta).last]!!.n); snap("65-tv-logo-foco"); rule.runOnUiThread { m.store.update { it.copy(mode = "light") } }; snap("66-tv-logo-claro") }
     /** Sin elegir vista, la de directo; al cambiarla, el foco sigue en el mismo canal. */
     @Test fun cartaVista() { open { openCarta() }; assertEquals("list", m.caView(true)); val g = m.pages.last() as Page.Carta; keys(R, D, D); val k = g.last; assertNotEquals("", k); snap("89-tv-carta-lista")

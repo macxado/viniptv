@@ -83,7 +83,7 @@ class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by muta
     LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (PC) (if (small) 104.dp else 150.dp) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().topPadding().bar(s.grid), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
         val low = if (rows) 18.dp else 0.dp
         item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp, bottom = low), verticalAlignment = Alignment.CenterVertically) { Text(if (kind == MOVIE) "Películas" else "Series", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
-            if (!tv) RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } } }
+            if (tv) HoldHint("añadir a favoritos o cambiar la vista") else RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } } }
         if (going.isNotEmpty()) item("seguir", { GridItemSpan(maxLineSpan) }) { Column(Modifier.padding(bottom = low)) {
             Text("Continuar viendo", style = type.titleMediumEmphasized, modifier = Modifier.padding(bottom = 10.dp))
             LazyRow(Modifier.bleed(20.dp).sideways(past), past, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(going, { it.it.id }) { p -> GoingCard(m, kind, p) } }
@@ -97,7 +97,7 @@ class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by muta
         when {
             s.err.isNotEmpty() && s.cat != CATS_FAV -> item(span = { GridItemSpan(maxLineSpan) }) { Blank("No se pudo cargar", s.err, Modifier.bleed(12.dp), "Reintentar") { s.retry++ } }
             list == null -> item(span = { GridItemSpan(maxLineSpan) }) { Loading(Modifier.fillMaxWidth().height(260.dp)) }
-            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Blank(if (s.cat == CATS_FAV) "Sin favoritos" else "Grupo vacío", if (s.cat == CATS_FAV) if (PC) "Haga clic con el botón derecho en una carátula para añadirla." else "Mantenga pulsada una carátula para añadirla." else "El servidor no ofrece títulos en este grupo.", Modifier.bleed(12.dp)) }
+            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Blank(if (s.cat == CATS_FAV) "Sin favoritos" else "Grupo vacío", if (s.cat == CATS_FAV) if (PC) "Haga clic con el botón derecho en una carátula para añadirla." else if (tv) "Mantenga pulsado OK sobre un título para añadirlo." else "Mantenga pulsada una carátula para añadirla." else "El servidor no ofrece títulos en este grupo.", Modifier.bleed(12.dp)) }
             else -> items(list, { it.id }, contentType = { view }) { x ->
                 val hold = { m.sheet = Sheet(x.n, listOfNotNull(Option(if (m.isFav(kind, x)) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(kind, x) }, if (tv) Option("Cambiar la vista", VOD_VIEWS.first { it.first == view }.second) { m.chooseVodView() } else null)) }; val open = { s.last = x.id; m.pages += Page.Info(kind, x) }
                 val res = m.res(x); if (rows) VodRow(x, x.id in favIds, x.id == s.last, hold, res, click = open) else PosterCard(x, x.id in favIds, x.id == s.last, hold, small = small, res = res, click = open)
@@ -137,7 +137,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
     }
 }
 @Composable private fun GoingCard(m: AppModel, kind: String, p: Progress) { val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = LocalTv.current && foc; val quit = { m.sheet = Sheet(p.it.n, listOf(Option("Quitar de Continuar viendo") { m.forget(kind, p.it) })) }
-  Lit(lit) { Row(Modifier.width(288.dp).clip(MaterialTheme.shapes.large).background(focusFill(lit, color.surfaceContainer)).menu(quit).combinedClickable(src, if (LocalTv.current) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = quit) { m.pages += Page.Info(kind, p.it) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+  Lit(lit) { Row(Modifier.width(288.dp).picked(lit, MaterialTheme.shapes.large, color.surfaceContainer).menu(quit).combinedClickable(src, if (LocalTv.current) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = quit) { m.pages += Page.Info(kind, p.it) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Poster(p.it.l, titleOf(p.it.n), Modifier.width(62.dp), MaterialTheme.shapes.small)
     Column(Modifier.weight(1f)) {
         Line(titleOf(p.it.n), type.titleMediumEmphasized, lines = 2)

@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.7.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.7.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.7.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.7.1.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.7.1.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.7.1-windows.exe` |
 
 ## Características
 
@@ -64,7 +64,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 ### Aspecto
 
-- Ocho temas: Medianoche, Negro, Grafito, Bosque, Cristal, Océano, Atardecer y Burdeos.
+- Ocho temas: Marfil, Monocromo, Grafito, Bosque, Cristal, Océano, Atardecer y Burdeos.
 - Modo oscuro o claro y color a elegir; en Android 12 o posterior, también el del sistema.
 - Desenfoque y animaciones que se pueden desactivar.
 
