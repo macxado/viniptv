@@ -108,7 +108,7 @@ El `.wgt` no va firmado: se instala con una herramienta que lo firme con un cert
 
 ### Android y Android TV
 
-Abrir el `.apk` y permitir instalar apps de ese origen. En Android TV, con la app Downloader y el código `6146956`. El mismo archivo vale para móvil, tablet y Android TV, donde aparece la interfaz de mando.
+Abrir el `.apk` y permitir instalar apps de ese origen. En Android TV, con la app [Downloader](https://play.google.com/store/apps/details?id=com.esaba.downloader) y el código `6146956`. El mismo archivo vale para móvil, tablet y Android TV, donde aparece la interfaz de mando.
 
 Las versiones 1.0.x tenían otro identificador y Android las trata como otra app: para conservar las listas, conectar la anterior a una cuenta, instalar la nueva, iniciar sesión y desinstalar la antigua.
 
