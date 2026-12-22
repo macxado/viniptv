@@ -230,10 +230,11 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
     for (x in l) { val n = norm(name(x)); if (ws.all { it in n }) (if (n.startsWith(q)) a else b) += x; if (a.size >= max) break }
     return (a + b).take(max)
 }
-@Composable fun SearchBox(q: String, hint: String, set: (String) -> Unit) { val tv = LocalTv.current; val fm = LocalFocusManager.current
-    TextField(q, set, Modifier.padding(horizontal = 20.dp).then(if (tv) Modifier.width(560.dp) else Modifier.fillMaxWidth()).tvRing(MaterialTheme.shapes.large), placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-        trailingIcon = if (q.isEmpty() || tv) null else ({ RoundIcon(Icons.Rounded.Close, "Borrar") { set("") } }), shape = MaterialTheme.shapes.large, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = !tv), keyboardActions = KeyboardActions { if (tv) fm.moveFocus(FocusDirection.Down) else fm.clearFocus() },
-        colors = TextFieldDefaults.colors(focusedContainerColor = color.surfaceContainerHigh, unfocusedContainerColor = color.surfaceContainerHigh, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+@Composable fun SearchBox(q: String, hint: String, voice: (() -> Unit)? = null, set: (String) -> Unit) { val tv = LocalTv.current; val fm = LocalFocusManager.current
+    val mic: @Composable () -> Unit = { if (voice != null) RoundIcon(Icons.Rounded.Mic, "Buscar por voz", solid = tv, click = voice) }
+    Row(verticalAlignment = Alignment.CenterVertically) { TextField(q, set, Modifier.padding(horizontal = 20.dp).then(if (tv) Modifier.width(560.dp) else Modifier.fillMaxWidth()).tvRing(MaterialTheme.shapes.large), placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        trailingIcon = if (tv || q.isEmpty() && voice == null) null else ({ Row { if (q.isNotEmpty()) RoundIcon(Icons.Rounded.Close, "Borrar") { set("") }; mic() } }), shape = MaterialTheme.shapes.large, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = !tv), keyboardActions = KeyboardActions { if (tv) fm.moveFocus(FocusDirection.Down) else fm.clearFocus() },
+        colors = TextFieldDefaults.colors(focusedContainerColor = color.surfaceContainerHigh, unfocusedContainerColor = color.surfaceContainerHigh, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)); if (tv) mic() }
 }
 /** En la tele, devuelve el foco a la fila de la que se salió. */
 @Composable private fun refocus(on: Boolean, done: () -> Unit): Modifier { val fr = remember { FocusRequester() }; if (LocalTv.current && on) LaunchedEffect(Unit) { withFrameNanos {}; runCatching { fr.requestFocus() }; done() }; return Modifier.focusRequester(fr) }
@@ -251,7 +252,7 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
     }
     Column(Modifier.fillMaxSize().topPadding().padding(top = if (tv) 14.dp else 0.dp)) {
         Head("Buscar")
-        SearchBox(s.q, when (s.on) { LIVE -> "Canales y programas"; MOVIE -> "Películas"; SERIES -> "Series"; else -> "Canales, programas, películas o series" }) { s.q = it }
+        SearchBox(s.q, when (s.on) { LIVE -> "Canales y programas"; MOVIE -> "Películas"; SERIES -> "Series"; else -> "Canales, programas, películas o series" }, rememberVoice(m::say) { s.q = it; focus() }) { s.q = it }
         LazyRow(Modifier.padding(top = 12.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Pill("Todo", s.on.isEmpty()) { s.on = "" } }; item { Pill("Canales", s.on == LIVE) { s.on = LIVE } }
             if (data?.movie != false) item { Pill("Películas", s.on == MOVIE) { s.on = MOVIE } }; if (data?.series != false) item { Pill("Series", s.on == SERIES) { s.on = SERIES } }

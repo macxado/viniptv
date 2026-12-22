@@ -31,6 +31,12 @@ private const val U = KeyEvent.KEYCODE_DPAD_UP; private const val D = KeyEvent.K
 class TvLiveTest : TvBase() {
     @Test fun guia() { open { watch() }; snap("30-tv-guia"); keys(D, R, R); snap("31-tv-guia-programa"); keys(OK); assertNotNull(m.sheet); snap("32-tv-panel-programa") }
     @Test fun grupos() { open { watch(2) }; keys(L); snap("33-tv-grupos"); keys(D, D, D, OK); assertEquals("10", m.gid); keys(L, L); snap("34-tv-menu") }
+    /** Del panel de grupos al menú principal y vuelta: el fondo sigue desenfocado y los grupos esperan donde estaban. */
+    @Test fun entreMenus() { open { store.update { it.copy(theme = "glass") }; watch(2) }; keys(L); snap("33-tv-grupos-cristal"); keys(D)
+        rule.onAllNodes(isRoot())[0].performKeyInput { pressKey(Key(L)) }
+        repeat(6) { rule.mainClock.advanceTimeBy(48); captureScreenRoboImage("build/capturas/33-tv-entre-menus-$it.png") }
+        idle(); snap("34-tv-menu-cristal"); rule.onNodeWithText("Ajustes").assertExists(); keys(R); idle(); rule.onNodeWithText("Recientes").assertExists(); snap("33-tv-grupos-vuelta"); val g = m.gid; keys(D); assertEquals("solo se movió el foco", g, m.gid); keys(R); assertNotEquals("la derecha elige el grupo", g, m.gid) }
+    @Test fun sinDesenfoque() { open { store.update { it.copy(theme = "glass", blur = false) }; watch(2) }; keys(L); snap("33-tv-grupos-sin-desenfoque"); keys(L); snap("34-tv-menu-sin-desenfoque") }
     @Test fun guiaCristal() { open { store.update { it.copy(theme = "glass") }; watch() }; keys(D); snap("35-tv-guia-cristal") }
     @Test fun reloj12() { open { store.update { it.copy(h12 = true) }; watch() }; keys(R, R); snap("38-tv-guia-12h"); m.full = true; idle(); keys(OK); snap("46-tv-reproductor-12h") }
     @Test fun canalNuevo() { open(); val c = m.zap[2]; keys(D, D, OK); assertEquals(c.k, m.pb.play?.channel?.k) }
@@ -59,10 +65,14 @@ class TvLibraryTest : TvBase() {
     @Test fun buscarYVolver() { open { tab = Tab.SEARCH }; val c = m.src.live!!.chans[7]; rule.onNode(hasSetTextAction()).performTextInput(c.n); idle(12); snap("57-tv-buscar-resultados")
         val row = hasText(c.n) and hasClickAction() and hasSetTextAction().not(); rule.onAllNodes(row)[0].performClick(); m.pb.fake(m.pb.play!!, PState.PLAYING); idle(12); assertTrue(m.full); back(); idle(12)
         assertFalse(m.full); assertNull(m.pb.play); rule.onNode(hasSetTextAction()).assertTextContains(c.n); rule.onAllNodes(row)[0].assertIsFocused(); snap("58-tv-buscar-vuelta") }
+    @Test fun moverGrupo() { open { pages += Page.Groups(LIVE) }; idle(8); val ids = m.src.groups.map { it.id }; keys(D, D); val hold = { rule.onAllNodes(isRoot())[0].performKeyInput { keyDown(Key(OK)); advanceEventTime(900); keyUp(Key(OK)) }; idle() }
+        hold(); snap("57-tv-grupos-mover"); keys(D, D); assertEquals("no se guarda hasta soltar", ids, m.src.groups.map { it.id }); snap("57-tv-grupos-movido"); back(); idle(); assertEquals(ids, m.src.groups.map { it.id }); assertTrue(m.pages.isNotEmpty())
+        hold(); keys(D, D, OK); assertEquals(listOf(ids[1], ids[2], ids[0]), m.src.groups.take(3).map { it.id }); assertTrue(m.store.user.hidden.isEmpty()); keys(U, OK); assertEquals("el foco sigue en el grupo movido", setOf(ids[2]), m.store.user.hidden); keys(R); assertNotNull(m.sheet); snap("57-tv-grupos-opciones"); m.sheet = null; idle(12)
+        val now = m.src.groups.map { it.id }; hold(); keys(D, D, D, D, D, D, D); idle(12); snap("57-tv-grupos-final"); keys(OK); assertEquals(now.filter { it != now[1] } + now[1], m.src.groups.map { it.id }) }
     @Test fun grupos() { open { pages += Page.Groups(MOVIE) }; idle(8); snap("55-tv-grupos"); keys(D, D, D, OK); idle(); assertEquals(1, m.store.user.hidden.size); snap("56-tv-grupos-oculto") }
 }
 class TvSetupTest : TvBase() {
-    @Test fun bienvenida() { open(null); snap("60-tv-bienvenida"); keys(D, OK); assertTrue(m.pages.last() is Page.Form); snap("61-tv-alta")
+    @Test fun bienvenida() { open(null); snap("60-tv-bienvenida"); keys(OK); assertEquals("lo primero es iniciar sesión", Page.Link, m.pages.last()); back(); idle(); assertTrue(m.pages.isEmpty()); keys(D, D, OK); assertEquals("xtream", (m.pages.last() as Page.Form).list.type); snap("61-tv-alta")
         // Con el mando se recorre el formulario entero, también desde dentro de un campo.
         keys(D, D, D, OK); assertEquals("User-Agent", m.sheet?.title) }
     @Test fun ajustes() { open { tab = Tab.SETTINGS }; snap("62-tv-ajustes"); keys(D, D); snap("63-tv-ajustes-foco"); keys(D, OK); assertNotNull(m.sheet); snap("64-tv-panel") }

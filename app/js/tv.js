@@ -16,9 +16,13 @@
   function playing(c) { return pl.mode === 'live' && pl.item && c && pl.item.k === c.k; }
 
   F.groupList = function (o) {
-    return new ui.VList({ x: o.x, y: o.y, w: o.w, h: o.h, ih: 74, cls: 'grp', make: function (n) { n.ic = el('span'); n.n = el('div', 'n cut'); n.k = el('div', 'k dim'); add(n, n.ic, n.n, n.k); },
+    return new ui.VList({ x: o.x, y: o.y, w: o.w, h: o.h, ih: o.ih || 74, gap: o.gap, cls: 'grp' + (o.cls ? ' ' + o.cls : ''), make: function (n) { n.ic = el('span'); n.n = el('div', 'n cut'); n.k = el('div', 'k dim'); add(n, n.ic, n.n, n.k); },
       fill: function (n, g) { F.clear(n.ic); F.toggle(n, 'ic', !!g.ic); if (g.ic) n.ic.appendChild(ui.icon(g.ic)); n.n.textContent = g.n; n.k.textContent = g.c === undefined ? '' : F.num(g.c); F.toggle(n, 'act', g.id === o.active()); } });
   };
+  /* Panel de grupos con las medidas del menú principal: tan alto como haga falta, hasta seis filas, y centrado */
+  function groupMenu() { return F.groupList({ x: 23, y: 164, w: 496, h: 552, ih: 92, gap: 8, cls: 'mn', active: function () { return zap.gid; } }); }
+  function fitTo(box, list, head, ih) { var n = Math.min(list.fit, list.items.length), h = head + n * ih + 24; list.el.style.height = n * ih + 'px'; box.style.height = h + 'px'; box.style.top = Math.round((1080 - h) / 2) + 'px'; }
+  function countOf(l) { return l.items.length > l.fit ? F.num(l.i + 1) + ' de ' + F.num(l.items.length) : ''; }
 
   /* Entrada de número con el mando */
   var nb = '', nT = 0, nEl = null;
@@ -65,11 +69,14 @@
   };
 
   F.screens.tv = function () {
-    var s = { rail: 'tv' }, e = s.el = el('div', 'screen tv'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], i;
+    var s = { rail: 'tv' }, out = s.el = el('div', 'screen tv'), e = s.body = el('div', 'fill'), veil = el('div', 'fill veil'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], i;
     /* Cuatro franjas negras dejan un hueco por el que asoma el vídeo. */
     [[0, 0, 1920, PY], [0, PY, 136, 360], [776, PY, 1144, 360], [0, PY + 360, 1920, 720 - PY]].forEach(function (r, i) { var m = el('div', 'mask m' + i); m.style.cssText = 'left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px'; e.appendChild(m); });
     /* Esquinas redondeadas del hueco */
     [[136, PY, '100% 100%'], [748, PY, '0 100%'], [136, PY + 332, '100% 0'], [748, PY + 332, '0 0']].forEach(function (c, i) { var m = el('div', 'cnr k' + i); m.style.cssText = 'left:' + c[0] + 'px;top:' + c[1] + 'px'; e.appendChild(m); });
+    /* El vídeo va en otro plano y no se puede desenfocar: con un menú abierto lo cubre una mancha con los colores del logo del canal */
+    var hush = el('div', 'hush'), glow = new ui.Ambient(hush); hush.style.top = PY + 'px'; hush.style.background = '#1c1c1e'; e.appendChild(hush);
+    s.onsoft = function () { var c = pl.mode === 'live' && pl.item, g; glow.show(null); if (!c || !c.l) return; g = new Image(); g.onload = function () { glow.show(g); }; g.src = c.l; };
     /* Luz que toma los colores del logo del canal enfocado */
     /* Sin luz del logo en la guía: teñía toda la pantalla con el color del canal */
     function mood() {}
@@ -99,8 +106,9 @@
     var vws = { list: new ui.VList({ x: 136, y: RY, w: 1744, h: RH * ROWS, ih: RH, gap: 8, cls: 'cl', make: tile, fill: fill }), grid: new ui.VList({ x: 136, y: RY, w: 1756, h: 588, ih: 196, cols: 6, gap: 12, gapx: 12, cls: 'ct', make: tile, fill: fill }) };
     add(e, vws.list.el, vws.grid.el);
     function vw() { return vws[F.store.set().vch]; }
-    var gp = el('div', 'groups'), gh = el('h2', 'cut'), gl = F.groupList({ x: 20, y: 104, w: 444, h: 908, active: function () { return zap.gid; } });
-    add(gp, gh, gl.el); e.appendChild(gp); F.show(gp, false);
+    var gp = el('div', 'groups'), gh = el('h2', 'cut'), gc = el('div', 'pos'), gl = groupMenu();
+    add(gp, gh, gc, gl.el); add(out, e, veil, gp); F.show(veil, false); F.show(gp, false);          /* fuera de «body»: al abrirse solo se desenfoca lo de detrás */
+    function panel(on) { gp.classList.remove('swp'); if (!on && s.over) { ui.bye(veil); ui.bye(gp); } F.show(gp, on); F.show(veil, on); s.over = on ? gp : null; ui.rail.away(on); ui.soft(); }
 
     /* La guía arranca unos minutos antes de ahora: así lo que se está emitiendo tiene sitio para su título */
     function base() { return Math.floor((Date.now() - 48e4) / 3e5) * 3e5; }
@@ -171,9 +179,11 @@
     var gBack = false;                      /* grupos abiertos con Atrás: otro Atrás sigue hacia el menú y la salida */
     function openGroups() {
       var g = F.src.liveGroups(), at = 0; g.forEach(function (x, k) { if (x.id === zap.gid) at = k; });
-      gh.textContent = F.src.pl.name; zone = 'groups'; F.show(gp, true); gl.set(g, at); gl.focus(true); draw();
+      gh.textContent = F.src.pl.name; zone = 'groups'; gl.set(g, at); fitTo(gp, gl, 164, 92); gc.textContent = countOf(gl); panel(true); gl.focus(true); draw();
     }
-    function closeGroups() { zone = 'grid'; F.show(gp, false); gl.focus(false); draw(); }
+    /* El menú principal ocupa el sitio de los grupos: se apartan y vuelven con él */
+    function toRail() { gl.focus(false); gp.classList.add('swp'); ui.bye(gp); F.show(gp, false); ui.rail.enter(); }
+    function closeGroups() { zone = 'grid'; panel(false); gl.focus(false); draw(); }
     function pick(g) { zap.group(g.id); top = Math.max(0, zap.i - 2); col = 0; w0 = base(); closeGroups(); }
     function shift(p) { var n = Date.now(); if (p[0] <= n && p[1] > n) { w0 = base(); ft = n; return; } if (p[0] < w0) w0 = Math.floor(p[0] / HALF) * HALF; else if (p[0] >= w0 + SPAN - HALF) w0 = Math.floor(p[0] / HALF) * HALF - HALF / 2; ft = Math.max(p[0], w0) + 1; }
 
@@ -196,8 +206,8 @@
       if (zone === 'groups') {
         if (k === 'up') gl.move(-1); else if (k === 'down') gl.move(1); else if (k === 'chup') gl.page(-1); else if (k === 'chdn') gl.page(1);
         else if (k === 'ok' || k === 'right') pick(gl.cur()); else if (k === 'hold') gmenu(gl.cur());
-        else if (k === 'left') { gl.focus(false); ui.rail.enter(); } else if (k === 'back') { if (gBack) { gl.focus(false); ui.rail.enter(); } else closeGroups(); }
-        return;
+        else if (k === 'left') { toRail(); } else if (k === 'back') { if (gBack) { toRail(); } else closeGroups(); }
+        gc.textContent = countOf(gl); return;
       }
       if (F.digits(k, function (f) { if (zap.list.indexOf(f) < 0) zap.group('*', f.k); else zap.i = zap.list.indexOf(f); tune(f); draw(); })) return;
       var v = vw();
@@ -233,9 +243,9 @@
       if (k === 'play' || k === 'playpause') return tune(c, true);
       if (k === 'guide') { w0 = base(); col = 0; draw(); }
     };
-    s.railBack = function () { if (zone === 'groups') gl.focus(true); else draw(); };
+    s.railBack = function () { if (zone === 'groups') { F.show(gp, true); gl.focus(true); } else draw(); };
     s.enter = function (a) {
-      F.show(gp, false); zone = 'grid'; col = 0; w0 = base();
+      panel(false); zone = 'grid'; col = 0; w0 = base();
       pl.rect(136, PY, 640, 360);
       if (!F.src.pl) return;
       if (a.fresh || s.src !== F.src.live) { s.src = F.src.live; var last = F.store.last(F.src.pl.id); zap.group(zap.gid, last); if (!zap.list.length) zap.group('*', last); }
@@ -267,7 +277,7 @@
   F.quality = function () { var v = pl.state === 'playing' || pl.state === 'paused' || pl.state === 'buffering' ? pl.video() : null; return v ? [res(v), F.fpsText(v)].join(' \u2022 ') : ''; };
 
   F.screens.play = function () {
-    var s = {}, e = s.el = el('div', 'screen'), panel = null, hideT = 0, mode = 'live', focus = null, live = true, target = null, seekT = 0, last = 0, ep = null;
+    var s = { video: true }, e = s.el = el('div', 'screen'), panel = null, hideT = 0, mode = 'live', focus = null, live = true, target = null, seekT = 0, last = 0, ep = null;
     var osd = el('div', 'hud'), lg = ui.logo(), t0 = el('div', 't0 cut'), t1 = el('div', 't1 cut'), t2 = el('div', 't2 cut'), clk = el('div', 'clk'), cd = el('span'), ct = document.createTextNode(''), p1 = el('div', 'pills hi'), p2 = el('div', 'pills lo');
     var sk = el('div', 'seek'), a0 = el('span'), a1 = el('span'), sb = el('div', 'bar'), sbi = el('i'), dot = el('div', 'dot'), acts = el('div', 'acts'), gs = ['l', 'm', 'r'].map(function (c) { return el('div', 'g ' + c); }), tip = el('div', 'tip'), fa = new ui.Focus(acts), lag = false, secT = 0;
     add(clk, cd, ct); sb.appendChild(sbi); a1.className = 'r'; add(sk, a0, a1, sb, dot); add(acts, gs[0], gs[1], gs[2]); add(osd, el('div', 'sh up'), el('div', 'sh dn'), lg, t0, t1, t2, clk, p1, p2, sk, tip, acts);
@@ -276,10 +286,11 @@
     var cl = new ui.VList({ x: 24, y: 96, w: 752, h: 880, ih: 97, gap: 3, cls: 'chr',
       make: function (n) { n.no = el('div', 'no dim'); n.lg = ui.logo(); n.fv = ui.star(); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); add(n, n.no, n.lg, n.fv, n.nm, n.pg, n.b); },
       fill: function (n, c) { var now = Date.now(), p = F.epg.at(c, now); ui.setNo(n.no, c.num, !!playing(c)); F.show(n.fv, F.isFav(c)); ui.setLogo(n.lg, c.l, c.n); n.nm.textContent = c.n; n.pg.textContent = p ? p[2] : ''; F.toggle(n, 'one', !p); F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%'; F.toggle(n, 'play', !!playing(c)); } });
-    var gl = F.groupList({ x: 24, y: 96, w: 752, h: 880, active: function () { return zap.gid; } });
+    var gl = groupMenu();
     add(side, sh, sp, cl.el, gl.el); add(e, subs, osd, state, side);
 
     function show(p, keep) {
+      if ((panel === 'list' || panel === 'groups') && !p) ui.bye(side);
       panel = p; F.toggle(document.body, 'hudon', p === 'osd'); F.show(osd, p === 'osd'); F.show(side, p === 'list' || p === 'groups'); F.show(cl.el, p === 'list'); F.show(gl.el, p === 'groups');
       F.toggle(subs, 'up', p === 'osd'); clearTimeout(hideT); clearInterval(secT);
       if (p === 'osd') secT = setInterval(draw, 1000);
@@ -346,7 +357,7 @@
       if (nextEp()) b('next', 'next', 'Siguiente episodio', playNext, 'nx');
       g = 2; var kd = F.src.kinds;
       if (mode !== 'vod') b('list', 'list', 'Lista de canales', openList);
-      if (kd.movie || kd.series) b('vod', 'movie', kd.movie ? 'Películas' : 'Series', function () { leaveTo(kd.movie ? 'movie' : 'series'); });
+      if (mode === 'vod' && (kd.movie || kd.series)) b('vod', 'movie', kd.movie ? 'Películas' : 'Series', function () { leaveTo(kd.movie ? 'movie' : 'series'); });
       if (F.src.live && F.src.live.length) b('guide', 'grid', 'Guía de TV', function () { if (live) F.app.back('tv'); else leaveTo('tv'); });
       b('more', 'gear', 'Más opciones', more);
       if (focus === 'acts') { var l = fa.all(); fa.set(l.filter(function (n) { return n.id_ === (at || 'pp'); })[0] || l.filter(function (n) { return n.id_ === 'pp'; })[0]); }
@@ -394,9 +405,10 @@
       if (!au) o.unshift({ n: 'Desactivados', cur: !pl.subOn, act: function () { pl.setSub(null); } });
       ui.choose(au ? 'Audio' : 'Subtítulos', o);
     }
-    function pos() { sp.textContent = panel === 'list' ? F.num(cl.i + 1) + ' de ' + F.num(cl.items.length) : ''; }
-    function openList() { if (!zap.list.length) zap.group('*'); sh.textContent = zap.name(); var at = zap.i; zap.list.forEach(function (c, i) { if (playing(c)) at = i; }); show('list'); cl.set(zap.list, at); cl.focus(true); pos(); }
-    function openGroups() { var g = F.src.liveGroups(), at = 0; g.forEach(function (x, i) { if (x.id === zap.gid) at = i; }); sh.textContent = F.src.pl.name; show('groups'); gl.set(g, at); gl.focus(true); pos(); }
+    function pos() { sp.textContent = countOf(panel === 'list' ? cl : gl); }
+    function fitSide() { var g = panel === 'groups'; F.toggle(side, 'gr', g); fitTo(side, g ? gl : cl, g ? 164 : 96, g ? 92 : 97); pos(); }
+    function openList() { if (!zap.list.length) zap.group('*'); sh.textContent = zap.name(); var at = zap.i; zap.list.forEach(function (c, i) { if (playing(c)) at = i; }); show('list'); cl.set(zap.list, at); cl.focus(true); fitSide(); }
+    function openGroups() { var g = F.src.liveGroups(), at = 0; g.forEach(function (x, i) { if (x.id === zap.gid) at = i; }); sh.textContent = F.src.pl.name; show('groups'); gl.set(g, at); gl.focus(true); fitSide(); }
     function tune(c, i) { zap.i = i; clearTimeout(s.zt); pl.live(F.src.pl, c); begin(); }
     /* El cambio espera un instante para poder pasar varios canales seguidos. */
     function step(d) {

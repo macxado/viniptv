@@ -13,8 +13,8 @@ No incluye canales ni contenidos: reproduce la lista de tu propio proveedor.
 - Frecuencia de actualización de canales, películas, series y guía, desde cada hora hasta solo a mano.
 - Guía de TV con vista previa, grupos, favoritos, recientes y programas anteriores si el proveedor los ofrece.
 - Películas y series, con ficha, calidad (4K, 1080p, HDR, códec, audio y subtítulos), tráiler, sinopsis de cada episodio y «Continuar viendo».
-- Grupos del proveedor a su gusto: ocultar varios a la vez, cambiarles el nombre y fijarlos arriba.
-- Búsqueda en todo o solo en canales, películas o series.
+- Grupos del proveedor a su gusto: ocultar varios a la vez, cambiarles el nombre y ordenarlos (arrastrando en el móvil, con OK pulsado en la TV).
+- Búsqueda en todo o solo en canales, películas o series, también por voz.
 - Logos con letras negras aclarados automáticamente para que se lean.
 - Alta de listas desde el móvil con un código QR.
 - Perfiles, cada uno con sus favoritos, recientes, lo que tiene a medias, grupos, vistas, aspecto y preferencias de reproducción. Las listas son comunes.
@@ -31,7 +31,7 @@ Actualizar encima de la versión instalada conserva las listas. Desinstalar las 
 
 ## Instalar en Android
 
-La misma `VINIPTV-Android-2.3.0.apk`, en **Releases**, vale para móvil, tablet y Android TV. Ábrela y permite instalar apps de ese origen. En una tele aparece la interfaz de mando.
+La misma `VINIPTV-Android-2.4.0.apk`, en **Releases**, vale para móvil, tablet y Android TV. Ábrela y permite instalar apps de ese origen. En una tele aparece la interfaz de mando.
 
 Sin cuenta, las listas de cada aparato son independientes.
 

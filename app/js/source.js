@@ -245,7 +245,7 @@
       return api(src.pl, kind === 'movie' ? 'get_vod_categories' : 'get_series_categories').then(function (l) { return arr(l).map(function (c) { return { id: String(c.category_id), n: c.category_name || 'Sin nombre' }; }); });
     });
   };
-  /* ---- Grupos: ocultos, con otro nombre y fijados arriba ----
+  /* ---- Grupos: ocultos, con otro nombre y en otro orden ----
      Clave: la del canal tal cual; las demás, «movie/…» y «series/…». En una M3U el número del grupo cambia al actualizar: vale el nombre. */
   var grp = F.grp = {};
   function me() { return F.store.user(src.pl && src.pl.id); }
@@ -258,11 +258,19 @@
   };
   grp.shown = function (kind, l) { var h = me().hidden; return l.filter(function (g) { return !h[grp.key(kind, g)]; }); };
   function kept() { F.store.saveUser(src.pl.id); }
-  /* Cambia si se oculta, renombra o fija algo, aquí o en otro dispositivo */
+  /* Cambia si se oculta, renombra o mueve algo, aquí o en otro dispositivo */
   grp.sign = function () { var u = me(); return JSON.stringify([src.pl.id, Object.keys(u.hidden), u.names, u.pins]); };
   grp.hide = function (ks, on) { var h = me().hidden; ks.forEach(function (k) { if (on) h[k] = 1; else delete h[k]; }); kept(); };
   grp.name = function (k, n) { if (n) me().names[k] = n; else delete me().names[k]; kept(); };
-  grp.pin = function (k, to) { var p = me().pins, i = p.indexOf(k); if (i >= 0) p.splice(i, 1); if (to !== null) p.splice(to === undefined ? p.length : to, 0, k); kept(); };
+  /* Guarda el orden elegido. Solo se anota el principio de la lista: desde donde coincide con el del proveedor no hace falta */
+  grp.sort = function (kind, order, base) {
+    var at = {}, ks, n, p; base.forEach(function (g, i) { at[grp.key(kind, g)] = i; });
+    ks = order.map(function (g) { return grp.key(kind, g); }); n = ks.length - 1; while (n > 0 && at[ks[n - 1]] < at[ks[n]]) n--;
+    p = me().pins.filter(function (k) { return at[k] === undefined; }).concat(ks.slice(0, Math.max(n, 0)));
+    if (unescape(encodeURIComponent(JSON.stringify(p))).length > 60000) return false;
+    me().pins = p; kept(); return true;
+  };
+  grp.sorted = function (kind, base) { var p = me().pins; return base.some(function (g) { return p.indexOf(grp.key(kind, g)) >= 0; }); };
   /* Catálogo entero sin los grupos ocultos, para buscar */
   src.findable = function (kind) {
     var h = me().hidden; if (!Object.keys(h).some(function (k) { return k.indexOf(kind + '/') === 0; })) return src.vodAll(kind);

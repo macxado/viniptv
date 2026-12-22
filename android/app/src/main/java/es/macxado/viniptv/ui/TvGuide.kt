@@ -35,7 +35,8 @@ private val GX = 72.dp; private val CH_W = 212.dp; private val GRID_W = 660.dp; 
 /** Posición en la guía. [col] indica que el foco está en un programa, a la hora [ft]; si no, está en el canal. */
 class GuideState {
     var i by mutableIntStateOf(0); var top by mutableIntStateOf(0); var col by mutableStateOf(false); var ft by mutableLongStateOf(0L); var w0 by mutableLongStateOf(0L)
-    var groups by mutableStateOf(false); var gi by mutableIntStateOf(0); internal var of: Any? = null
+    /** Grupos abiertos; [back]: el menú principal se abrió desde ellos y al salir de él vuelven. */
+    var groups by mutableStateOf(false); var back = false; var gi by mutableIntStateOf(0); internal var of: Any? = null
     /** La guía arranca unos minutos antes de ahora: lo que se emite tiene sitio para su título. */
     fun base(now: Long) = (now - 480_000L) / 300_000L * 300_000L
     fun home() { col = false }
@@ -70,12 +71,12 @@ class GuideState {
 
     fun tune(x: Channel) { if (x.k == playing && m.pb.state != PState.ERROR) m.full = true else m.tune(x) }
     fun openGroups() { g.gi = rows.indexOfFirst { it.id == m.gid }.coerceAtLeast(0); g.home(); g.groups = true }
-    fun pickGroup() { rows.getOrNull(g.gi)?.let { m.gid = it.id }; g.groups = false }
+    fun toMenu() { g.groups = false; g.back = true; menu() }
     fun ok() { val x = c ?: return; val p = pr.takeIf { g.col }; if (p != null && !(p.start <= now && p.end > now)) m.showProgramme(x, p) else tune(x) }
     fun key(e: Press): Boolean {
         if (g.groups) { when (e.k) {
             K.UP -> g.gi = (g.gi - 1).coerceAtLeast(0); K.DOWN -> g.gi = (g.gi + 1).coerceAtMost(rows.size - 1); K.CHUP -> g.gi = (g.gi - 7).coerceAtLeast(0); K.CHDN -> g.gi = (g.gi + 7).coerceAtMost(rows.size - 1)
-            K.OK, K.RIGHT -> pickGroup(); K.LEFT -> { g.groups = false; menu() }
+            K.OK, K.RIGHT -> pickGroup(m, g, rows); K.LEFT -> toMenu()
             K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT)) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos") { g.groups = false; m.pages += Page.Groups(LIVE) }, Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puede mostrarlo en Ajustes") }, Option("Cancelar"))) }
             else -> return false }; return true }
         val l = c?.let { m.epg.of(it) }.orEmpty()
@@ -90,27 +91,35 @@ class GuideState {
         }
         return true
     }
-    androidx.activity.compose.BackHandler(foc && (g.col || g.groups)) { if (g.groups) { g.groups = false; menu() } else g.home() }
+    androidx.activity.compose.BackHandler(foc && (g.col || g.groups)) { if (g.groups) toMenu() else g.home() }
+    DisposableEffect(Unit) { onDispose { g.back = false; g.groups = false } }
 
     val say = c?.let { "${it.n}. ${pr?.let { p -> "${p.title}, de ${time(p.start)} a ${time(p.end)}" } ?: "Sin guía"}" }.orEmpty()
-    Box(Modifier.fillMaxSize().onFocusChanged { foc = it.isFocused }.remote @DontMemoize { key(it) }.focusable().semantics { contentDescription = say; liveRegion = LiveRegionMode.Polite }) {
+    Box(Modifier.fillMaxSize().onFocusChanged { if (it.isFocused && g.back) { g.back = false; g.groups = true }; foc = it.isFocused }.remote @DontMemoize { key(it) }.focusable().semantics { contentDescription = say; liveRegion = LiveRegionMode.Polite }) {
         if (preview) PreviewFrame {
             if (m.pb.play == null) Text("Seleccione un canal", Modifier.align(Alignment.Center), Color.White.copy(alpha = .7f), style = type.bodyLarge) else StateNote(m, Modifier.align(Alignment.Center))
         }
         Text(time(now), Modifier.align(Alignment.TopEnd).padding(top = INFO_Y, end = 36.dp), color.secondary, style = type.titleLargeEmphasized.copy(fontFeatureSettings = TNUM))
         if (c != null) TvInfo(m, c, pr, now)
-        val haze = rememberHaze(); val b0 = brand
-        Box(Modifier.fillMaxSize().behind(haze)) { if (list.isEmpty()) Column(Modifier.offset(PreviewLeft, GRID_Y + 28.dp).width(520.dp)) {
+        Box(Modifier.fillMaxSize()) { if (list.isEmpty()) Column(Modifier.offset(PreviewLeft, GRID_Y + 28.dp).width(520.dp)) {
             Text(when (m.gid) { Source.FAV -> "Sin favoritos"; Source.RECENT -> "Nada reciente"; else -> "Este grupo está vacío" }, style = type.titleLargeEmphasized)
             Text(when (m.gid) { Source.FAV -> "Mantenga pulsado OK sobre un canal para añadirlo. Pulse izquierda para cambiar de grupo."; Source.RECENT -> "Aquí aparecerán los últimos canales vistos."; else -> "Pulse izquierda para cambiar de grupo." }, Modifier.padding(top = 6.dp), color.onSurfaceVariant, style = type.bodyLarge)
         } else if (!hours) Cards(m, g, list, playing, now, foc && !g.groups, view == "grid") { i -> g.i = i; tune(list[i]) } else Grid(m, g, list, playing, now, foc && !g.groups) { i, p -> g.i = i; if (p == null) { g.home(); tune(list[i]) } else { g.aim(p, now); if (p.start <= now && p.end > now) tune(list[i]) else m.showProgramme(list[i], p) } } }
-        if (g.groups) Column(Modifier.padding(start = RAIL, top = 12.dp, bottom = 12.dp).fillMaxHeight().width(328.dp).float(RoundedCornerShape(24.dp), haze, dense = true).padding(start = 10.dp, top = 20.dp, end = 10.dp)) {
-            Line(m.src.playlist?.name.orEmpty(), type.titleLargeEmphasized, modifier = Modifier.padding(start = 12.dp, bottom = 12.dp))
-            TvList(rows, g.gi, Modifier.fillMaxSize(), { it.id }, { g.gi = it; pickGroup() }) { GroupLine(m, it) }
-        }
     }
 }
 private val PreviewLeft = 80.dp
+private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { rows.getOrNull(g.gi)?.let { m.gid = it.id }; g.groups = false }
+
+/** Contenido del panel de grupos: mismas medidas que el menú principal y tan alto como haga falta, hasta seis filas. */
+@Composable fun GroupsMenu(m: AppModel, g: GuideState, modifier: Modifier) {
+    val rows = groupRows(m)
+    Column(modifier.width(272.dp).padding(12.dp)) {
+        Row(Modifier.padding(start = 13.dp, end = 13.dp, top = 16.dp, bottom = 24.dp).height(28.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Line(m.src.playlist?.name.orEmpty(), type.titleLargeEmphasized, modifier = Modifier.weight(1f)); if (rows.size > MENU_ROWS) Text("${g.gi + 1} de ${rows.size}", color = color.secondary, style = type.labelMedium.copy(fontFeatureSettings = TNUM))
+        }
+        TvList(rows, g.gi, Modifier.fillMaxWidth().heightIn(max = MENU_ROW * MENU_ROWS), { it.id }, { g.gi = it; pickGroup(m, g, rows) }, menu = true) { GroupLine(m, it) }
+    }
+}
 
 /** Lo que hay bajo el foco, junto a la vista previa. */
 @Composable private fun TvInfo(m: AppModel, c: Channel, p: Programme?, now: Long) = Column(Modifier.offset(INFO_X, INFO_Y).width(440.dp).height(180.dp)) {

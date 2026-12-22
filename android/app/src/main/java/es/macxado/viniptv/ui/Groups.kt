@@ -1,12 +1,34 @@
 package es.macxado.viniptv.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -31,11 +53,19 @@ import kotlinx.coroutines.CancellationException
     val all = if (kind == LIVE) m.src.groups else remember(cats, u.names, u.pins) { cats?.let { m.src.dress(kind, it) } }
     val list = remember(all, q) { val w = norm(q.trim()).split(' ').filter { it.isNotEmpty() }; all?.filter { g -> val n = norm(g.n); w.all { it in n } } }
     fun key(g: Group) = m.src.gkey(kind, g)
-    fun menu(g: Group) { val k = key(g); val at = u.pins.indexOf(k); m.sheet = Sheet(g.n, buildList {
+    val ls = rememberLazyListState(); val so = remember(kind) { Sorter(ls) }; val scope = rememberCoroutineScope(); val glide = motion.fastSpatialSpec<Float>()
+    // El orden es el de la lista entera: con una búsqueda a medias no se sabría dónde queda cada grupo.
+    val free = q.isBlank() && all != null && all.size > 1
+    fun keep(l: List<Group>) { if (!m.src.sort(kind, l, if (kind == LIVE) m.src.rawGroups else cats.orEmpty())) m.say("No se puede guardar el orden de tantos grupos") }
+    fun put(g: Group, to: Int) { val l = all.orEmpty().filter { it.id != g.id }.toMutableList(); l.add(to.coerceIn(0, l.size), g); keep(l) }
+    fun menu(g: Group) { val k = key(g); val at = all.orEmpty().indexOfFirst { it.id == g.id }; val mine = all.orEmpty().map(::key).toSet(); m.sheet = Sheet(g.n, buildList {
         add(Option("Cambiar el nombre") { ask = k to g }); if (k in u.names) add(Option("Recuperar el nombre original") { m.nameGroup(k, "") })
-        if (at < 0) add(Option("Fijar arriba") { m.store.updateUser { it.copy(pins = it.pins + k) } })
-        else { if (at > 0) add(Option("Subir un puesto") { m.store.updateUser { it.copy(pins = it.pins.toMutableList().apply { val i = indexOf(k); if (i > 0) { this[i] = this[i - 1]; this[i - 1] = k } }) } }); add(Option("Dejar de fijar") { m.store.updateUser { it.copy(pins = it.pins - k) } }) }
+        if (at > 0) add(Option("Mover al principio") { put(g, 0) }); if (at < all.orEmpty().size - 1) add(Option("Mover al final") { put(g, Int.MAX_VALUE) })
+        if (u.pins.any { it in mine }) add(Option("Recuperar el orden original") { m.store.updateUser { it.copy(pins = it.pins.filter { p -> p !in mine }) } })
     }) }
+    fun drop() { so.draft?.let(::keep); so.draft = null; if (tv) so.held = null else scope.launch { so.land(glide) } }
+    if (so.draft != null) DisposableEffect(so) { m.drop = so::cancel; onDispose { m.drop = null } }
+    if (!tv && so.draft != null) LaunchedEffect(so) { while (true) { withFrameNanos { }; so.edge() } }
     Column(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.page()).topPadding().padding(top = if (tv) 14.dp else 0.dp).padding(horizontal = if (tv) 28.dp else 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.padding(start = 8.dp)) { m.back() }; Head("Grupos", Modifier.weight(1f)) }
         Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
@@ -52,18 +82,85 @@ import kotlinx.coroutines.CancellationException
             Act("Ocultar todos", soft = true, enabled = on > 0) { m.hide(list.map(::key), true) }
             Act("Mostrar todos", soft = true, enabled = on < list.size) { m.hide(list.map(::key), false) }
         }
+        if (tv && list.isNotEmpty()) Text(if (so.held != null) "Arriba y abajo: mover. OK: soltar. Atrás: cancelar." else if (free) "OK: mostrar u ocultar. OK pulsado: mover. Derecha: más opciones." else "OK: mostrar u ocultar. Derecha: más opciones.", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp), color.onSurfaceVariant, style = type.bodySmall)
         if (list.isEmpty()) return@Column Blank("Sin resultados", if (q.isEmpty()) "La lista no tiene grupos de este tipo." else "Ningún grupo contiene «${q.trim()}».")
-        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(if (tv) 20.dp else 0.dp, 4.dp, if (tv) 20.dp else 0.dp, 32.dp)) {
-            items(list, { it.id }) { g -> val k = key(g); val see = k !in u.hidden
-                ItemRow(Modifier.semantics { toggleableState = ToggleableState(see); role = Role.Checkbox }, hold = { menu(g) }, holdLabel = "Más opciones", click = { m.hide(listOf(k), see) }) {
+        LazyColumn(Modifier.fillMaxSize().imePadding(), ls, contentPadding = PaddingValues(if (tv) 20.dp else 0.dp, 4.dp, if (tv) 20.dp else 0.dp, 32.dp)) {
+            items(so.draft ?: list, { it.id }) { g -> val k = key(g); val see = k !in u.hidden; val up = so.held == g.id
+                val lift by animateFloatAsState(if (up) 1f else 0f, motion.fastSpatialSpec(), label = "coger"); val rest by animateFloatAsState(if (tv && so.held != null && !up) .5f else 1f, motion.defaultEffectsSpec(), label = "resto")
+                val move = if (tv) Modifier.onPreviewKeyEvent { so.key(it, g.id, { menu(g) }, ::drop) } else if (free) Modifier.grip(so, g.id, { all.orEmpty() }, ::drop) else Modifier
+                ItemRow(Modifier.animateItem(null, if (up && !tv) null else motion.defaultSpatialSpec(), null).zIndex(if (up) 1f else 0f).graphicsLayer { alpha = rest; val z = 1f + .02f * lift; scaleX = z; scaleY = z; if (up && !tv) translationY = so.shift() }.then(move).semantics { toggleableState = ToggleableState(see); role = Role.Checkbox
+                    if (free) { val at = all.orEmpty().indexOfFirst { it.id == g.id }; customActions = listOf(CustomAccessibilityAction("Subir un puesto") { put(g, at - 1); true }, CustomAccessibilityAction("Bajar un puesto") { put(g, at + 1); true }) } },
+                    on = up && !tv, hold = if (tv && free) ({ so.grab(g.id, all.orEmpty()) }) else null, holdLabel = "Mover", click = { m.hide(listOf(k), see) }) {
                     Checkbox(see, null)
                     Line(g.n, type.titleMedium, if (see) androidx.compose.ui.graphics.Color.Unspecified else color.onSurfaceVariant, Modifier.weight(1f), 2)
-                    if (k in u.pins) Icon(Icons.Rounded.PushPin, "Fijado", Modifier.size(16.dp), tint = color.onSurfaceVariant)
                     if (g.c > 0) Text(num(g.c), color = color.onSurfaceVariant, style = type.labelMedium)
                     if (!tv) RoundIcon(Icons.Rounded.MoreVert, "Opciones de ${g.n}") { menu(g) }
+                    if (free) Icon(if (tv && up) Icons.Rounded.UnfoldMore else Icons.Rounded.DragHandle, null, Modifier.size(24.dp), tint = if (up) LocalContentColor.current else color.onSurfaceVariant)
                 }
             }
         }
     }
+    if (tv) LaunchedEffect(so.draft) { so.follow() }
     ask?.let { (k, g) -> TextAsk("Nombre del grupo", g.n, "", { ask = null }, "Nombre") { m.nameGroup(k, it) } }
+}
+
+/** Orden de los grupos mientras se mueve uno: con el dedo en el móvil, con las flechas en la tele. Se guarda al soltar. */
+private class Sorter(val ls: LazyListState) {
+    var held by mutableStateOf<String?>(null); var draft by mutableStateOf<List<Group>?>(null); private var top by mutableFloatStateOf(0f); private var eat = false
+    private fun slot() = ls.layoutInfo.visibleItemsInfo.find { it.key == held }
+    fun grab(id: String, l: List<Group>) { held = id; draft = l; top = slot()?.offset?.toFloat() ?: 0f }
+    fun cancel() { held = null; draft = null }
+    /** Distancia entre el dedo y el hueco que ocupa ahora la fila. */
+    fun shift() = slot()?.let { top - it.offset } ?: 0f
+    fun drag(dy: Float) { top += dy; settle() }
+    private fun settle() {
+        val l = draft ?: return; val s = slot() ?: return; val from = l.indexOfFirst { it.id == held }; if (s.index != from) return   // aún no se ha recolocado
+        // Cambia de puesto cuando su borde pasa del centro de la otra fila: basta con media fila de recorrido.
+        val v = ls.layoutInfo.visibleItemsInfo; val t = v.lastOrNull { it.index > from && top + s.size > it.offset + it.size / 2f } ?: v.firstOrNull { it.index < from && top < it.offset + it.size / 2f }
+        if (t != null) go(t.index)
+    }
+    fun go(to: Int) {
+        val l = draft?.toMutableList() ?: return; val from = l.indexOfFirst { it.id == held }; if (from < 0 || to !in l.indices || to == from) return
+        // La lista se ancla a su primera fila visible: si es una de las que cambian, saltaría con ella.
+        val f = ls.firstVisibleItemIndex; if (f == from || f == to) ls.requestScrollToItem(f, ls.firstVisibleItemScrollOffset)
+        l.add(to, l.removeAt(from)); draft = l
+    }
+    /** Al llegar a un borde, la lista avanza; más deprisa cuanto más se sale. */
+    suspend fun edge() { val s = slot() ?: return; val i = ls.layoutInfo; val end = i.viewportEndOffset - i.afterContentPadding; val over = if (top < 0) top else (top + s.size - end).coerceAtLeast(0f); if (over != 0f) ls.scrollBy((over * .18f).coerceIn(-34f, 34f)); settle() }
+    suspend fun land(spec: FiniteAnimationSpec<Float>) { val id = held ?: return; val to = slot()?.offset?.toFloat() ?: top; animate(top, to, animationSpec = spec) { v, _ -> if (held == id && draft == null) top = v }; if (held == id && draft == null) held = null }
+    /** Que la fila que se mueve con el mando se vea siempre, con otra de margen. */
+    suspend fun follow() {
+        val i = draft?.indexOfFirst { it.id == held } ?: return; val v = ls.layoutInfo; val h = v.visibleItemsInfo.firstOrNull()?.size ?: return; val full = v.visibleItemsInfo.filter { it.offset >= 0 && it.offset + it.size <= v.viewportEndOffset - v.afterContentPadding }
+        if (full.isEmpty()) return; val a = full.first().index; val b = full.last().index
+        if (i <= a) ls.animateScrollBy(-(a - i + 1f) * h) else if (i >= b) ls.animateScrollBy((i - b + 1f) * h)
+    }
+    fun key(e: KeyEvent, id: String, menu: () -> Unit, drop: () -> Unit): Boolean {
+        val down = e.type == KeyEventType.KeyDown; val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+        if (eat && ok) { if (!down) eat = false; return true }
+        if (held != id) return if (e.key == Key.DirectionRight) { if (down && e.nativeKeyEvent.repeatCount == 0) menu(); true } else false
+        val i = draft?.indexOfFirst { it.id == id } ?: return false
+        return when {
+            e.key == Key.DirectionUp -> { if (down) go(i - 1); true }
+            e.key == Key.DirectionDown -> { if (down) go(i + 1); true }
+            e.key == Key.DirectionLeft || e.key == Key.DirectionRight -> true
+            ok && down -> { if (e.nativeKeyEvent.repeatCount == 0) { eat = true; drop() }; true }
+            else -> false
+        }
+    }
+}
+
+/** Arrastrar: al momento desde el asa del final de la fila, o manteniendo pulsada la fila. */
+@Composable private fun Modifier.grip(so: Sorter, id: String, list: () -> List<Group>, drop: () -> Unit): Modifier {
+    val h = LocalHapticFeedback.current; val l by rememberUpdatedState(list); val end by rememberUpdatedState(drop)
+    return pointerInput(so, id) {
+        awaitEachGesture {
+            val d = awaitFirstDown(false, PointerEventPass.Initial)
+            if (d.position.x < size.width - 64.dp.toPx()) {
+                val off = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { while (true) { val c = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == d.id } ?: break; if (!c.pressed || (c.position - d.position).getDistance() > viewConfiguration.touchSlop) break }; true }
+                if (off != null) return@awaitEachGesture
+            } else d.consume()
+            h.performHapticFeedback(HapticFeedbackType.LongPress); so.grab(id, l())
+            try { while (true) { val c = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == d.id } ?: break; val dy = c.positionChange().y; c.consume(); if (!c.pressed) break; so.drag(dy) } } finally { end() }
+        }
+    }
 }

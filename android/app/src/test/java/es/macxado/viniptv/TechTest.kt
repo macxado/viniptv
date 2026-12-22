@@ -51,6 +51,12 @@ class TechTest {
         st.useProfile("p2"); st.update { it.copy(theme = "night", vch = "list", vvod = "small", aspect = "fit", pip = true, noBar = false, buffer = 20) }; assertEquals(a.playlists, st.settings.playlists)
         st.useProfile("p1"); val b = st.settings; assertEquals(listOf("glass", "grid", "list", "fill", false, true, 20), listOf(b.theme, b.vch, b.vvod, b.aspect, b.pip, b.noBar, b.buffer))
         st.useProfile("p2"); val c = st.settings; assertEquals(listOf("night", "list", "small", "fit", true, false), listOf(c.theme, c.vch, c.vvod, c.aspect, c.pip, c.noBar)); assertTrue(Sync.OWN.none { it in Sync.PERF || it in Sync.HOUSE }) }
+    @Test fun ordenDeGrupos() { val m = demoModel(ApplicationProvider.getApplicationContext()); val s = m.src
+        val raw = s.rawGroups; val ids = raw.map { it.id }; fun put(id: String, to: Int) { val l = s.groups.filter { it.id != id }.toMutableList(); l.add(to, raw.first { it.id == id }); assertTrue(s.sort(LIVE, l)); assertEquals(l.map { it.id }, s.groups.map { it.id }) }
+        m.store.updateUser { it.copy(pins = listOf("movie/31")) }
+        put(ids[3], 0); assertEquals("solo se anota lo que cambia", listOf("movie/31", ids[3]), m.store.user.pins); put(ids[0], ids.size - 1); assertEquals(ids.size, m.store.user.pins.size)
+        put(ids[0], 0); put(ids[3], 3); assertEquals("en su sitio no queda nada anotado", listOf("movie/31"), m.store.user.pins); assertEquals(ids, s.groups.map { it.id })
+        val g = Group("7", "Cine"); m.nameGroup("movie/7", "Mío"); assertEquals("movie/7", s.gkey(MOVIE, s.dress(MOVIE, listOf(g))[0])) }
     @Test fun gruposYRecuento() { val m = demoModel(ApplicationProvider.getApplicationContext()); val s = m.src
         runBlocking {
             val raw = s.vodCats(MOVIE); val k = s.gkey(MOVIE, raw[1]); assertEquals("movie/" + raw[1].id, k)

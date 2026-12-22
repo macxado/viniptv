@@ -25,8 +25,9 @@
   F.screens.welcome = function () {
     var s = { norail: true }, e = s.el = el('div', 'screen welcome bg'), c = el('div', 'c1'), b = el('div'), fa = new ui.Focus(b), m = ui.mark('icon', 400, 'huge');
     e.appendChild(ui.mark('full', 68, 'top'));
-    add(b, F.canPair() ? ui.btn('Configurar con el móvil', function () { F.app.go('pair'); }) : null, ui.btn('Xtream Codes', function () { F.app.go('form', { type: 'xtream' }); }), ui.btn('Lista M3U', function () { F.app.go('form', { type: 'm3u' }); }), ui.btn('Iniciar sesión', function () { F.app.go('link'); }));
-    add(c, el('h1', null, 'Añadir una lista'), el('p', null, 'Añada la lista de su proveedor para ver canales, películas y series.'), b); add(e, m, c);
+    function way(ic, n, to, a) { var x = ui.btn(n, function () { F.app.go(to, a); }); x.insertBefore(ui.icon(ic), x.firstChild); return x; }
+    add(b, way('qr', 'Iniciar sesión', 'link'), F.canPair() ? way('phone', 'Móvil con código QR', 'pair') : null, way('tv', 'Xtream Codes', 'form', { type: 'xtream' }), way('list', 'Lista M3U', 'form', { type: 'm3u' }));
+    add(c, el('h1', null, 'Empezar'), el('p', null, 'Inicie sesión para recuperar sus listas o añada la de su proveedor.'), b); add(e, m, c);
     s.enter = function () { fa.on(); }; s.key = function (k) { if (k === 'back') return F.app.askExit(); fa.key(k); };
     return s;
   };
@@ -81,20 +82,21 @@
 
   /* ---- Grupos del proveedor: los marcados se ven en la app ---- */
   F.screens.groups = function () {
-    var s = {}, e = s.el = el('div', 'screen set gset bg'), kind = 'live', q = '', all = null, zone = 'list', req = 0, info = el('div', 'dim ginf'), none = el('div', 'empty'), G = F.grp;
+    var s = {}, e = s.el = el('div', 'screen set gset bg'), kind = 'live', q = '', all = null, zone = 'list', req = 0, draft = null, info = el('div', 'dim ginf'), none = el('div', 'empty'), G = F.grp;
     var KN = [['live', 'Canales'], ['movie', 'Películas'], ['series', 'Series']];
     var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x.n; F.toggle(n, 'on', x.k === kind); } });
-    var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.n = el('div', 'n cut'); n.p = el('div', 'pin dim', 'Fijado'); n.k = el('div', 'k dim'); add(n, n.ck, n.n, n.p, n.k); },
-      fill: function (n, g) { var k = G.key(kind, g), u = F.store.user(F.src.pl.id); F.toggle(n, 'off', !!u.hidden[k]); n.n.textContent = g.n; F.show(n.p, u.pins.indexOf(k) >= 0); n.k.textContent = g.c ? F.num(g.c) : ''; } });
+    var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.n = el('div', 'n cut'); n.p = el('div', 'mvh dim'); n.p.appendChild(ui.icon('grip')); n.m = el('div', 'mvh'); n.m.appendChild(ui.icon('updown')); n.k = el('div', 'k dim'); add(n, n.ck, n.n, n.p, n.m, n.k); },
+      fill: function (n, g) { var k = G.key(kind, g), u = F.store.user(F.src.pl.id); F.toggle(n, 'off', !!u.hidden[k]); n.n.textContent = g.n; F.show(n.p, !q && !(draft && g === draft[vl.i])); F.show(n.m, !!draft && g === draft[vl.i]); n.k.textContent = g.c ? F.num(g.c) : ''; } });
     none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, el('h1', null, 'Grupos'), info, sl.el, vl.el, none);
     function side() {
       var l = KN.filter(function (x) { return x[0] === 'live' || F.src.kinds[x[0]]; }).map(function (x) { return { k: x[0], n: x[1] }; });
       l.push({ k: 'find', n: q ? 'Buscar: ' + q : 'Buscar un grupo' }, { k: 'all', n: 'Mostrar todos' }, { k: 'none', n: 'Ocultar todos' }); sl.sync(l, sl.i);
     }
     function draw(at) {
+      draft = null; F.toggle(vl.el, 'mvg', false);
       var ws = F.norm(q).split(/\s+/).filter(Boolean), h = F.store.user(F.src.pl.id).hidden, l = G.dress(kind, all || []).filter(function (g) { var n = F.norm(g.n); return ws.every(function (w) { return n.indexOf(w) >= 0; }); });
       if (at === undefined) vl.sync(l, vl.i); else vl.set(l, at);
-      info.textContent = all ? F.num(l.filter(function (g) { return !h[G.key(kind, g)]; }).length) + ' de ' + F.num(l.length) + ' visibles. OK muestra u oculta; manténgalo pulsado para más opciones.' : '';
+      info.textContent = all ? F.num(l.filter(function (g) { return !h[G.key(kind, g)]; }).length) + ' de ' + F.num(l.length) + ' visibles. OK: mostrar u ocultar.' + (q ? '' : ' OK pulsado: mover.') + ' Derecha: opciones.' : '';
       none.textContent = !all ? 'Cargando…' : l.length ? '' : q ? 'Ningún grupo contiene «' + q + '».' : 'La lista no tiene grupos de este tipo.'; F.show(none, !!none.textContent); side();
     }
     function load(k, fresh) {
@@ -104,10 +106,25 @@
     function toSide() { zone = 'side'; vl.focus(false); sl.focus(true); }
     function toList() { if (vl.items.length) { zone = 'list'; sl.focus(false); vl.focus(true); } }
     function bulk(on) { G.hide(vl.items.map(function (g) { return G.key(kind, g); }), on); draw(); }
+    /* Mover un grupo: OK pulsado lo coge, las flechas lo llevan y OK lo suelta. Se guarda al soltar */
+    function keep(l, at) { if (!G.sort(kind, l, all)) ui.toast('No se puede guardar el orden de tantos grupos'); draw(); vl.go(at); }
+    function put(g, to) { var l = vl.items.filter(function (x) { return x !== g; }); l.splice(to, 0, g); keep(l, to); }
+    function grab() {
+      if (q || vl.items.length < 2) return menu(vl.cur());
+      draft = vl.items.slice(); draft.at = vl.i; F.toggle(vl.el, 'mvg', true); vl.sync(draft, vl.i); info.textContent = 'Arriba y abajo: mover. OK: soltar. Volver: cancelar.';
+    }
+    function slide(n, c) { if (!n) return; n.classList.remove('mvu'); n.classList.remove('mvd'); n.offsetWidth; n.classList.add(c); }
+    function shift(d) {
+      var i = vl.i, to = F.clamp(i + d, 0, draft.length - 1), t = vl.top, at = draft.at; if (to === i) return;
+      draft.splice(to, 0, draft.splice(i, 1)[0]); draft.at = at; vl.sync(draft, to);
+      if (t === vl.top && Math.abs(d) === 1) { slide(vl.node(i), d > 0 ? 'mvu' : 'mvd'); slide(vl.node(to), d > 0 ? 'mvd' : 'mvu'); }
+    }
     function menu(g) {
-      var k = G.key(kind, g), u = F.store.user(F.src.pl.id), at = u.pins.indexOf(k), o = [{ n: 'Cambiar el nombre', act: function () { ui.prompt('Nombre del grupo', g.n, '', function (v) { G.name(k, v); draw(); }); } }];
+      var k = G.key(kind, g), u = F.store.user(F.src.pl.id), o = [{ n: 'Cambiar el nombre', act: function () { ui.prompt('Nombre del grupo', g.n, '', function (v) { G.name(k, v); draw(); }); } }];
       if (u.names[k]) o.push({ n: 'Recuperar el nombre original', act: function () { G.name(k, ''); draw(); } });
-      if (at < 0) o.push({ n: 'Fijar arriba', act: function () { G.pin(k); draw(); } }); else { if (at > 0) o.push({ n: 'Subir un puesto', act: function () { G.pin(k, at - 1); draw(); } }); o.push({ n: 'Dejar de fijar', act: function () { G.pin(k, null); draw(); } }); }
+      if (!q && vl.i > 0) o.push({ n: 'Mover al principio', act: function () { put(g, 0); } });
+      if (!q && vl.i < vl.items.length - 1) o.push({ n: 'Mover al final', act: function () { put(g, vl.items.length - 1); } });
+      if (G.sorted(kind, all)) o.push({ n: 'Recuperar el orden original', act: function () { G.sort(kind, all, all); draw(); } });
       ui.choose(g.n, o);
     }
     s.key = function (k) {
@@ -117,10 +134,15 @@
         else if (k === 'ok') { x = sl.cur().k; if (x === 'find') ui.prompt('Buscar un grupo', q, '', function (v) { q = v; draw(0); }); else if (x === 'all') bulk(false); else if (x === 'none') bulk(true); else load(x); }
         return;
       }
+      if (draft) {
+        if (k === 'up') shift(-1); else if (k === 'down') shift(1); else if (k === 'chup') shift(-vl.fit); else if (k === 'chdn') shift(vl.fit);
+        else if (k === 'ok') keep(draft, vl.i); else if (k === 'back') { x = draft.at; draw(); vl.go(x); }
+        return;
+      }
       if (k === 'back') return F.app.back(); if (k === 'left') return toSide();
       if (k === 'up') vl.move(-1); else if (k === 'down') vl.move(1); else if (k === 'chup') vl.page(-1); else if (k === 'chdn') vl.page(1);
       else if (k === 'ok' && (x = vl.cur())) { x = G.key(kind, x); G.hide([x], !F.store.user(F.src.pl.id).hidden[x]); draw(); }
-      else if ((k === 'hold' || k === 'yellow') && vl.cur()) menu(vl.cur());
+      else if (k === 'hold' && vl.cur()) grab(); else if ((k === 'right' || k === 'yellow') && vl.cur()) menu(vl.cur());
     };
     s.enter = function (a) { q = ''; sl.i = Math.max(0, KN.map(function (x) { return x[0]; }).indexOf(a.kind || kind)); load(a.kind || kind, true); if (vl.items.length) toList(); else toSide(); };
     return s;
@@ -150,7 +172,7 @@
         });
         var a = el('div'); add(a, F.canPair() ? ui.btn('Añadir con el móvil', function () { F.app.go('pair'); }) : null, ui.btn('Añadir Xtream Codes', function () { F.app.go('form', { type: 'xtream' }); }), ui.btn('Añadir lista M3U', function () { F.app.go('form', { type: 'm3u' }); })); pane.appendChild(a);
         a.style.marginBottom = '24px';
-        if (F.src.pl) { var nh = Object.keys(F.store.user(F.src.pl.id).hidden).length; opt('Gestionar grupos', nh ? nh + (nh === 1 ? ' oculto' : ' ocultos') : '', 'Ocultar, renombrar y fijar los grupos de la lista en uso.', function () { F.app.go('groups', { kind: 'live' }); }); }
+        if (F.src.pl) { var nh = Object.keys(F.store.user(F.src.pl.id).hidden).length; opt('Gestionar grupos', nh ? nh + (nh === 1 ? ' oculto' : ' ocultos') : '', 'Ocultar, ordenar y renombrar los grupos de la lista en uso.', function () { F.app.go('groups', { kind: 'live' }); }); }
         /* El recuento descarga mucho en algunos servidores: solo aquí, de una en una y una vez por actualización */
         if (!counting) { counting = true; S().playlists.slice().sort(function (x) { return F.src.pl && x.id === F.src.pl.id ? -1 : 1; }).reduce(function (w, p) { return w.then(function () { return F.src.tally(p).then(function (ok) { if (ok && F.app.screen === s && sl.cur() && sl.cur()[0] === 'lists' && !ui.modal()) draw(true); }, function (x) { F.log('Recuento', x); }); }); }, Promise.resolve()).then(function () { counting = false; }); }
         pick('Actualizar canales, películas y series', 'refreshHours', EVERY, 'No se actualiza durante la reproducción a pantalla completa.');
@@ -219,6 +241,7 @@
         });
         pick('Vista de los canales', 'vch', F.VCH, 'También disponible en Directo al mantener pulsado OK.');
         pick('Vista de películas y series', 'vvod', F.VVOD, 'También disponible al mantener pulsado OK sobre un título.');
+        pick('Desenfoque', 'blur', [[true, 'Activado'], [false, 'Desactivado']], 'Difumina el fondo de los menús en los temas translúcidos. Desactivarlo mejora el rendimiento.', function () { F.ui.fx(); });
         pick('Animaciones', 'fx', [['auto', 'Automático'], ['full', 'Completas'], ['lite', 'Reducidas']], '«Reducidas» mejora el rendimiento en TV antiguas.', function () { F.ui.fx(); });
       },
       about: function () {

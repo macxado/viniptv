@@ -32,7 +32,7 @@ data class Channel(
 )
 
 @Immutable @Serializable
-data class Group(val id: String, val n: String, val c: Int = 0)
+data class Group(val id: String, val n: String, val c: Int = 0, /** Nombre del proveedor, si se ha cambiado */ val o: String = "")
 
 @Immutable @Serializable
 data class Programme(val start: Long, val end: Long, val title: String, val desc: String = "")
@@ -100,7 +100,7 @@ data class Settings(
     /** Ocultar la barra de estado del móvil. De cada perfil, sin sincronizar. */
     val noBar: Boolean = false,
     /** Aspecto: tema (night, glass), modo (dark, light, auto) y color ("" el del tema, "system" o #rrggbb). [seed] es el color del sistema del móvil, para las teles. */
-    val theme: String = "night", val mode: String = "dark", val tint: String = "", val seed: String = "", val sysSeen: String = "", val motion: String = "auto",
+    val theme: String = "night", val mode: String = "dark", val tint: String = "", val seed: String = "", val sysSeen: String = "", val motion: String = "auto", val blur: Boolean = true,
     val epgSource: String = "api", val epgOffset: Int = 0, val epgDays: Int = 1, val refreshHours: Int = 24, val epgHours: Int = 12, val backup: String = "all", val h12: Boolean = false,
     val lastCh: Map<String, String> = emptyMap(), val timeline: Boolean = false,
     /** Vistas, de cada perfil en cada aparato. Canales: guide, list, grid; vacío, la habitual del dispositivo. Videoteca: posters, small, list. */

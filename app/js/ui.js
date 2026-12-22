@@ -4,6 +4,9 @@
   var ui = F.ui = {}, el = F.el, add = F.add;
 
   var P = {
+    qr: 'M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM15.500 15.500h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z',
+    mic: 'M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM5 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.900V22h-2v-4.100A7 7 0 0 1 5 11z',
+    grip: 'M4 9h16v2H4zM4 13h16v2H4z', updown: 'M12 3l5 5-1.4 1.400L12 5.800 8.400 9.400 7 8zM12 21l-5-5 1.400-1.400L12 18.200l3.600-3.600L17 16z',
     search: 'M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z',
     tv: 'M2 4h20v13H2zm2 2v9h16V6zM8 19h8v2H8z', movie: 'M2 4h20v16H2zm2 2v2h2V6zm14 0v2h2V6zM8 6v12h8V6zM4 11v2h2v-2zm14 0v2h2v-2zM4 16v2h2v-2zm14 0v2h2v-2z',
     series: 'M6 2h12v2H6zM4 6h16v2H4zM2 10h20v12H2zm8 3v6l5-3z', gear: 'M10 2h4l.6 2.6 1.6.9 2.5-.8 2 3.5-1.9 1.8v2l1.9 1.8-2 3.5-2.5-.8-1.6.9L14 20h-4l-.6-2.600-1.6-.9-2.500.8-2-3.500 1.900-1.800v-2L3.300 8.200l2-3.500 2.500.8 1.600-.9zm2 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
@@ -195,6 +198,7 @@
     this.page = function (d) { return self.go(self.i + d * fit * cols); };
     this.focus = function (on) { F.toggle(e, 'foc', on); self.foc = on; };
     this.cur = function () { return self.items[self.i]; };
+    this.node = function (k) { return nodes[k - self.top * cols]; };
   };
 
   /* ---- Foco por geometría para pantallas con botones ---- */
@@ -236,11 +240,26 @@
   };
   ui.btn = function (text, act, cls) { var b = el('div', 'btn f' + (cls ? ' ' + cls : ''), text); b.act = act; return b; };
 
+  /* Salida breve: una copia se desvanece mientras el original ya está cerrado y el mando sigue respondiendo */
+  ui.bye = function (n) {
+    if (!n || !n.parentNode || n.style.display === 'none' || !document.body.classList.contains('full')) return;
+    var c = n.cloneNode(true); c.classList.add('bye'); n.parentNode.insertBefore(c, n.nextSibling); setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 320);
+  };
+
   /* ---- Diálogos ---- */
   var stack = [];
-  ui.push = function (o) { stack.push(o); document.getElementById('app').appendChild(o.el); };
-  ui.pop = function (o) { var i = stack.indexOf(o); if (i >= 0) { stack.splice(i, 1); if (o.el.parentNode) o.el.parentNode.removeChild(o.el); } };
+  ui.push = function (o) { stack.push(o); document.getElementById('app').appendChild(o.el); ui.soft(); };
+  ui.pop = function (o) { var i = stack.indexOf(o); if (i >= 0) { stack.splice(i, 1); ui.bye(o.el); if (o.el.parentNode) o.el.parentNode.removeChild(o.el); ui.soft(); } };
   ui.modal = function () { return stack.length > 0; };
+  /* Con un menú o un diálogo abiertos, la pantalla de detrás se desenfoca en los temas translúcidos (.blurry). El reproductor no: el vídeo está en otro plano.
+     Con los grupos abiertos (s.over) lo desenfocado es siempre s.body, aunque se pase al menú principal o a un diálogo: cambiar de capa se vería como un salto */
+  var blurred = null, faded = null;
+  ui.soft = function () {
+    var s = F.app && F.app.screen, e = !s || s.video ? null : s.over ? s.body : ui.rail.open || stack.length ? s.el : null, f = e && s.over && stack.length ? s.over : null;
+    if (faded !== f) { if (faded) faded.classList.remove('faint'); if (f) f.classList.add('faint'); faded = f; }
+    if (e === blurred) return;
+    if (blurred) blurred.classList.remove('blurry'); if (e) { e.classList.add('blurry'); if (s.onsoft) s.onsoft(); } blurred = e;
+  };
 
   /* opts: [{n, v, cur, act, bad}] */
   /* Matiz a medida: izquierda y derecha lo mueven y la app cambia a la vez */
@@ -288,7 +307,7 @@
   };
 
   /* ---- Efectos ---- */
-  ui.fx = function () { var f = F.store.set().fx, t = F.player.tizen(), full = f === 'full' || (f === 'auto' && (!t || t >= 5)); F.toggle(document.body, 'full', full); F.look.apply(); };
+  ui.fx = function () { var f = F.store.set().fx, t = F.player.tizen(), full = f === 'full' || (f === 'auto' && (!t || t >= 5)); F.toggle(document.body, 'full', full); F.toggle(document.body, 'blur', full && F.store.set().blur !== false); F.look.apply(); };
   /* Ambiente: la carátula se reduce a 12x7 y se amplía por pasos. Da un desenfoque enorme sin coste. */
   ui.Ambient = function (parent) {
     var a = [0, 1].map(function () { var c = el('canvas', 'amb'); c.width = 192; c.height = 108; parent.appendChild(c); return c; }), at = 0, last = null;
@@ -315,31 +334,40 @@
 
   /* ---- Riel ---- */
   var rail = ui.rail = { open: false }, its = [], ri = 0, sc, brand;
-  var R = [['search', 'Buscar', 'search'], ['tv', 'TV en directo', 'tv'], ['movie', 'Películas', 'movie'], ['series', 'Series', 'series'], ['settings', 'Ajustes', 'gear'], ['who', 'Perfil', '']];
+  var R = [['tv', 'Directo', 'tv'], ['movie', 'Películas', 'movie'], ['series', 'Series', 'series'], ['search', 'Buscar', 'search'], ['settings', 'Ajustes', 'gear'], ['who', 'Perfil', '']];
   rail.init = function () {
     var r = rail.el = document.getElementById('rail'); brand = el('div', 'brand'); brand.appendChild(ui.mark('icon', 52)); brand.appendChild(ui.mark('full', 52));
     sc = el('div'); sc.id = 'scrim'; F.show(sc, false); r.parentNode.insertBefore(sc, r); r.parentNode.insertBefore(brand, r);
     R.forEach(function (x) { var n = el('div', 'it'); add(n, x[2] ? ui.icon(x[2]) : ui.face(F.store.profile()), el('span', 'cut', x[1])); n.id_ = x[0]; r.appendChild(n); its.push(n); });
     rail.refresh();
   };
-  /* La cápsula mide lo que ocupan sus botones y queda centrada */
   rail.refresh = function () {
-    var k = F.src.kinds, y = 8, p = F.store.profile(), w = its[5]; F.show(its[2], k.movie); F.show(its[3], k.series); F.show(w, F.store.set().profs.length > 1);
+    var k = F.src.kinds, p = F.store.profile(), w = its[5]; F.show(its[1], k.movie); F.show(its[2], k.series); F.show(w, F.store.set().profs.length > 1); F.toggle(rail.el, 'who', F.store.set().profs.length > 1);
     w.replaceChild(ui.face(p), w.firstChild); w.lastChild.textContent = p.n;
-    its.forEach(function (n) { if (n.style.display !== 'none') { n.style.top = y + 'px'; y += 80; } });
-    rail.el.style.height = y + 'px'; rail.el.style.top = Math.round((1080 - y) / 2 + 30) + 'px';
+    place();
   };
+  /* Mide lo que ocupan sus botones y queda centrado. Abierto lleva dentro el logo y separa el perfil con un filete */
+  function place() {
+    var on = rail.open, y = on ? 164 : 8, t;
+    its.forEach(function (n, i) { if (n.style.display === 'none') return; if (on && i === 5) y += 37; n.style.top = y + 'px'; y += on ? 92 : 80; });
+    if (on) y += 24; t = Math.round((1080 - y) / 2 + (on ? 0 : 30));
+    rail.el.style.height = y + 'px'; rail.el.style.top = t + 'px'; brand.style.top = on ? t + 58 + 'px' : ''; brand.style.left = on ? '104px' : '';
+  }
   F.on('source', function () { if (rail.el) rail.refresh(); });
   rail.mark = function (id) { its.forEach(function (n, i) { F.toggle(n, 'on', n.id_ === id); if (n.id_ === id) ri = i; }); };
-  rail.show = function (on) { F.show(rail.el, on); F.show(brand, on); };
-  rail.enter = function () { rail.open = true; F.toggle(rail.el, 'open', true); F.toggle(brand, 'open', true); F.show(sc, true); paint(); };
-  rail.leave = function () { rail.open = false; F.toggle(rail.el, 'open', false); F.toggle(brand, 'open', false); F.show(sc, false); };
+  rail.show = function (on) { F.show(rail.el, on); F.show(brand, on); rail.away(on && !!F.app.screen.over); };
+  /* Los grupos de la guía ocupan el sitio de los iconos */
+  rail.away = function (on) { F.toggle(rail.el, 'away', on); F.toggle(brand, 'away', on); };
+  /* swp: se cambia con el panel de grupos en el mismo sitio, sin desplazarse */
+  function swp(on) { F.toggle(rail.el, 'swp', on); F.toggle(brand, 'swp', on); }
+  rail.enter = function () { var o = !!F.app.screen.over; swp(o); rail.open = true; F.toggle(rail.el, 'open', true); F.toggle(brand, 'open', true); F.show(sc, !o); place(); paint(); ui.soft(); };
+  rail.leave = function (back) { if (rail.open) { swp(!!back && !!F.app.screen.over); ui.bye(sc); ui.bye(rail.el); ui.bye(brand); } rail.open = false; F.toggle(rail.el, 'open', false); F.toggle(brand, 'open', false); F.show(sc, false); place(); ui.soft(); };
   function paint() { its.forEach(function (n, i) { F.toggle(n, 'sel', i === ri); }); }
   function step(d) { var i = ri + d; while (its[i] && its[i].style.display === 'none') i += d; if (its[i]) { ri = i; paint(); } }
   rail.key = function (k) {
     if (k === 'up') step(-1); else if (k === 'down') step(1);
-    else if (k === 'right') { rail.leave(); if (F.app.screen.railBack) F.app.screen.railBack(); rail.mark(F.app.screen.rail); }
+    else if (k === 'right') { rail.leave(true); if (F.app.screen.railBack) F.app.screen.railBack(); rail.mark(F.app.screen.rail); }
     else if (k === 'back') F.app.askExit();
-    else if (k === 'ok') { rail.leave(); var id = its[ri].id_; if (id === F.app.screen.rail) { if (F.app.screen.railBack) F.app.screen.railBack(); } else F.app.go(id); }
+    else if (k === 'ok') { var id = its[ri].id_; rail.leave(id === F.app.screen.rail); if (id === F.app.screen.rail) { if (F.app.screen.railBack) F.app.screen.railBack(); } else F.app.go(id); }
   };
 })(window.F);

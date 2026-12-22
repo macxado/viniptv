@@ -208,11 +208,13 @@
   /* ---- Búsqueda ---- */
   F.screens.search = function () {
     var s = { rail: 'search' }, e = s.el = el('div', 'screen frm bg'), fl = el('div', 'fld'), w = el('div', 'in'), inp = el('input'), st = el('div', 'empty'), zone = 'in', on = '', req = 0, sb = el('div', 'scope'), fs = new ui.Focus(sb), PH = { '': 'Canales, programas, películas o series', live: 'Canales y programas', movie: 'Películas', series: 'Series' }, KN = { live: 'Canal', epg: 'En la guía', movie: 'Película', series: 'Serie' };
-    inp.type = 'text'; inp.placeholder = PH['']; w.appendChild(inp); fl.appendChild(w); fl.style.cssText = 'position:absolute;left:152px;top:130px;width:1640px';
+    inp.type = 'text'; inp.placeholder = PH['']; w.appendChild(inp); fl.appendChild(w); fl.style.cssText = 'position:absolute;left:152px;top:130px;width:1544px';
+    /* La TV no da a las apps lo que se dicta: lo escribe su propio teclado mientras se mantiene pulsado el micrófono del mando */
+    var mic = el('div', 'mic'), SAY = 'Mantenga pulsado el micrófono del mando y diga qué desea buscar.'; mic.appendChild(ui.icon('mic'));
     st.style.cssText = 'left:178px;top:310px;width:1400px';
     var vl = new ui.VList({ x: 152, y: 360, w: 1640, h: 720, ih: 104, gap: 8, cls: 'sr', make: function (n) { n.lg = ui.logo(); n.n = el('div', 'n cut'); n.s = el('div', 's cut dim'); n.k = el('div', 'k dim'); add(n, n.lg, n.n, n.s, n.k); },
       fill: function (n, x) { ui.setLogo(n.lg, x.l, x.n); n.n.textContent = x.n; n.s.textContent = x.s || ''; F.toggle(n, 'one', !x.s); n.k.textContent = KN[x.k]; } });
-    add(e, el('h1', null, 'Buscar'), fl, sb, st, vl.el);
+    add(e, el('h1', null, 'Buscar'), fl, mic, sb, st, vl.el);
     function scope() {
       F.clear(sb); [['', 'Todo'], ['live', 'Canales'], ['movie', 'Películas'], ['series', 'Series']].forEach(function (x) { if (x[0] && x[0] !== 'live' && !F.src.kinds[x[0]]) return; var b = ui.btn(x[1], function () { on = x[0]; inp.placeholder = PH[on]; scope(); run(); }, on === x[0] ? 'on' : ''); b.id_ = x[0]; sb.appendChild(b); });
       if (zone === 'sc') fs.set(fs.all().filter(function (b) { return b.id_ === on; })[0]);
@@ -233,14 +235,16 @@
       }, Promise.resolve()).then(function () { if (me === req) st.textContent = out.length ? '' : 'Sin resultados para «' + inp.value.trim() + '»'; });
     }, 400);
     inp.addEventListener('input', run);
-    function edit() { zone = 'in'; vl.focus(false); w.classList.add('sel'); fl.classList.add('edit'); ui.edit(inp, function (ok) { fl.classList.remove('edit'); if (ok) { run(); if (vl.items.length) toList(); } }); }
+    function edit(voice) { toIn(); fl.classList.add('edit'); if (voice) inp.value = ''; if (!inp.value) { vl.set([]); st.textContent = SAY; } ui.edit(inp, function (ok) { fl.classList.remove('edit'); if (st.textContent === SAY) st.textContent = ''; if (voice && !ok) run(); if (ok) { run(); if (vl.items.length) toList(); } }); }
+    function toMic() { zone = 'mic'; w.classList.remove('sel'); mic.classList.add('sel'); }
     function toList() { zone = 'list'; w.classList.remove('sel'); fs.set(null); vl.focus(true); }
-    function toScope() { zone = 'sc'; w.classList.remove('sel'); vl.focus(false); scope(); }
-    function toIn() { zone = 'in'; vl.focus(false); fs.set(null); w.classList.add('sel'); }
+    function toScope() { zone = 'sc'; w.classList.remove('sel'); mic.classList.remove('sel'); vl.focus(false); scope(); }
+    function toIn() { zone = 'in'; mic.classList.remove('sel'); vl.focus(false); fs.set(null); w.classList.add('sel'); }
     s.key = function (k) {
       if (zone === 'sc' && (k === 'left' || k === 'right' || k === 'ok')) { var was = fs.cur; if (k === 'left' && was === fs.all()[0]) return ui.rail.enter(); fs.key(k); return; }
+      if (zone === 'mic') { if (k === 'left') toIn(); else if (k === 'down') toScope(); else if (k === 'ok') edit(true); else if (k === 'back') { toIn(); ui.rail.enter(); } return; }
       if (k === 'back' || k === 'left') return ui.rail.enter();
-      if (zone === 'in') { if (k === 'ok') edit(); else if (k === 'down') toScope(); return; }
+      if (zone === 'in') { if (k === 'ok') edit(); else if (k === 'right') toMic(); else if (k === 'down') toScope(); return; }
       if (zone === 'sc') { if (k === 'up') toIn(); else if (k === 'down' && vl.items.length) toList(); return; }
       if (k === 'up') { if (!vl.move(-1)) toScope(); } else if (k === 'down') vl.move(1); else if (k === 'chup') vl.page(-1); else if (k === 'chdn') vl.page(1);
       else if (k === 'ok') {

@@ -37,7 +37,7 @@ sealed interface Page {
     data class Pair(val list: Playlist?) : Page
     /** Conectar este aparato a la cuenta. */
     data object Link : Page
-    /** Ocultar, renombrar y fijar grupos. */
+    /** Ocultar, ordenar y renombrar grupos. */
     data class Groups(val kind: String) : Page
 }
 val CH_VIEWS = listOf("guide" to "Guía por horas", "list" to "Lista", "grid" to "Cuadrícula"); val VOD_VIEWS = listOf("posters" to "Carátulas", "small" to "Carátulas pequeñas", "list" to "Lista")
@@ -217,7 +217,10 @@ class AppModel(private val app: Application, dir: File, http: OkHttpClient, net:
     }
 
     /** Atrás dentro de la app. Devuelve false si ya no queda nada que cerrar. */
+    /** Algo a medias que Atrás cancela antes que nada: un grupo que se está moviendo. */
+    var drop: (() -> Unit)? = null
     fun back(): Boolean = when {
+        drop != null -> { drop?.invoke(); true }
         full -> { exitFull(); true }
         choosing && src.playlist != null -> { choosing = false; true }
         pages.isNotEmpty() -> { pages.removeAt(pages.lastIndex); true }

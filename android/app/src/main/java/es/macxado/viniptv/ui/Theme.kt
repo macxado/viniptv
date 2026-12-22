@@ -43,7 +43,9 @@ data class Brand(val focus: Color, val now: Color, val nowOnLight: Color, val pa
     /** Relleno denso de hojas, diálogos y paneles: se lee aunque debajo haya vídeo. */
     val sheet: Color = Color(0xFF161412),
     /** Símbolo del logo: el color principal si se ha elegido uno o manda el del sistema; si no, el propio del tema. */
-    val mark: Color = Color(0xFFC8A46A))
+    val mark: Color = Color(0xFFC8A46A),
+    /** Ajuste «Desenfoque»: sin él, lo que flota en los temas translúcidos es casi opaco. */
+    val blur: Boolean = true)
 
 private val Night = Brand(Color(0xFFEFE9DF), Color(0xFFC8A46A), Color(0xFF7A5C2A), Color(0xFF928B7F), Color(0xFF26231F), Color(0xFF161412), Color(0xFF24211D), calm = false)
 val LocalBrand = staticCompositionLocalOf { Night }
@@ -150,7 +152,7 @@ fun ViniTheme(st: Settings, forceDark: Boolean = false, content: @Composable () 
     // En la tele «Del sistema» usa el color que mandó el móvil: Android TV no tiene fondo del que sacarlo.
     val dyn = st.tint == "system" && Build.VERSION.SDK_INT >= 31 && !(LocalTv.current && st.seed.isNotEmpty())
     val pal = remember(st.theme, st.tint, st.seed, dark, dyn, LocalConfiguration.current) { paletteOf(st.theme, dark, Tones.parse(if (st.tint == "system") st.seed else st.tint), if (!dyn) null else if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) }
-    CompositionLocalProvider(LocalChoice provides st, LocalBrand provides pal.brand.copy(calm = calm)) {
+    CompositionLocalProvider(LocalChoice provides st, LocalBrand provides pal.brand.copy(calm = calm, blur = st.blur)) {
         MaterialExpressiveTheme(
             colorScheme = pal.scheme, motionScheme = if (calm) MotionScheme.standard() else MotionScheme.expressive(),
             shapes = Shapes(extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(32.dp)),

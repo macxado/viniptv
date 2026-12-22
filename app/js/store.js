@@ -4,8 +4,8 @@
   var DEF = {
     playlists: [], active: null,
     ua: '', uaVia: 'auto',
-    fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', theme: 'night', mode: 'dark', tint: '', seed: '', fps: 'auto',
-    epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, fpsCut: {}, backup: 'all', h12: false,
+    fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', blur: true, theme: 'night', mode: 'dark', tint: '', seed: '', fps: 'auto',
+    epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, fpsHit: {}, backup: 'all', h12: false,
     vch: 'guide', vvod: 'posters',                                                        /* vistas: de cada perfil en cada aparato */
     lastCh: {},
     /* Perfiles: los ajustes del que está abierto van arriba; los de los demás, en perf. */

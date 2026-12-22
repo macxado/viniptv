@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -72,14 +73,15 @@ internal fun blank(type: String) = Playlist("p" + java.lang.Long.toString(System
         val edge = if (LocalTv.current) Modifier.padding(horizontal = 56.dp, vertical = 40.dp) else Modifier.padding(24.dp)
         ViniPtvLogo(LogoVariant.Full, Modifier.topPadding().then(edge).padding(top = if (wide) 0.dp else 20.dp), if (wide) 34.dp else 50.dp)
         Column(Modifier.align(Alignment.BottomStart).navigationBarsPadding().then(edge).widthIn(max = 440.dp)) {
-            Text("Añadir una lista", style = type.displaySmallEmphasized)
-            Text("Añada la lista de su proveedor para ver canales, películas y series.", Modifier.padding(top = 12.dp, bottom = 28.dp), color.onSurfaceVariant, style = type.bodyLarge)
-            if (LocalTv.current) { Act("Con el móvil", Modifier.fillMaxWidth(), Icons.Rounded.QrCode2, big = true) { m.pages += Page.Pair(null) }; Spacer(Modifier.height(10.dp)) }
-            Act("Xtream Codes", Modifier.fillMaxWidth(), big = true) { m.pages += Page.Form(blank("xtream"), true) }
-            Spacer(Modifier.height(10.dp))
-            Act("Lista M3U", Modifier.fillMaxWidth(), big = true, soft = true) { m.pages += Page.Form(blank("m3u"), true) }
-            Spacer(Modifier.height(10.dp))
-            Act("Iniciar sesión", Modifier.fillMaxWidth(), big = true, soft = true) { m.pages += Page.Link }
+            val tv = LocalTv.current
+            Text("Empezar", style = type.displaySmallEmphasized)
+            Text("Inicie sesión para recuperar sus listas o añada la de su proveedor.", Modifier.padding(top = 12.dp, bottom = 28.dp), color.onSurfaceVariant, style = type.bodyLarge)
+            @Composable fun way(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, first: Boolean = false, go: () -> Unit) = Act(text, Modifier.padding(top = if (first) 0.dp else 10.dp).fillMaxWidth(), icon, big = true, soft = !first, left = true, click = go)
+            // En la tele se inicia sesión con un código QR; en el móvil, en el navegador.
+            way("Iniciar sesión", if (tv) Icons.Rounded.QrCode2 else Icons.Rounded.AccountCircle, true) { m.pages += Page.Link }
+            if (tv) way("Móvil con código QR", Icons.Rounded.PhoneAndroid) { m.pages += Page.Pair(null) }
+            way("Xtream Codes", Icons.Rounded.Dns) { m.pages += Page.Form(blank("xtream"), true) }
+            way("Lista M3U", Icons.AutoMirrored.Rounded.PlaylistPlay) { m.pages += Page.Form(blank("m3u"), true) }
         }
     }
 }

@@ -73,6 +73,10 @@ class LibraryShots : Shots() {
         org.junit.Assert.assertTrue(m.sheet!!.body.length > 20); captureScreenRoboImage("build/capturas/31-serie-sinopsis.png") }
     @Test fun buscar() = shot("11-buscar", demoModel(app)) { tab = Tab.SEARCH }
     /** Deslizar pasa a la pestaña de al lado; en la fila de grupos, no. */
+    /** La barra a medio cambio: lo que tapa la marca y lo que no, siempre legible. */
+    @Test fun barraAMedias() { val m = demoModel(app); shot("29-barra-tmp", m) { tab = Tab.MOVIES }; val root = rule.onAllNodes(isRoot())[0]
+        for (th in listOf("night", "graphite", "glass")) for (mode in listOf("dark", "light")) { rule.runOnUiThread { m.store.update { it.copy(theme = th, mode = mode) }; m.go(Tab.MOVIES) }; rule.mainClock.advanceTimeBy(1500)
+            root.performTouchInput { down(Offset(width * .8f, height * .6f)) }; repeat(8) { root.performTouchInput { moveBy(Offset(-width * .06f, 0f)) }; rule.mainClock.advanceTimeBy(32) }; rule.mainClock.advanceTimeBy(300); captureScreenRoboImage("build/capturas/29-barra-$th-$mode.png"); root.performTouchInput { up() }; rule.mainClock.advanceTimeBy(900) } }
     @Test fun deslizar() { val m = demoModel(app); shot("32-deslizar", m) { tab = Tab.MOVIES }
         fun wait() = repeat(16) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(8) }
         fun swipe(y: Float, left: Boolean) { rule.onAllNodes(isRoot())[0].performTouchInput { val a = Offset(width * .8f, height * y); val b = Offset(width * .15f, height * y); if (left) swipe(a, b, 200) else swipe(b, a, 200) }; wait() }
@@ -87,6 +91,25 @@ class LibraryShots : Shots() {
         captureScreenRoboImage("build/capturas/29-buscar-canales.png"); rule.onAllNodes(hasText(n) and hasClickAction() and hasSetTextAction().not())[0].performClick(); m.pb.fake(m.pb.play!!, PState.PLAYING); wait(); org.junit.Assert.assertTrue(m.full)
         m.back(); wait(); rule.onNode(hasSetTextAction()).assertTextContains(n); org.junit.Assert.assertTrue(rule.onAllNodes(hasText(n) and hasClickAction()).fetchSemanticsNodes().size > 1); captureScreenRoboImage("build/capturas/30-buscar-vuelta.png") }
     @Test fun grupos() = shot("26-grupos", demoModel(app)) { hide(listOf(src.groups[1].id), true); store.updateUser { it.copy(pins = listOf(src.groups[2].id)) }; pages += Page.Groups(LIVE) }
+    @Test fun arrastrarGrupo() { val m = demoModel(app); shot("28-grupos", m) { pages += Page.Groups(LIVE) }; val g = m.src.groups; val root = rule.onAllNodes(isRoot())[0]
+        for (glass in listOf(false, true)) for (asa in listOf(true, false)) { rule.runOnUiThread { m.store.updateUser { it.copy(pins = emptyList()) }; m.store.update { it.copy(theme = if (glass) "glass" else "night") } }; repeat(12) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+            fun top(i: Int) = rule.onNodeWithText(g[i].n, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val row = top(0); val step = top(1).top - row.top
+            root.performTouchInput { down(Offset(if (asa) width - 70f else row.left + 20, row.center.y)) }; rule.mainClock.advanceTimeBy(700)
+            repeat(12) { root.performTouchInput { moveBy(Offset(0f, step * 2.2f / 12)) }; rule.mainClock.advanceTimeBy(48) }
+            val tag = if (glass) "-cristal" else ""; captureScreenRoboImage("build/capturas/28-grupos-arrastrar$tag.png"); root.performTouchInput { up() }; rule.mainClock.advanceTimeBy(900)
+            org.junit.Assert.assertEquals("cristal $glass, asa $asa", listOf(g[1].id, g[2].id, g[0].id), m.src.groups.take(3).map { it.id }); org.junit.Assert.assertTrue(m.store.user.hidden.isEmpty()); org.junit.Assert.assertNull(m.sheet) } }
+    /** Con el dedo parado en el borde, la lista avanza sola hasta el final. */
+    @Test fun arrastrarHastaElFinal() { val m = demoModel(app); shot("28-grupos-bajo", m, q = LAND) { pages += Page.Groups(LIVE) }; val g = m.src.groups.map { it.id }; val root = rule.onAllNodes(isRoot())[0]
+        val row = rule.onNodeWithText(m.src.groups[0].n, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot; val end = root.fetchSemanticsNode().size.height - 20f; val right = rule.onAllNodesWithContentDescription("Opciones de", substring = true, useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot.right + 40
+        root.performTouchInput { down(Offset(right, row.center.y)) }; rule.mainClock.advanceTimeBy(100); repeat(6) { root.performTouchInput { moveBy(Offset(0f, (end - row.center.y) / 6)) }; rule.mainClock.advanceTimeBy(48) }; rule.mainClock.advanceTimeBy(4000)
+        captureScreenRoboImage("build/capturas/28-grupos-final.png"); root.performTouchInput { up() }; rule.mainClock.advanceTimeBy(900); org.junit.Assert.assertEquals(g.drop(1) + g[0], m.src.groups.map { it.id }) }
+    @Test fun buscarPorVoz() { val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH); val c = android.content.ComponentName("voz", "voz.Dictado"); val pm = org.robolectric.Shadows.shadowOf(app.packageManager)
+        pm.addActivityIfNotPresent(c); pm.addIntentFilterForActivity(c, android.content.IntentFilter(i.action).apply { addCategory(android.content.Intent.CATEGORY_DEFAULT) })
+        val m = demoModel(app); shot("30-buscar-voz", m) { tab = Tab.SEARCH }; rule.onNodeWithContentDescription("Buscar por voz").performClick(); rule.mainClock.advanceTimeBy(300)
+        val a = org.robolectric.Shadows.shadowOf(rule.activity); val go = a.nextStartedActivityForResult; org.junit.Assert.assertEquals(i.action, go.intent.action)
+        val name = m.src.live!!.chans[7].n; rule.runOnUiThread { a.receiveResult(go.intent, android.app.Activity.RESULT_OK, android.content.Intent().putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS, arrayListOf(name))) }
+        repeat(15) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(8) }; captureScreenRoboImage("build/capturas/30-buscar-voz-resultado.png"); rule.onNode(hasSetTextAction()).assertTextContains(name) }
     @Test fun gruposCristal() = shot("27-grupos-cristal", demoModel(app), glass = true) { pages += Page.Groups(MOVIE) }
     @Test fun fichaCristal() = shot("28-ficha-cristal", demoModel(app), glass = true) { pages += Page.Info(MOVIE, kotlinx.coroutines.runBlocking { src.vodItems(MOVIE, "30") }[1]) }
 }

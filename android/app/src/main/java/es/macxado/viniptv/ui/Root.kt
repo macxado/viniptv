@@ -1,5 +1,13 @@
 package es.macxado.viniptv.ui
 
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.border
@@ -143,15 +151,21 @@ private object Stay : NestedScrollConnection {
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(available.x, 0f)
 }
 
-/** Barra flotante del móvil. En los temas translúcidos desenfoca lo que pasa por debajo; en los lisos es opaca. La marca de la elegida se desliza. */
+/**
+ * Barra flotante del móvil. En los temas translúcidos desenfoca lo que pasa por debajo; en los lisos es opaca. La marca de la elegida sigue al dedo.
+ * Los iconos se dibujan dos veces, recortados por la marca: cada parte tiene siempre el color que se lee sobre su fondo, también a medio camino.
+ */
 @Composable private fun FloatingBar(m: AppModel, tabs: List<Tab>, pager: PagerState) { val glass = brand.glass
     BoxWithConstraints(Modifier.fillMaxWidth().then(if (glass) Modifier else Modifier.shadow(12.dp, CircleShape)).height(68.dp).float(CircleShape, clear = true, rest = color.surfaceContainerHigh).padding(6.dp)) {
-        val w = maxWidth / tabs.size; val x by androidx.compose.animation.core.animateDpAsState(w * (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, tabs.lastIndex.toFloat()), motion.defaultSpatialSpec(), label = "barra")
-        Box(Modifier.offset(x).size(w, 56.dp).clip(CircleShape).background(if (!glass) color.primary else if (brand.dark) Color.White.copy(alpha = .2f) else Color.White.copy(alpha = .85f)).then(if (glass) Modifier.border(edge(), CircleShape) else Modifier))
-        Row { tabs.forEach { t -> val on = t == m.tab; val c by androidx.compose.animation.animateColorAsState(if (on) (if (glass) color.primary else color.onPrimary) else if (glass) color.onSurface.copy(alpha = .82f) else color.onSurfaceVariant, motion.defaultEffectsSpec(), label = "tinta")
-            Column(Modifier.width(w).height(56.dp).clip(CircleShape).selectable(on, role = Role.Tab) { m.go(t) }, Arrangement.Center, Alignment.CenterHorizontally) { Icon(t.icon(), null, Modifier.size(23.dp), c); Text(t.label, Modifier.padding(top = 2.dp), c, style = if (on) type.labelSmallEmphasized else type.labelSmall, maxLines = 1, softWrap = false) } } }
+        val w = maxWidth / tabs.size; val at = androidx.compose.animation.core.animateFloatAsState((pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, tabs.lastIndex.toFloat()), motion.fastSpatialSpec(), label = "barra")
+        val path = remember { Path() }
+        fun Modifier.cut(op: ClipOp) = drawWithContent { val x = at.value * w.toPx(); path.rewind(); path.addRoundRect(RoundRect(x, 0f, x + w.toPx(), size.height, CornerRadius(size.height / 2))); clipPath(path, op) { this@drawWithContent.drawContent() } }
+        Row(Modifier.cut(ClipOp.Difference)) { tabs.forEach { t -> Box(Modifier.width(w).height(56.dp).clip(CircleShape).selectable(t == m.tab, role = Role.Tab) { m.go(t) }) { BarItem(t, if (glass) color.onSurface.copy(alpha = .82f) else color.onSurfaceVariant, type.labelSmall) } } }
+        Box(Modifier.graphicsLayer { translationX = at.value * w.toPx() }.size(w, 56.dp).clip(CircleShape).background(if (!glass) color.primary else if (brand.dark) Color.White.copy(alpha = .2f) else Color.White.copy(alpha = .85f)).then(if (glass) Modifier.border(edge(), CircleShape) else Modifier))
+        Row(Modifier.cut(ClipOp.Intersect).clearAndSetSemantics { }) { tabs.forEach { t -> Box(Modifier.width(w).height(56.dp)) { BarItem(t, if (glass) color.primary else color.onPrimary, type.labelSmallEmphasized) } } }
     }
 }
+@Composable private fun BarItem(t: Tab, c: Color, style: TextStyle) = Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) { Icon(t.icon(), null, Modifier.size(23.dp), c); Text(t.label, Modifier.padding(top = 2.dp), c, style = style, maxLines = 1, softWrap = false) }
 
 /** El directo sigue sonando al cambiar de pestaña. */
 @Composable private fun MiniPlayer(m: AppModel, modifier: Modifier) {

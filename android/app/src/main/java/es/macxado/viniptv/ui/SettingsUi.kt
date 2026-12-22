@@ -44,7 +44,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
             Act("Xtream", Modifier.weight(1f), Icons.Rounded.Add, soft = true) { new("xtream") }
             Act("Lista M3U", Modifier.weight(1f), Icons.Rounded.Add, soft = true) { new("m3u") }
         } }
-        if (m.src.live != null) item { Row_("Gestionar grupos", if (u.hidden.isEmpty()) "" else many(u.hidden.size, "oculto", "ocultos"), "Ocultar, renombrar y fijar los grupos de la lista en uso.") { m.pages += Page.Groups(LIVE) } }
+        if (m.src.live != null) item { Row_("Gestionar grupos", if (u.hidden.isEmpty()) "" else many(u.hidden.size, "oculto", "ocultos"), "Ocultar, ordenar y renombrar los grupos de la lista en uso.") { m.pages += Page.Groups(LIVE) } }
         item { pick("Actualizar canales, películas y series", s.refreshHours, EVERY, "No se actualiza durante la reproducción a pantalla completa.") { v -> set { it.copy(refreshHours = v) } } }
         item { pick("Actualizar la guía", s.epgHours, EVERY) { v -> set { it.copy(epgHours = v) } } }
 
@@ -75,6 +75,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
         item { pick("Vista de los canales", m.chView(tv), CH_VIEWS) { v -> set { it.copy(vch = v) } } }
         item { pick("Vista de películas y series", s.vvod, VOD_VIEWS) { v -> set { it.copy(vvod = v) } } }
         if (!tv) item { Toggle("Ocultar la barra de estado", s.noBar, "Se muestra al deslizar desde el borde superior.") { v -> set { it.copy(noBar = v) } } }
+        item { Toggle("Desenfoque", s.blur, "Difumina el fondo de los menús en los temas translúcidos. Desactivarlo mejora el rendimiento.") { v -> set { it.copy(blur = v) } } }
         item { pick("Animaciones", s.motion, listOf("auto" to "Automáticas", "full" to "Completas", "lite" to "Reducidas"), "Automáticas respeta el ajuste de accesibilidad del dispositivo.") { v -> set { it.copy(motion = v) } } }
         item { pick("Interfaz", s.tv, listOf("auto" to "Automática", "on" to "TV, con mando", "off" to "Táctil"), "Automática selecciona la adecuada para cada dispositivo.") { v -> set { it.copy(tv = v) } } }
         item { pick("Reloj", s.h12, listOf(false to "24 horas", true to "12 horas")) { v -> set { it.copy(h12 = v) } } }

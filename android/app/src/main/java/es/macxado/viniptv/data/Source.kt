@@ -40,13 +40,20 @@ class Source(private val store: Store, private val net: Net) {
     var playlist by mutableStateOf<Playlist?>(null); private set
     var live by mutableStateOf<LiveData?>(null); private set
     var byKey = emptyMap<String, Channel>(); private set
-    private var raw by mutableStateOf(emptyList<Group>())
+    private var raw by mutableStateOf(emptyList<Group>()); val rawGroups get() = raw
     /** Grupos de canales con los nombres y el orden elegidos, ocultos incluidos. */
     val groups by derivedStateOf { dress(LIVE, raw) }
     /** Clave de un grupo en favoritos, ocultos y nombres. En una M3U el número del grupo cambia al actualizar: vale el nombre. */
-    fun gkey(kind: String, g: Group) = if (kind == LIVE) g.id else kind + "/" + if (playlist?.xtream == true) g.id else g.n
+    fun gkey(kind: String, g: Group) = if (kind == LIVE) g.id else kind + "/" + if (playlist?.xtream == true) g.id else g.o.ifEmpty { g.n }
     fun dress(kind: String, l: List<Group>): List<Group> { val u = store.user; if (u.names.isEmpty() && u.pins.isEmpty()) return l
-        val pin = u.pins.withIndex().associate { (i, k) -> k to i }; return l.sortedBy { pin[gkey(kind, it)] ?: Int.MAX_VALUE }.map { g -> u.names[gkey(kind, g)]?.let { g.copy(n = it) } ?: g } }
+        val pin = u.pins.withIndex().associate { (i, k) -> k to i }; return l.sortedBy { pin[gkey(kind, it)] ?: Int.MAX_VALUE }.map { g -> u.names[gkey(kind, g)]?.let { g.copy(n = it, o = g.n) } ?: g } }
+    /** Guarda el orden elegido. Solo se anota el principio de la lista: desde donde coincide con el del proveedor no hace falta. */
+    fun sort(kind: String, order: List<Group>, base: List<Group> = raw): Boolean {
+        val at = base.withIndex().associate { (i, g) -> gkey(kind, g) to i }; val ks = order.map { gkey(kind, it) }.filter { it in at }
+        var n = ks.size - 1; while (n > 0 && at.getValue(ks[n - 1]) < at.getValue(ks[n])) n--
+        val pins = store.user.pins.filter { it !in at } + ks.take(maxOf(n, 0)); if (pins.sumOf { it.toByteArray().size + 4 } > 60_000) return false
+        store.updateUser { it.copy(pins = pins) }; return true
+    }
     fun shown(kind: String, l: List<Group>) = store.user.hidden.let { h -> if (h.isEmpty()) l else l.filter { gkey(kind, it) !in h } }
     private val mem = HashMap<String, List<VodItem>>()
 

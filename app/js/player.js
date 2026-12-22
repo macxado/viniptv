@@ -128,7 +128,11 @@
     set('opening');
     if (S.fps !== 'never' && picky(job) && !job.pre && !F.store.user(job.pl.id).fps[fkey(job)]) {      /* una sola conexión: primero se mide y luego se abre */
       job.pre = 1; pl.fpsState = 'busy';
-      F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r) { if (me !== seq) return; note(job, r, null); retryT = setTimeout(function () { if (me === seq) open(); }, 700); }, true);
+      /* El servidor tarda un momento en dar por cerrado el canal anterior: se espera y, si no deja, se prueba otra vez */
+      var ask = function (n) { F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r) {
+        if (me !== seq) return; if (!r && n) { retryT = setTimeout(function () { if (me === seq) ask(0); }, 1500); return; }
+        note(job, r, null); retryT = setTimeout(function () { if (me === seq) open(); }, 700); }, true); };
+      retryT = setTimeout(function () { if (me === seq) ask(1); }, 900);
       return;
     }
     watch = setTimeout(function () { if (me === seq) fail('timeout'); }, job.mode === 'live' && (job.urls.length > 1 || (job.spare && job.spare.length)) ? 15000 + S.buffer * 1000 : 25000);
@@ -179,17 +183,20 @@
   /* Los fps se guardan por canal; si cambia la resolución se vuelven a medir. */
   function measure(job) {
     var v = eng.video(), o = F.store.user(job.pl.id).fps[fkey(job)];
-    if (!v || v.fps || (o && (o[1] === v.h || !o[1])) || picky(job)) return;
-    pl.fpsState = 'busy'; probed = Date.now();
+    if (!v || !v.h) { if ((job.wait = (job.wait || 0) + 1) < 6) setTimeout(function () { if (cur === job && pl.state === 'playing') measure(job); }, 2000); return; }      /* la TV aún no sabe el tamaño */
+    if (v.fps || (o && (o[1] === v.h || !o[1])) || picky(job)) return;
+    pl.fpsState = 'busy'; F.emit('tracks'); probed = Date.now();
     F.media.probe(job.sp || job.pl, job.urls[job.ui], job.ua, function (r) {
-      probed = Date.now(); note(job, r, v);
+      probed = Date.now(); note(job, r, v); if (r) setTimeout(function () { if (cur === job && pl.state === 'playing' && probed) spare(job); }, 6500);
       if (!r && !job.twice) { job.twice = 1; pl.fpsState = 'busy'; setTimeout(function () { if (cur === job && pl.state === 'playing') measure(job); else if (cur === job) pl.fpsState = ''; }, 8000); }
     });
   }
-  /* Si medir ha cortado la imagen dos veces en una lista, en ella se mide antes de abrir el canal (solo la primera vez) */
+  /* Si medir corta la imagen dos veces seguidas en una lista, durante un día se mide en ella antes de abrir el canal (solo la primera vez).
+     Nunca para siempre: el corte pudo ser del proveedor. Una medición sin corte pone la cuenta a cero. */
   var probed = 0;
-  function picky(job) { return (F.store.set().fpsCut[(job.sp || job.pl).id] || 0) > 1; }
-  function blame(job) { if (!probed || Date.now() - probed > 6000) return; probed = 0; var c = F.store.set().fpsCut, id = (job.sp || job.pl).id; c[id] = (c[id] || 0) + 1; F.store.set({ fpsCut: c }); F.log('Medir fps', 'cortó la emisión'); }
+  function picky(job) { var h = F.store.set().fpsHit[(job.sp || job.pl).id]; return !!h && h[0] > 1 && Date.now() - h[1] < 864e5; }
+  function spare(job) { var c = F.store.set().fpsHit, id = (job.sp || job.pl).id; if (c[id]) { delete c[id]; F.store.set({ fpsHit: c }); } }
+  function blame(job) { if (!probed || Date.now() - probed > 6000) return; probed = 0; var c = F.store.set().fpsHit, id = (job.sp || job.pl).id; c[id] = [(c[id] ? c[id][0] : 0) + 1, Date.now()]; F.store.set({ fpsHit: c }); F.log('Medir fps', 'cortó la emisión'); }
   function fkey(job) { return job.mode === 'vod' ? 'v:' + job.item.id : job.via ? 'c:' + job.sp.id + job.via.k : job.item.k; }
   function note(job, r, v) {
     pl.fpsState = r ? '' : 'no';

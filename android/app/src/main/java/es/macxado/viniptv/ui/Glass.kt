@@ -2,10 +2,12 @@ package es.macxado.viniptv.ui
 
 import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -56,6 +59,23 @@ fun DrawScope.backdropAt(x: Float, y: Float, w: Float, h: Float, base: Color, gl
     val m = clip(shape); return (if (state == null) m.background(s.copy(alpha = if (dense) .84f else .94f))
         else m.hazeEffect(state, HazeStyle(color.background, listOf(HazeTint(s.copy(alpha = a))), if (clear) 20.dp else 32.dp, .04f, HazeTint(s.copy(alpha = .94f))))).border(edge(), shape)
 }
-@Composable fun canBlur() = brand.glass && !brand.calm && Build.VERSION.SDK_INT >= 31
+/** Panel de un menú de la tele. En los temas translúcidos, cristal: [a] es su opacidad, menor si detrás hay un fondo ya desenfocado por [FrostLayer]. En los lisos, opaco. */
+@Composable fun Modifier.pane(shape: Shape, a: () -> Float): Modifier {
+    val b = brand; if (!b.glass) return clip(shape).background(b.sheet).border(1.dp, color.outlineVariant.copy(alpha = .6f), shape)
+    val top = lerp(b.sheet, Color.White, if (b.dark) .14f else .5f); val fill = Brush.verticalGradient(0f to top, .38f to b.sheet, 1f to lerp(b.sheet, top, .5f))
+    return clip(shape).drawBehind { drawRect(fill, alpha = a()) }.border(edge(), shape)
+}
+/** Denso al abrirse y cada vez más transparente según se desenfoca lo de detrás. */
+@Composable fun paneOver(f: Frost): () -> Float { val end = if (brand.dark) .5f else .56f; return { if (f.img.isEmpty()) .95f else .95f + (end - .95f) * f.k } }
+/** Dentro de un [pane] translúcido: el foco es una pieza de cristal y el texto conserva su color. */
+val LocalPane = staticCompositionLocalOf { false }
+@Composable fun InPane(content: @Composable () -> Unit) = CompositionLocalProvider(LocalPane provides brand.glass, content = content)
+/** Fondo de lo enfocado en la tele: relleno liso o, en un [pane] translúcido, cristal con canto claro. */
+@Composable fun Modifier.glow(on: Boolean, shape: Shape, rest: Color = Color.Transparent): Modifier {
+    if (!LocalPane.current) return clip(shape).background(focusFill(on, rest)); if (!on) return clip(shape).background(rest)
+    val d = brand.dark; val c = Color.White; val k = if (d) 1f else 2.4f
+    return clip(shape).background(Brush.linearGradient(listOf(c.copy(alpha = .36f * k), c.copy(alpha = .18f * k), c.copy(alpha = .31f * k)))).border(1.dp, c.copy(alpha = if (d) .5f else 1f), shape)
+}
+@Composable fun canBlur() = brand.glass && brand.blur && !brand.calm && Build.VERSION.SDK_INT >= 31
 /** Con una hoja abierta, lo que queda detrás se desenfoca: la hoja es otra ventana y así también parece cristal. */
 @Composable fun Modifier.softened(on: Boolean): Modifier { val r by animateDpAsState(if (on && canBlur()) 22.dp else 0.dp, motion.defaultEffectsSpec(), label = "desenfoque"); return if (r > .5.dp) blur(r, BlurredEdgeTreatment.Rectangle) else this }

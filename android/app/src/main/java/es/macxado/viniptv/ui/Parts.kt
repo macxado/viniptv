@@ -71,20 +71,21 @@ private val LogoInk = Color(0xFFA8A29A)
 
 /** Colores de lo que va encima del foco. Mantiene siempre el mismo árbol, para que nada se recargue al enfocar. */
 @Composable fun Lit(on: Boolean, content: @Composable () -> Unit) {
-    if (!LocalTv.current) return content()
+    if (!LocalTv.current || LocalPane.current) return content()
     val c = color; val b = brand; val ink = c.onPrimary
     val lit = remember(c) { c.copy(onSurface = ink, onSurfaceVariant = ink.copy(alpha = .74f), secondary = ink.copy(alpha = .84f), primary = ink, onPrimary = c.primary, outlineVariant = ink.copy(alpha = .22f), outline = ink.copy(alpha = .5f), error = if (b.dark) Color(0xFF8E2A1E) else Color(0xFFFFB4AA)) }
     MaterialTheme(if (on) lit else c, motion, MaterialTheme.shapes, type) {
         CompositionLocalProvider(LocalContentColor provides (if (on) ink else c.onSurface), LocalBrand provides (if (on) b.copy(now = b.nowOnLight, plate = if (b.dark) b.sheet else b.plate, past = ink.copy(alpha = .62f)) else b), content = content)
     }
 }
-@Composable fun focusFill(on: Boolean, rest: Color = Color.Transparent): Color { val c by animateColorAsState(if (on) brand.focus else rest, motion.fastEffectsSpec(), label = "foco"); return c }
+/** Al perder el foco el relleno se quita de golpe, como el color del texto: a medias quedaría texto claro sobre fondo claro. */
+@Composable fun focusFill(on: Boolean, rest: Color = Color.Transparent): Color { val c by animateColorAsState(if (on) brand.focus else rest, if (on) motion.fastEffectsSpec() else androidx.compose.animation.core.snap(), label = "foco"); return if (on) c else rest }
 /** Pulsación sin tinta en la tele: allí manda el relleno de foco. */
 @Composable private fun ink() = if (LocalTv.current) null else LocalIndication.current
 
 /** Botón con texto. En la tele, contorno que se llena al enfocarlo. */
-@Composable fun Act(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, big: Boolean = false, soft: Boolean = false, enabled: Boolean = true, click: () -> Unit) {
-    val body: @Composable RowScope.() -> Unit = { if (icon != null) { Icon(icon, null, Modifier.size(if (big) 26.dp else 18.dp)); Spacer(Modifier.width(8.dp)) }; Text(text, style = if (big) type.titleMediumEmphasized else type.labelLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+@Composable fun Act(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, big: Boolean = false, soft: Boolean = false, enabled: Boolean = true, left: Boolean = false, click: () -> Unit) {
+    val body: @Composable RowScope.() -> Unit = { if (icon != null) { Icon(icon, null, Modifier.size(if (big) 26.dp else 18.dp)); Spacer(Modifier.width(if (left) 16.dp else 8.dp)) }; Text(text, style = if (big) type.titleMediumEmphasized else type.labelLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis); if (left) Spacer(Modifier.weight(1f)) }
     if (LocalTv.current) {
         val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState(); val sh = RoundedCornerShape(12.dp)
         Lit(f) { Row(modifier.heightIn(min = 46.dp).clip(sh).background(focusFill(f)).border(1.dp, if (f) Color.Transparent else color.outline, sh).clickable(src, null, enabled, role = Role.Button, onClick = click).padding(horizontal = 20.dp).alpha(if (enabled) 1f else .45f), Arrangement.Center, Alignment.CenterVertically, body) }
@@ -172,7 +173,7 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
 /** Fila de lista: una tarjeta, igual en todos los temas. */
 @Composable fun ItemRow(modifier: Modifier = Modifier, on: Boolean = false, hold: (() -> Unit)? = null, holdLabel: String? = null, click: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val h = LocalHapticFeedback.current; val b = brand; val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc
-    val base = if (tv) modifier.padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp)).background(focusFill(lit, if (on) color.surfaceContainerHighest else b.cell))
+    val base = if (tv) modifier.padding(vertical = 2.dp).glow(lit, RoundedCornerShape(12.dp), if (LocalPane.current) Color.Transparent else if (on) color.surfaceContainerHighest else b.cell)
         else modifier.padding(horizontal = 16.dp, vertical = 3.dp).clip(MaterialTheme.shapes.large).background(if (on) b.cellNow else b.cell).then(if (on && b.glass) Modifier.border(edge(), MaterialTheme.shapes.large) else Modifier)
     Lit(lit) { Row(base.combinedClickable(src, ink(), onLongClickLabel = holdLabel, onLongClick = hold?.let { { h.performHapticFeedback(HapticFeedbackType.LongPress); it() } }, onClick = click).fillMaxWidth().heightIn(min = if (tv) 48.dp else 56.dp).padding(horizontal = if (tv) 14.dp else 12.dp, vertical = if (tv) 7.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), content = content) }
@@ -202,9 +203,12 @@ val LocalNoBar = staticCompositionLocalOf { false }
 
 /** Hoja inferior única: elegir, confirmar, detalles del programa y datos técnicos. */
 @Composable fun SheetHost(s: Sheet?, close: () -> Unit) {
-    if (s == null) return
-    val st = rememberModalBottomSheetState(skipPartiallyExpanded = s.options.size < 12)
-    ModalBottomSheet(close, sheetState = st, containerColor = brand.sheet.copy(alpha = if (!brand.glass) 1f else if (canBlur()) .66f else .96f), contentColor = color.onSurface, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) { QuietBar(); SheetBody(s, close) }
+    // La hoja se conserva mientras baja: al elegir una opción no desaparece de golpe.
+    var last by remember { mutableStateOf<Sheet?>(null) }; LaunchedEffect(s) { if (s != null) last = s }; val x = s ?: last ?: return
+    key(x) {
+        val st = rememberModalBottomSheetState(skipPartiallyExpanded = x.options.size < 12); LaunchedEffect(s == null) { if (s == null) { st.hide(); last = null } }
+        ModalBottomSheet(close, sheetState = st, containerColor = brand.sheet.copy(alpha = if (!brand.glass) 1f else if (canBlur()) .66f else .96f), contentColor = color.onSurface, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) { QuietBar(); SheetBody(x, close) }
+    }
 }
 @Composable fun SheetBody(s: Sheet, close: () -> Unit) = LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item {
@@ -217,7 +221,7 @@ val LocalNoBar = staticCompositionLocalOf { false }
     items(s.facts) { (k, v) -> Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 9.dp), Arrangement.spacedBy(20.dp)) {
         Text(k, style = type.bodyMedium, color = color.onSurfaceVariant, modifier = Modifier.width(128.dp)); Text(v, style = type.bodyMedium.copy(fontFeatureSettings = TNUM), modifier = Modifier.weight(1f)) } }
     items(s.options) { o ->
-        Row(Modifier.fillMaxWidth().clickable { close(); o.act() }.heightIn(min = 56.dp).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row((if (o.on && brand.glass) Modifier.padding(horizontal = 12.dp).clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = if (brand.dark) .16f else .6f)).border(edge(), MaterialTheme.shapes.large) else Modifier.padding(horizontal = 12.dp)).fillMaxWidth().clickable { close(); o.act() }.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(o.label, style = if (o.on || o.main) type.titleMediumEmphasized else type.titleMedium, color = if (o.danger) color.error else color.onSurface, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (o.value.isNotEmpty()) Line(o.value, type.bodyMedium.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.padding(start = 16.dp).widthIn(max = 170.dp))
             if (o.on) Icon(Icons.Rounded.Check, "Elegido", Modifier.padding(start = 12.dp).size(22.dp))

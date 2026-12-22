@@ -6,6 +6,7 @@
     <!-- El mismo APK sirve para móvil, tablet y Android TV. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
+    <queries><intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent></queries>
     <!-- Las listas llevan usuario y contraseña: no se copian a la nube. Muchos proveedores solo ofrecen http. -->
     <application
         android:name=".App"

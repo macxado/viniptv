@@ -178,8 +178,8 @@
         return uri.length ? read(abs(uri[uri.length > 1 ? uri.length - 2 : 0], base)) : null;
       });
     }
-    F.net.ensureUa(ua).then(function (ok) {
-      if (!ok || !alive()) return null;
+    F.net.ensureUa(ua).then(function () {
+      if (!alive()) return null;      /* aunque la TV no admita cambiar el User-Agent, casi todos los servidores responden */
       var hls = /\.m3u8?(\?|$)/i.test(url);
       return hls ? list(url) : /\.(mkv|mp4|m4v|mov)(\?|$)/i.test(url) ? file(url) : read(url);
     }).then(function (r) {

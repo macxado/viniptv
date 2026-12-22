@@ -34,6 +34,9 @@ Identidad de `../DESIGN.md`. De serie, Medianoche oscuro: el latón solo marca �
 - En Cristal, las tarjetas son translúcidas sobre `Modifier.page()` y lo que flota usa `Modifier.float()`, con desenfoque real (Haze) en Android 12 o posterior. Una pantalla completa nunca pinta `color.surface`: usa `page()`.
 - Lo que va sobre el vídeo se envuelve en `OnVideo { }`, siempre oscuro. El vídeo a pantalla completa no se puede desenfocar: tinte denso.
 - Los logos van siempre sobre `brand.plate`, oscura también en modo claro.
+- **Menús de la tele** (`Rail`, `TvSheet`, grupos y listas): `pane()` e `InPane` para el panel, `glow()` para la elegida, `rememberFrost`/`FrostLayer` para el fondo. `Frost.kt` hace una foto pequeña de la pantalla con el vídeo y la desenfoca una vez: vale desde Android 8. Solo en los temas translúcidos; en los lisos, panel opaco y velo. El menú principal y los grupos comparten foto y panel (`TvMain`): al pasar de uno a otro solo cambian el tamaño y el contenido. No des a cada uno su fondo: entre medias se vería la pantalla nítida. El desenfoque crece fundiendo tres fotos (`FrostLayer`). `brand.blur` es el ajuste «Desenfoque».
+- La barra flotante del móvil dibuja los iconos dos veces, recortados por la marca (`cut`): no animes su color aparte o quedan ilegibles a medio cambio.
+- Al arrastrar una fila no cambies su cadena de modificadores (`Groups.kt`, `Sorter`): se cortaría el gesto. Lo que Atrás deba cancelar primero va en `m.drop`.
 - En la tele el foco lo pinta `focusFill`/`Lit`. Las funciones de `remote { }` llevan `@DontMemoize`: sin él el mando actúa con datos viejos.
 
 - Onda solo en lo que está sonando (`PlayingWave`); el resto de medidores, lisos (`Meter`).

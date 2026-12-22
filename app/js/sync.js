@@ -4,7 +4,7 @@
      perfil/<perfil>                 {n, c}
      lista/<lista>                   datos de acceso
      aj/<ajuste>                     ajustes de la casa          aj/<perfil>/<ajuste>   ajustes del perfil
-     d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go grupos fijados
+     d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go orden de los grupos (solo el principio)
                        /v/<tipo>/<id> título favorito   vo orden   p/<id> progreso */
 (function (F) {
   'use strict';

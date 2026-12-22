@@ -66,7 +66,7 @@
   function day(l) { for (var i = 1; i < DAY.length; i++) if (l <= DAY[i][0]) { var a = DAY[i - 1], b = DAY[i]; return a[1] + (b[1] - a[1]) * (l - a[0]) / (b[0] - a[0]); } return 8; }
 
   /* Van sobre el vídeo, una carátula o la ficha de un logo: oscuros también en modo claro */
-  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\b|\.fv\b|\.po(\.sm)? \.(st|bar)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
+  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\b|\.fv\b|\.po(\.sm)? \.(st|bar)|\.rs\b|\.pv\b|\.hush|#toast|\.face(?!\.plus)/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
   function color(P, sel, prop, src) {
     var c = parse(src), a, L, t, dark, ink = prop === 'color'; if (!c || KEEP.test(sel) || (P.glass && /\.cnr/.test(sel))) return src;
     a = c.length > 3 ? c[3] : 1; if (a === 0) return P.dark || VIDEO.test(sel) ? src : 'rgba(' + WHITE + ',0)';
@@ -74,7 +74,7 @@
     t = lch(c); L = t[0]; src = src.replace(/\s/g, '');
     /* sombras, velos y luces */
     if (prop === 'box-shadow' && L < 5) return out([0, 0, 0], dark ? a : a * 0.35);
-    if (/#scrim|\.modal/.test(sel)) return out(P.n(dark ? 3 : 12), dark ? a : 0.42);
+    if (/#scrim|\.modal|\.veil/.test(sel)) return !dark && /\.(full|blur)\b/.test(sel) ? 'rgba(' + WHITE + ',.2)' : out(P.n(dark ? 3 : 12), dark ? a : 0.42);
     if (a < 0.35 && L > 90) return dark ? src : /\.bar/.test(sel) ? out(P.n(10), 0.16) : prop === 'background' ? 'rgba(' + WHITE + ',' + Math.min(0.92, 0.5 + a * 1.6) + ')' : 'rgba(' + WHITE + ',' + Math.min(1, 0.6 + a) + ')';
     if (a < 0.2 && L < 10 && prop === 'background') return dark ? src : 'rgba(' + WHITE + ',' + (a + 0.08) + ')';
     /* latón, avisos y foco */
