@@ -66,8 +66,9 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31 && sounding && floats) runCatching { enterPictureInPictureMode(pip()) } }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); m.pipMode = on; if (on) m.sheet = null }
     private var clock: kotlinx.coroutines.Job? = null
-    private val net = object : android.net.ConnectivityManager.NetworkCallback() { override fun onAvailable(n: android.net.Network) { runOnUiThread { m.pb.online(); m.dl.online() } } }
+    private val net = object : android.net.ConnectivityManager.NetworkCallback() { override fun onAvailable(n: android.net.Network) { runOnUiThread { m.online() } } }
     override fun onStart() { super.onStart(); runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(net) }; m.pb.unpark(); m.sync.wake(); m.seen.trySend(Unit); m.host.resumeInstall(); m.news(true); clock = m.scope.launch { while (true) { delay(300_000); m.auto() } } }
+    override fun onResume() { super.onResume(); m.host.boot?.back()?.let(m::say) }
     override fun onStop() { super.onStop(); runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(net) }; clock?.cancel(); m.pb.park(); m.sync.rest() }
     override fun onDestroy() { super.onDestroy(); if (isFinishing && !m.pb.cast.on) { m.full = false; m.pb.release() } }
 }

@@ -52,6 +52,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
             items(s.playlists, { "ua" + it.id }) { p -> Row_("Lista «${p.name}»", if (p.ua.isEmpty()) "El general" else uaName(p.ua), "") { m.sheet = uaSheet(p.ua, "El general", { ask = p.id }) { v -> m.listUa(p.id, v) } } }
         }
         Part.LIVE -> {
+            val boot = m.host.boot; if (tv && boot != null) item { Toggle("Abrir al encender la TV", boot.on, "Al encenderla desde cero. Al salir del reposo, la TV vuelve a donde estaba.") { v -> boot.turn(v)?.let(m::say) } }
             item { Toggle("Abrir con el último canal", s.resumeLast) { v -> set { it.copy(resumeLast = v) } } }
             item { pick("Vista de los canales", m.chView(tv), CH_VIEWS) { v -> set { it.copy(vch = v) } } }
             item { pick("Vista de TV a la carta", s.vca, CA_VIEWS) { v -> set { it.copy(vca = v) } } }

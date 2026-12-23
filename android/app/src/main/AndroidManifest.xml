@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Descargas: siguen con la app cerrada. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- «Abrir al encender la TV». Desde Android 10, abrirse sin que nadie toque nada exige el segundo. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- El mismo APK sirve para móvil, tablet y Android TV. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -51,6 +54,12 @@
         </activity>
         <service android:name=".sys.CastService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".sys.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <receiver android:name=".sys.BootReceiver" android:enabled="false" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.archivos" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/archivos" /></provider>
     </application>
 </manifest>

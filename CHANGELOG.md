@@ -2,6 +2,12 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.12.0
+
+### Nuevo
+
+- Android TV: la app puede abrirse sola al encender la TV. Se activa en Ajustes › Directo y guía.
+
 ## 2.11.0
 
 ### Nuevo

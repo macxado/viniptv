@@ -104,6 +104,8 @@ class Host(val dir: File) {
     val packageEnd = "-windows.exe"
     val cache get() = dir
     val metered get() = false
+    /** Abrirse al encender el dispositivo: solo en Android TV. */
+    val boot: Boot? = null
     /** Cierra la app; lo pone Main. */
     var quit: () -> Unit = {}
     /** Lanza el instalador en silencio y cierra: él espera a que la app termine, cambia los archivos y la vuelve a abrir. */
@@ -224,3 +226,5 @@ fun Modifier.bar(st: ScrollableState) = composed { val sc = rememberCoroutineSco
             } } }
     }.drawWithContent { drawContent(); val b = barOf(st) ?: return@drawWithContent; val w = (if (near || held) 7 else 4).dp.toPx(); val m = 4.dp.toPx(); val h = (b.size * size.height).coerceAtLeast(36.dp.toPx()); val y = (b.at / (1 - b.size).coerceAtLeast(.001f)).coerceIn(0f, 1f) * (size.height - h - 2 * m) + m
         drawRoundRect(c, Offset(size.width - w - m, y), Size(w, h), CornerRadius(w / 2), alpha = k) } }
+/** Solo existe en Android. */
+class Boot { val on = false; fun turn(v: Boolean): String? = null }

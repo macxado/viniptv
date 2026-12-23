@@ -177,6 +177,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         val c = store.settings.lastCh[ukey(p.id, store.settings.pid)]?.let { src.byKey[it] }?.takeIf(src::free)
         if (c != null && store.settings.resumeLast && pb.play == null) tune(c)
     }
+    /** Vuelve a haber red. Al encender la TV, la app puede abrirse antes de que la haya. */
+    fun online() { pb.online(); dl.online(); if (problem.isNotEmpty() && busy == null) start() }
     /** Se llama cada pocos minutos con la app abierta. A pantalla completa no se descarga nada. */
     fun auto() { news(); if (dl.run == null) dl.online(); val d = src.live ?: return; if (full || updating || busy != null) return
         if (System.currentTimeMillis() - tried > 1_800_000 && src.old(store.settings.refreshHours, d.t)) scope.launch { quietRefresh() } else epg.auto() }

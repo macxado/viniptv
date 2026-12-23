@@ -16,7 +16,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
 | TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.11.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.11.0.apk` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.12.0.apk` |
 | Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.11.0-windows.exe` |
 
 ## Características
@@ -56,6 +56,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - HLS o MPEG-TS, a elegir o automático, y búfer ajustable contra cortes.
 - Idioma de audio y subtítulos preferidos.
 - Ventana flotante en Android y Windows.
+- En Android TV, la app puede abrirse sola al encender la TV.
 - **Chromecast** desde el móvil, la tablet y el ordenador.
 
 ### Perfiles y cuenta
