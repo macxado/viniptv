@@ -43,8 +43,8 @@ class LookShots : Shots() {
 }
 class LookShots2 : Shots() {
     private val tall = "w411dp-h2300dp-xhdpi"
-    @Test fun ajustesClaro() = shot("75-ajustes-claro", demoModel(app), tall) { store.update { it.copy(mode = "light", tint = "#3f8a55") }; tab = Tab.SETTINGS }
-    @Test fun ajustesCristalMedida() = shot("76-ajustes-cristal", demoModel(app), tall) { store.update { it.copy(theme = "glass", tint = hueSeed(200)) }; tab = Tab.SETTINGS }
+    @Test fun ajustesClaro() = shot("75-ajustes-claro", demoModel(app), tall) { store.update { it.copy(mode = "light", tint = "#3f8a55") }; tab = Tab.SETTINGS; pages += Page.Set(Part.LOOK) }
+    @Test fun ajustesCristalMedida() = shot("76-ajustes-cristal", demoModel(app), tall) { store.update { it.copy(theme = "glass", tint = hueSeed(200)) }; tab = Tab.SETTINGS; pages += Page.Set(Part.LOOK) }
     @Test fun sistema() = shot("77-sistema", demoModel(app)) { store.update { it.copy(theme = "night", tint = "system") }; watch() }
     @Test fun tabletCristal() = shot("78-tablet-cristal", demoModel(app), TABLET) { store.update { it.copy(theme = "glass") }; watch() }
     @Test fun hojaCristal() = shot("79-programa-cristal", demoModel(app)) { store.update { it.copy(theme = "glass") }; watch(0); val c = src.live!!.chans[0]; showProgramme(c, epg.at(c, System.currentTimeMillis())!!) }

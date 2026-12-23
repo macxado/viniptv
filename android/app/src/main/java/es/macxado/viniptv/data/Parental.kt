@@ -59,4 +59,7 @@ fun Settings.locking(list: String, keys: Collection<String>, on: Boolean): Setti
 fun Settings.withoutProfile(pid: String) = copy(profs = profs.filter { it.id != pid }, perf = perf - pid, kids = kids - pid, shut = shut - pid, allow = allow.filterKeys { !it.startsWith("$pid/") })
 fun Settings.withoutList(id: String) = copy(locks = locks - id, allow = allow.filterKeys { !it.endsWith("/$id") })
 /** Hay más de un perfil y no se han desactivado en este dispositivo. */
-val Settings.many get() = useProfs && profs.size > 1
+val Settings.people get() = useProfs == true
+val Settings.many get() = people && profs.size > 1
+/** Los perfiles vienen desactivados; quien ya usaba varios en este dispositivo los conserva. */
+fun Settings.settled() = if (useProfs == null) copy(useProfs = profs.size > 1) else this

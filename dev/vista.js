@@ -32,9 +32,9 @@ function despues() {
       anteriores: function () { F.showArchive(F.src.live[4]); }, archivo: function () { F.showArchive(F.src.live[4]); later(900, function () { K('down'); K('down'); K('ok'); }); },
       parati: function () { keys(); F.app.go('movie'); later(1200, function () { K('right'); }); }, claves: function () { keys(); section(3); }, parental: function () { F.store.set({ pin: F.pin.seal('1234') }); F.pin.block('demo', ['g/11'], true); section(2); },
       pin: function () { F.store.set({ pin: F.pin.seal('1234') }); F.pin.block('demo', ['g/11'], true); play(function () { K('left'); later(300, function () { while (document.querySelector('.groups.pn .c.sel .n').textContent !== 'Deportes') K('down'); K('ok'); }); }); },
-      infantil: function () { var p = F.store.addProfile('Peques', 3), s = F.store.set(); s.kids[p.id] = 1; F.pin.allow(p.id, 'demo', ['13', 'movie/32'], true); F.store.set({ pin: F.pin.seal('1234') }); F.app.profile(p.id); },
+      infantil: function () { var p = F.store.addProfile('Peques', 3), s = F.store.set(); s.people = true; s.kids[p.id] = 1; F.pin.allow(p.id, 'demo', ['13', 'movie/32'], true); F.store.set({ pin: F.pin.seal('1234') }); F.app.profile(p.id); },
       gestion: function () { F.app.go('groups', { kind: 'live' }); },
-      buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, perfiles: function () { F.store.addProfile('Uxía', 1); F.store.addProfile('Peques', 3); F.ui.rail.refresh(); F.app.go('who'); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
+      buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, perfiles: function () { F.store.set({ people: true }); F.store.addProfile('Uxía', 1); F.store.addProfile('Peques', 3); F.ui.rail.refresh(); F.app.go('who'); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
     };
     later(900, A[ver] || A.guia);
   });

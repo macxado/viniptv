@@ -174,7 +174,7 @@
     var YN = [[true, 'Sí'], [false, 'No']], PIN_FOR = [[0, 'Cada vez'], [15, '15 minutos después'], [60, 'Una hora después'], [-1, 'Al cerrar la app']];
     /* Sin perfiles se sigue con uno que no sea infantil */
     function use(v) {
-      function go() { S({ useProfs: v }); if (!v && F.src.kid()) { var p = S().profs.filter(function (x) { return !S().kids[x.id]; })[0]; if (p) { F.store.useProfile(p.id); ui.fx(); ui.rail.refresh(); return F.app.start(); } } ui.rail.refresh(); draw(true); }
+      function go() { S({ people: v }); if (!v && F.src.kid()) { var p = S().profs.filter(function (x) { return !S().kids[x.id]; })[0]; if (p) { F.store.useProfile(p.id); ui.fx(); ui.rail.refresh(); return F.app.start(); } } ui.rail.refresh(); draw(true); }
       go();
     }
     var B = {
@@ -201,8 +201,8 @@
       prof: function () {
         var s = S();
         note('Cada perfil guarda sus favoritos, progreso, grupos, vistas y aspecto. Las listas y los ajustes técnicos son comunes.' + (F.sync.on() ? ' La foto se pone en viniptv.macxado.wtf.' : ''));
-        opt('Usar perfiles', s.useProfs ? 'Sí' : 'No', 'Se elige en cada dispositivo.', function () { ui.choose('Usar perfiles', YN.map(function (x) { return { n: x[1], cur: x[0] === s.useProfs, act: function () { use(x[0]); } }; })); });
-        if (!s.useProfs) return;
+        opt('Usar perfiles', s.people ? 'Sí' : 'No', 'Se elige en cada dispositivo.' + (!s.people && s.profs.length > 1 ? ' Ya hay ' + s.profs.length + ' creados.' : ''), function () { ui.choose('Usar perfiles', YN.map(function (x) { return { n: x[1], cur: x[0] === s.people, act: function () { use(x[0]); } }; })); });
+        if (!s.people) return;
         s.profs.forEach(function (p) {
           var child = !!s.kids[p.id];
           opt(p.n, p.id === s.pid ? 'En uso' : '', child ? 'Infantil' : s.shut[p.id] ? 'Pide el PIN para entrar' : '', function () {

@@ -100,19 +100,20 @@ fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = (if (m.ext
     LaunchedEffect(cats, shut, forYou) { val l = s.cats ?: return@LaunchedEffect; val on = m.src.shown(kind, m.src.dress(kind, l)); if (s.cat.isNotEmpty() && s.cat != CATS_FAV && (if (s.cat == CATS_TOP) !forYou else shut || on.none { it.id == s.cat })) s.cat = first(l) }
     LaunchedEffect(s.cat, cats.size) { val i = cats.indexOfFirst { it.id == s.cat }; if (i >= 0) row.reveal(i + (if (many) 3 else 2) + if (forYou) 1 else 0) }
     val tv = LocalTv.current; val view = m.store.settings.vvod; val rows = view == "list"; val small = view == "small"; val gap = if (rows) 0.dp else if (tv) 18.dp else if (small) 8.dp else 12.dp
-    val top = remember { FocusRequester() }
+    val top = remember { FocusRequester() }; val home = tv && s.cat == CATS_TOP      // en la tele, «Para ti» va junto al título: así cabe todo sin desplazar
     if (tv) LaunchedEffect(s.jump, list) { if (!s.jump || list == null) return@LaunchedEffect; if (list.isNotEmpty()) { s.grid.scrollToItem(0); withFrameNanos {}; if (!runCatching { top.requestFocus() }.getOrDefault(false)) { s.grid.scrollToItem(if (going.isEmpty()) 1 else 2); withFrameNanos {}; runCatching { top.requestFocus() } } }; s.jump = false }
     // [side]: en el ordenador, con las categorías en su columna, arriba solo queda el nombre de la elegida.
     @Composable fun grid(side: Boolean, big: Dp = 150.dp) = LazyVerticalGrid(if (rows) GridCells.Adaptive(if (tv) 380.dp else 320.dp) else GridCells.Adaptive(if (tv) (if (small) 86.dp else 116.dp) else if (PC) (if (small) 104.dp else big) else if (small) 78.dp else 108.dp), Modifier.fillMaxSize().then(if (side) Modifier else Modifier.topPadding()).bar(s.grid), s.grid, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp, bottom = bottom + 20.dp), horizontalArrangement = Arrangement.spacedBy(if (rows && tv) 18.dp else gap), verticalArrangement = Arrangement.spacedBy(if (rows) 0.dp else if (small) 12.dp else 18.dp)) {
         val low = if (rows) 18.dp else 0.dp
         if (side) item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(2.dp)) }
-        else item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp, bottom = low), verticalAlignment = Alignment.CenterVertically) { Text(if (kind == MOVIE) "Películas" else "Series", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
+        else item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp, bottom = low), verticalAlignment = Alignment.CenterVertically) { Text(if (kind == MOVIE) "Películas" else "Series", if (home) Modifier else Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized)
+            if (home) Row(Modifier.padding(start = 18.dp, top = 4.dp).weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { LeftMark(); Text("Para ti", color = color.secondary, style = type.titleMediumEmphasized) }
             if (tv) HoldHint("añadir a favoritos o cambiar la vista") else RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } } }
         if (going.isNotEmpty()) item("seguir", { GridItemSpan(maxLineSpan) }) { Column(Modifier.padding(bottom = low)) {
-            Text("Continuar viendo", style = type.titleMediumEmphasized, modifier = Modifier.padding(bottom = 10.dp))
-            LazyRow(Modifier.bleed(20.dp).sideways(past), past, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(going, { it.it.id }) { p -> GoingCard(m, kind, p) } }
+            Text("Continuar viendo", style = type.titleMediumEmphasized, modifier = Modifier.padding(bottom = if (tv) 6.dp else 10.dp))
+            LazyRow(Modifier.bleed(20.dp, if (tv) 40.dp else 20.dp).sideways(past), past, contentPadding = PaddingValues(start = 20.dp, end = if (tv) 40.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(going, { it.it.id }) { p -> GoingCard(m, kind, p) } }
         } }
-        if (tv || side) item("grupo", { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(bottom = low / 2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (tv) LeftMark(); Line(if (s.cat == CATS_FAV) "Favoritos" else if (s.cat == CATS_TOP) "Para ti" else cats.firstOrNull { it.id == s.cat }?.n.orEmpty(), type.titleMediumEmphasized); if (!list.isNullOrEmpty() && s.cat != CATS_TOP) Text(many(list.size, "título", "títulos"), color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
+        if (home) Unit else if (tv || side) item("grupo", { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(bottom = low / 2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (tv) LeftMark(); Line(if (s.cat == CATS_FAV) "Favoritos" else if (s.cat == CATS_TOP) "Para ti" else cats.firstOrNull { it.id == s.cat }?.n.orEmpty(), type.titleMediumEmphasized); if (!list.isNullOrEmpty() && s.cat != CATS_TOP) Text(many(list.size, "título", "títulos"), color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
         else item("grupos", { GridItemSpan(maxLineSpan) }) { LazyRow(Modifier.padding(bottom = low / 2).bleed(20.dp).sideways(row), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (forYou) item(CATS_TOP) { Pill("Para ti", s.cat == CATS_TOP, icon = Icons.Rounded.AutoAwesome) { s.go(m, kind, CATS_TOP) } }
             item { Pill("Favoritos", s.cat == CATS_FAV, icon = Icons.Rounded.Star) { s.go(m, kind, CATS_FAV) } }
@@ -131,7 +132,7 @@ fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = (if (m.ext
             }
         }
     }
-    if (tv || !PC) return grid(false)
+    if (tv || !PC) return TvScrolls(TV_ROWS, tv) { grid(false) }
     BoxWithConstraints { val side = maxWidth >= SIDE
         if (!side) grid(false) else Row(Modifier.fillMaxSize().topPadding()) {
             SideGroups(libRows(m, kind, s), s.cat, if (kind == MOVIE) "Películas" else "Series", tool = { RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } }) { if (it.id == CATS_DL) m.pages += Page.Downloads else s.go(m, kind, it.id) }
@@ -139,9 +140,9 @@ fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = (if (m.ext
         } }
 }
 /** Deja que una fila horizontal llegue a los bordes de la pantalla dentro de una rejilla con margen. */
-internal fun Modifier.bleed(d: Dp) = layout { ms, c ->
-    val e = (d * 2).roundToPx(); val p = ms.measure(c.copy(minWidth = c.maxWidth + e, maxWidth = c.maxWidth + e))
-    layout(c.maxWidth, p.height) { p.place(-e / 2, 0) }
+internal fun Modifier.bleed(d: Dp, end: Dp = d) = layout { ms, c ->
+    val e = d.roundToPx(); val w = c.maxWidth + e + end.roundToPx(); val p = ms.measure(c.copy(minWidth = w, maxWidth = w))
+    layout(c.maxWidth, p.height) { p.place(-e, 0) }
 }
 
 /** En la tele la carátula enfocada crece y se rodea de marfil. [back] devuelve el foco a la que se abrió por última vez. */
@@ -171,9 +172,9 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
 }
 @Composable private fun GoingCard(m: AppModel, kind: String, p: Progress) { val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = LocalTv.current && foc; val quit = { m.sheet = Sheet(p.it.n, listOf(Option("Quitar de Continuar viendo") { m.forget(kind, p.it) })) }
   Lit(lit) { Row(Modifier.width(288.dp).picked(lit, MaterialTheme.shapes.large, color.surfaceContainer).menu(quit).combinedClickable(src, if (LocalTv.current) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = quit) { m.openInfo(kind, p.it) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    Poster(p.it.l, titleOf(p.it.n), Modifier.width(62.dp), MaterialTheme.shapes.small)
+    Poster(p.it.l, titleOf(p.it.n), Modifier.width(if (LocalTv.current) 48.dp else 62.dp), MaterialTheme.shapes.small)      // en la tele, más baja: así cabe también la primera fila de abajo
     Column(Modifier.weight(1f)) {
-        Line(titleOf(p.it.n), type.titleMediumEmphasized, lines = 2)
+        Line(titleOf(p.it.n), if (LocalTv.current) type.titleSmallEmphasized else type.titleMediumEmphasized, lines = 2)
         Line(if (p.e > 0) "Temporada ${p.s}, episodio ${p.e}" else if (p.d > 0) "Quedan ${mins(p.d - p.t)}" else "", type.bodySmall, color.onSurfaceVariant, Modifier.padding(top = 3.dp))
         if (p.d > 0) Meter(p.t.toFloat() / p.d, Modifier.padding(top = 10.dp).fillMaxWidth(), color.primary)
     }
@@ -260,7 +261,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
     }
     Box(Modifier.fillMaxSize().page()) {
         val desk = PC && !tv && wide      // en el ordenador, la imagen ocupa la ventana entera
-        if (pic.isNotEmpty()) Box(Modifier.fillMaxWidth().then(if (desk) Modifier.fillMaxHeight() else Modifier.height(if (wide) 420.dp else 340.dp))) { AsyncImage(pic, null, onError = { dead = dead + pic }, modifier = Modifier.fillMaxSize().fadeDown(if (!brand.dark) .55f else if (wide) .3f else .42f), contentScale = ContentScale.Crop, alignment = if (desk) androidx.compose.ui.BiasAlignment(0f, -.4f) else Alignment.Center) }
+        if (pic.isNotEmpty()) Box(Modifier.fillMaxWidth().then(if (desk) Modifier.fillMaxHeight() else Modifier.height(if (wide) 420.dp else 340.dp))) { AsyncImage(pic, null, onError = { dead = dead + pic }, modifier = Modifier.fillMaxSize().then(if (tv) Modifier.fadeSide(brand.dark) else Modifier).fadeDown(if (tv) 1f else if (!brand.dark) .55f else if (wide) .3f else .42f), contentScale = ContentScale.Crop, alignment = if (desk) androidx.compose.ui.BiasAlignment(0f, -.4f) else Alignment.Center) }
         if (desk) BoxWithConstraints(Modifier.fillMaxSize()) { val edge = ((maxWidth - (if (kind == MOVIE) 1960.dp else 2200.dp)) / 2).coerceAtLeast(40.dp); val room = maxWidth - edge * 2
             // Centrada y de lado a lado: carátula, lo principal y, a la derecha, los datos o los episodios.
             val more = kind == MOVIE && room >= 1080.dp && sheet.isNotEmpty(); val data = (room * .27f).coerceIn(300.dp, 520.dp); val left = if (kind == SERIES) (room - 40.dp) * .54f else if (more) room - data - 48.dp else room
@@ -271,7 +272,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
                 if (kind == SERIES) LazyColumn(Modifier.weight(1f).fillMaxHeight().bar(es), es, contentPadding = PaddingValues(top = 40.dp, bottom = 40.dp), verticalArrangement = Arrangement.Center) { episodes() }
             } }
         else if (wide) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 56.dp else 120.dp, bottom = 32.dp)) { item { head(Modifier.padding(start = if (tv) 48.dp else 32.dp, end = 32.dp)) } }
+            TvScrolls(TV_INFO, tv) { LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 48.dp else 120.dp, bottom = 32.dp)) { item { TvScrolls(TV_ALL, tv) { head(Modifier.padding(start = if (tv) 48.dp else 32.dp, end = 32.dp)) } } } }
             if (kind == SERIES) LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = if (tv) 36.dp else 56.dp, bottom = 32.dp, end = if (tv) 40.dp else 0.dp)) { episodes() }
             else if (tv) Spacer(Modifier.weight(.5f))
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 190.dp, bottom = 48.dp)) { item { head(Modifier.padding(horizontal = 20.dp)) }; episodes() }
@@ -340,5 +341,8 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
     }
 }
 
+/** En la tele el texto ocupa los dos tercios de la izquierda: ahí la imagen apenas asoma y a la derecha se ve bien. */
+private fun Modifier.fadeSide(dark: Boolean): Modifier { val stops = (if (dark) listOf(0f to .1f, .4f to .16f, 1f to .6f) else listOf(0f to .2f, .4f to .28f, 1f to .8f)).map { (at, a) -> at to androidx.compose.ui.graphics.Color.Black.copy(alpha = a) }.toTypedArray()
+    return graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.horizontalGradient(*stops), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) } }
 /** La imagen se disuelve en el fondo de la página, sea liso o de cristal. */
 private fun Modifier.fadeDown(a: Float) = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = a), .45f to androidx.compose.ui.graphics.Color.Black.copy(alpha = a), 1f to androidx.compose.ui.graphics.Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }

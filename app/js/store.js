@@ -9,7 +9,7 @@
     vch: 'guide', vca: '', vvod: 'posters',                                                        /* vistas: de cada perfil en cada aparato */
     lastCh: {},
     /* Perfiles: los ajustes del que está abierto van arriba; los de los demás, en perf. */
-    pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true, useProfs: true,
+    pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true, people: false,
     /* Claves propias de TMDB, OMDb y OpenSubtitles, y control parental: el PIN nunca se guarda tal cual (pin.js) */
     tmdb: '', omdb: '', osub: '', pin: '', pinWord: '', pinFor: 0, pinSet: false, pinBad: 0, pinAt: 0,
     kids: {}, shut: {}, allow: {}, locks: {}
@@ -25,9 +25,9 @@
   /* Lo mismo, pero solo viaja si no es lo de serie: así un dispositivo recién actualizado no pisa con vacíos lo que ya hay */
   store.EXTRA = ['tmdb', 'omdb', 'osub', 'pin', 'pinWord', 'pinFor', 'pinSet'];
   store.base = function (k) { return DEF[k]; };
-  store.many = function () { var s = store.set(); return s.useProfs && s.profs.length > 1; };
+  store.many = function () { var s = store.set(); return s.people && s.profs.length > 1; };
   store.set = function (patch) {
-    if (!S) { S = read('settings', {}); Object.keys(DEF).forEach(function (k) { if (S[k] === undefined) S[k] = JSON.parse(JSON.stringify(DEF[k])); }); if (S.fps !== 'never') S.fps = 'auto'; }
+    if (!S) { S = read('settings', {}); /* Los perfiles vienen desactivados; quien ya usaba varios en esta TV los conserva */ if (S.people === undefined) S.people = S.useProfs !== false && (S.profs || []).length > 1; delete S.useProfs; Object.keys(DEF).forEach(function (k) { if (S[k] === undefined) S[k] = JSON.parse(JSON.stringify(DEF[k])); }); if (S.fps !== 'never') S.fps = 'auto'; }
     if (patch) { Object.keys(patch).forEach(function (k) { S[k] = patch[k]; }); write('settings', S); F.emit('dirty'); }
     return S;
   };

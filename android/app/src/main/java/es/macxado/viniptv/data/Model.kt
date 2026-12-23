@@ -113,8 +113,8 @@ data class Settings(
     val dlWifi: Boolean = true,
     /** Los ajustes del perfil abierto van arriba; los de los demás, en [perf]. */
     val pid: String = "p1", val profs: List<Profile> = listOf(Profile("p1", "Principal")), val perf: Map<String, Map<String, JsonPrimitive>> = emptyMap(), val askWho: Boolean = true,
-    /** Sin perfiles, este dispositivo no pregunta quién está viendo ni deja cambiar. De este dispositivo. */
-    val useProfs: Boolean = true,
+    /** Perfiles: desactivados mientras no se pida. Sin ellos, este dispositivo no pregunta quién está viendo ni deja cambiar. Vacío, sin decidir (hasta la 2.10.0): lo resuelve [settled]. De este dispositivo. */
+    val useProfs: Boolean? = null,
     /** Claves propias de TMDB, OMDb y OpenSubtitles (`data/Extra.kt`). De toda la casa. */
     val tmdb: String = "", val omdb: String = "", val osub: String = "",
     /** Control parental (`data/Parental.kt`). [pin] y [pinWord], solo su huella. [pinFor]: minutos sin volver a pedirlo; 0, se pide siempre; -1, hasta cerrar la app. [pinSet]: también para entrar en Ajustes. */

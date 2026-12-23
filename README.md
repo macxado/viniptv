@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.10.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.10.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.10.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.11.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.11.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.11.0-windows.exe` |
 
 ## Características
 
@@ -60,7 +60,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 ### Perfiles y cuenta
 
-- Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto. Con foto, que se pone desde la web de la cuenta. Se pueden desactivar.
+- Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto. Con foto, que se pone desde la web de la cuenta. Vienen desactivados: se activan en Ajustes.
 - **Control parental:** un PIN para bloquear grupos, canales o los ajustes, y perfiles infantiles que solo ven los grupos elegidos.
 - Cuenta opcional, en un servidor propio, para tener lo mismo en todos los dispositivos.
 

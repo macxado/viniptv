@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
 
 internal fun Tab.icon(): ImageVector = when (this) { Tab.LIVE -> Icons.Rounded.LiveTv; Tab.MOVIES -> Icons.Rounded.Movie; Tab.SERIES -> Icons.Rounded.VideoLibrary; Tab.SEARCH -> Icons.Rounded.Search; Tab.SETTINGS -> Icons.Rounded.Settings }
 
-@Composable fun Root(m: AppModel) = CompositionLocalProvider(LocalTv provides m.tv, LocalNoBar provides (m.store.settings.noBar && !m.tv)) { ViniTheme(m.store.settings) {
+@Composable fun Root(m: AppModel) = CompositionLocalProvider(LocalTv provides m.tv, LocalNoBar provides (m.store.settings.noBar && !m.tv)) { TvScrolls(TV_ALL, m.tv) { ViniTheme(m.store.settings) {
     SystemLook(m)
     val r = m.fresh; val free = m.free && (!m.intro || LocalClockStill); LaunchedEffect(r, free) { if (r != null && free) { m.fresh = null; m.offer(r) } }
     run { Surface(Modifier.fillMaxSize().page(), color = Color.Transparent, contentColor = color.onSurface) {
@@ -80,7 +80,7 @@ internal fun Tab.icon(): ImageVector = when (this) { Tab.LIVE -> Icons.Rounded.L
         if (!m.tv) PinHost(m)
         if (m.intro && !m.pipMode && !LocalClockStill) Intro { m.intro = false }
     } }
-} }
+} } }
 
 /** Atrás con vista previa: la ficha se encoge con el dedo y deja ver lo de debajo. */
 private val backProgress = mutableFloatStateOf(0f)
@@ -94,7 +94,7 @@ private val backProgress = mutableFloatStateOf(0f)
         if (m.store.settings.playlists.isEmpty()) Welcome(m, wide) else Main(m, wide, twoPane, libs, search)
         AnimatedContent(m.pages.lastOrNull(), Modifier.fillMaxSize().then(if (m.pages.isEmpty()) Modifier else Modifier.graphicsLayer { val k = backProgress.floatValue; scaleX = 1f - k * .1f; scaleY = 1f - k * .1f; translationX = k * 24.dp.toPx(); shape = androidx.compose.foundation.shape.RoundedCornerShape((k * 32).dp); clip = k > 0f }),
             transitionSpec = { if (targetState != null) (slideInHorizontally(spatial) { it / 4 } + fadeIn(fx)) togetherWith fadeOut(fx) else fadeIn(fx) togetherWith (slideOutHorizontally(spatial) { it / 4 } + fadeOut(fx)) }, label = "pagina") { p ->
-            RollHost(Modifier.fillMaxSize()) { when (p) { is Page.Info -> InfoScreen(m, p, twoPane); is Page.Form -> FormScreen(m, p); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, twoPane); is Page.Past -> PastScreen(m, p, twoPane); Page.Downloads -> DownloadsScreen(m); Page.Link -> LinkScreen(m); else -> {} } }
+            RollHost(Modifier.fillMaxSize()) { when (p) { is Page.Info -> InfoScreen(m, p, twoPane); is Page.Form -> FormScreen(m, p); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, twoPane); is Page.Past -> PastScreen(m, p, twoPane); Page.Downloads -> DownloadsScreen(m); Page.Link -> LinkScreen(m); else -> {} } }
         }
     }
 }

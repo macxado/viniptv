@@ -21,7 +21,8 @@ abstract class TvBase : Shots() {
     protected fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
     protected lateinit var m: AppModel
     protected fun idle(n: Int = 6) = repeat(n) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(6) }
-    @org.junit.Before fun sinTacto() = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    /** Como en una TV de verdad: sin pantalla táctil y diciendo que es una TV. Con eso, Compose desplaza las listas de otra manera. */
+    @org.junit.Before fun esTele() { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false); org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true) }
     protected fun open(list: Playlist? = demoList(), act: AppModel.() -> Unit = {}) { m = demoModel(app, list = list); m.store.update { it.copy(tv = "on") }; shot("tv-tmp", m, TV, ticks = 25, act = act) }
     protected fun keys(vararg k: Int) = k.map { Key(it) }.forEach { x -> val r = rule.onAllNodes(isRoot()); r[r.fetchSemanticsNodes().size - 1].performKeyInput { pressKey(x) }; idle() }
     protected fun snap(n: String) { idle(12); captureScreenRoboImage("build/capturas/$n.png") }
@@ -75,7 +76,7 @@ class TvLibraryTest : TvBase() {
     @Test fun vistaCuadricula() { open { store.update { it.copy(vch = "grid") } }; keys(D, R, R); snap("95-tv-cuadricula"); keys(OK); assertEquals(m.zap[7].k, m.pb.play!!.channel!!.k); keys(L, L, L); snap("96-tv-cuadricula-grupos"); keys(R, D, D, D, D, D, D); snap("97-tv-cuadricula-abajo") }
     @Test fun peliculasLista() { open { store.update { it.copy(vvod = "list") }; tab = Tab.MOVIES }; keys(D, D); snap("98-tv-peliculas-lista"); keys(OK); assertTrue(m.pages.last() is Page.Info) }
     @Test fun peliculasPequenas() { open { store.update { it.copy(vvod = "small", theme = "glass") }; tab = Tab.MOVIES }; keys(D); snap("99-tv-peliculas-pequenas") }
-    @Test fun peliculas() { open { halfway(); tab = Tab.MOVIES }; snap("50-tv-peliculas"); keys(D, R); snap("51-tv-peliculas-foco"); keys(OK); assertTrue(m.pages.last() is Page.Info); snap("52-tv-ficha") }
+    @Test fun peliculas() { open { halfway(); tab = Tab.MOVIES }; snap("50-tv-peliculas"); val y = rule.onNodeWithText("Continuar viendo").getUnclippedBoundsInRoot().top; keys(D, R); snap("51-tv-peliculas-foco"); assertEquals("cabe todo: no se mueve", y, rule.onNodeWithText("Continuar viendo").getUnclippedBoundsInRoot().top); keys(OK); assertTrue(m.pages.last() is Page.Info); snap("52-tv-ficha") }
     /** Como en Directo: izquierda abre las categorías y otra vez izquierda, el menú; al volver de él, siguen abiertas. */
     @Test fun categorias() { open { store.update { it.copy(theme = "glass") }; tab = Tab.MOVIES }; idle(12)
         val cats = runBlocking { m.src.vodCats(MOVIE) }; keys(L); idle(); snap("47-tv-categorias"); keys(D, OK); idle(12); assertTrue(m.pages.isEmpty()); snap("48-tv-categoria-elegida")
@@ -103,8 +104,11 @@ class TvSetupTest : TvBase() {
     @Test fun bienvenida() { open(null); snap("60-tv-bienvenida"); keys(OK); assertEquals("lo primero es iniciar sesión", Page.Link, m.pages.last()); back(); idle(); assertTrue(m.pages.isEmpty()); keys(D, D, OK); assertEquals("xtream", (m.pages.last() as Page.Form).list.type); snap("61-tv-alta")
         // Con el mando se recorre el formulario entero, también desde dentro de un campo.
         keys(D, D, D, OK); assertEquals("User-Agent", m.sheet?.title) }
-    @Test fun ajustes() { open { tab = Tab.SETTINGS }; snap("62-tv-ajustes"); keys(D, D); snap("63-tv-ajustes-foco"); keys(D, OK); assertNotNull(m.sheet); snap("64-tv-panel") }
-    @Test fun ajustesCristal() { open { store.update { it.copy(theme = "glass") }; tab = Tab.SETTINGS }; keys(D, D); snap("65-tv-ajustes-cristal") }
+    @Test fun ajustes() { open { tab = Tab.SETTINGS }; snap("62-tv-ajustes"); assertEquals(Part.LISTS, m.part); keys(D); assertEquals("al recorrer el menú se ve cada apartado", Part.LIVE, m.part); keys(R, D); snap("63-tv-ajustes-foco"); keys(OK); assertEquals("Vista de los canales", m.sheet?.title); snap("64-tv-panel"); m.sheet = null; idle(12)
+        keys(L); keys(D); assertEquals("izquierda vuelve al mismo apartado", Part.VOD, m.part); keys(R, D); back(); idle(); keys(U); assertEquals("Atrás, también", Part.LIVE, m.part); keys(D, D, D, D, D, D, D, D, D, D); assertEquals(Part.ABOUT, m.part); snap("63-tv-ajustes-acerca") }
+    /** Al volver de una página abierta desde un apartado, el menú sigue en él. */
+    @Test fun ajustesVuelta() { open { tab = Tab.SETTINGS }; keys(D, D, R, D, D, OK); idle(); assertEquals(Page.Keys, m.pages.lastOrNull()); back(); idle(12); assertEquals(Part.VOD, m.part); keys(L); idle(); snap("63-tv-ajustes-menu"); keys(R); keys(D); assertEquals(Part.DOWNLOADS, m.part) }
+    @Test fun ajustesCristal() { open { store.update { it.copy(theme = "glass") }; part = Part.LOOK; tab = Tab.SETTINGS }; keys(R); snap("65-tv-ajustes-cristal") }
     @Test fun privacidad() { open { sheet = Sheet("Privacidad", listOf(Option("Cerrar", main = true) {}), body = es.macxado.viniptv.ui.PRIVACY) }; snap("70-tv-privacidad"); keys(OK); assertNull(m.sheet) }
     @Test fun novedades() { open { offer(release("Android TV")) }; snap("69-tv-novedades") }
     @Test fun perfilesFoto() { open { family(); store.savePhoto(store.settings.pid, FOTO); store.savePhoto(store.settings.profs[1].id, FOTO); choosing = true }; snap("67-tv-perfiles-foto"); keys(OK, L, L); snap("68-tv-menu-perfil-foto") }

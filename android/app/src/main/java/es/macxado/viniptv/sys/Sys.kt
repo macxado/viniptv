@@ -120,6 +120,9 @@ fun systemSeed(ctx: android.content.Context) = if (Build.VERSION.SDK_INT >= 31) 
 /** Salir con «Atrás» con un vídeo en marcha lo deja en la ventana flotante, igual que al ir a Inicio. */
 @Composable fun FloatOnBack(m: AppModel) { val act = LocalActivity.current as? MainActivity; androidx.activity.compose.BackHandler(act != null && m.store.settings.pip && m.pb.watching) { act?.float() } }
 
+/** Pasar el vídeo a la ventana flotante con un botón. Vacío si aquí no se puede. */
+@Composable fun rememberFloat(m: AppModel): (() -> Unit)? { val act = LocalActivity.current as? MainActivity; return if (act == null || m.tv || !m.pb.watching) null else ({ act.float() }) }
+
 @Composable fun OnBack(on: Boolean = true, act: () -> Unit) = BackHandler(on, act)
 @Composable fun OnBackGesture(on: Boolean, act: suspend (Flow<BackEventCompat>) -> Unit) = PredictiveBackHandler(on) { act(it) }
 /** Cierra la app del todo. */

@@ -3,7 +3,7 @@
 (function (F) {
   'use strict';
   var X = F.extra = {}, S = F.store.set, src = F.src, H = F.header, DAY = 864e5;
-  X.CREDIT = 'This product uses the TMDB API but is not endorsed or certified by TMDB.';
+  X.CREDIT = 'Esta aplicación usa la API de TMDB, pero no está avalada ni certificada por TMDB.';
   X.tmdb = function () { return !!S().tmdb; }; X.omdb = function () { return !!S().omdb; }; X.osub = function () { return !!S().osub; };
 
   function ask(url, hd, body, raw) {

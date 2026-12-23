@@ -72,7 +72,7 @@ import es.macxado.viniptv.ui.*
 }
 
 @Composable private fun Hud(m: AppModel, p: Play, live: Boolean, now: Long, scrub: Float?, setScrub: (Float?) -> Unit, poke: () -> Unit, openList: () -> Unit) {
-    val pb = m.pb; m.epg.version; val pr = p.prog ?: p.channel?.let { m.epg.at(it, now) }; val white = Color.White; val soft = white.copy(alpha = .78f)
+    val float = rememberFloat(m); val pb = m.pb; m.epg.version; val pr = p.prog ?: p.channel?.let { m.epg.at(it, now) }; val white = Color.White; val soft = white.copy(alpha = .78f)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .8f), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(210.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .88f)))))
@@ -84,6 +84,7 @@ import es.macxado.viniptv.ui.*
                 val q = remember(pb.size, pb.state, pb.tracks, pb.fps) { pb.brief() }; if (q.isNotEmpty()) Line(q, type.bodySmall.copy(fontFeatureSettings = TNUM), soft, Modifier.padding(top = 2.dp))
             }
             Text(time(now), Modifier.padding(horizontal = 12.dp), soft, style = type.titleMedium.copy(fontFeatureSettings = TNUM))
+            if (float != null && !pb.cast.on) RoundIcon(Icons.Rounded.PictureInPictureAlt, "Ventana flotante", tint = white) { float() }
         }
         if (pb.state != PState.ERROR && pb.state != PState.RETRY) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
             if (live) RoundIcon(Icons.Rounded.SkipPrevious, "Canal anterior", size = 60.dp, tint = white) { poke(); m.step(-1) } else RoundIcon(Icons.Rounded.FastRewind, "Retroceder", size = 60.dp, tint = white) { poke(); pb.skip(-1) }

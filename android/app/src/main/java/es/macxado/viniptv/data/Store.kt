@@ -34,7 +34,7 @@ class Store(private val dir: File, scope: CoroutineScope) {
         runCatching { f.inputStream().buffered().use { json.decodeFromStream(s, it) } }.onFailure { Log.add("Leer $k", it) }.getOrNull()
     }
 
-    var settings by mutableStateOf(read("ajustes", Settings.serializer()) ?: Settings())
+    var settings by mutableStateOf((read("ajustes", Settings.serializer()) ?: Settings()).settled())
         private set
     init { use12h = settings.h12 }
     fun update(f: (Settings) -> Settings) {

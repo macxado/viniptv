@@ -2,6 +2,24 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.11.0
+
+### Nuevo
+
+- Android: botón de ventana flotante en el reproductor.
+
+### Cambios
+
+- Los perfiles vienen desactivados. Se activan en Ajustes › Perfiles; si ya usabas varios, siguen igual.
+- Android: los ajustes están ordenados por apartados.
+- Android TV: los ajustes tienen un menú a la izquierda, con cada apartado al lado.
+- Windows: los ajustes tienen un menú a la izquierda, con cada apartado al lado.
+
+### Arreglado
+
+- Android TV: en Películas y Series, la parte de arriba ya no sale cortada.
+- Android TV: la ficha se abre desde el principio y el texto se lee mejor sobre la imagen.
+
 ## 2.10.0
 
 ### Nuevo

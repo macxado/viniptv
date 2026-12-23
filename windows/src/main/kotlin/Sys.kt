@@ -138,6 +138,7 @@ val LocalWin = staticCompositionLocalOf<java.awt.Window?> { null }
 @Composable fun SystemLook(m: AppModel) { val w = LocalWin.current; val dark = brand.dark || m.full; val bg = if (m.full) 0xFF000000.toInt() else color.background.toArgb()
     LaunchedEffect(w, dark, bg) { if (WINDOWS && w != null) Win.title(w, dark, bg) } }
 @Composable fun FloatOnBack(m: AppModel) {}
+@Composable fun rememberFloat(m: AppModel): (() -> Unit)? = null      // el reproductor del ordenador tiene su botón
 
 /* ---- Atrás: Esc y el botón lateral del ratón ---- */
 object Backs { internal class One(var act: () -> Unit); internal val all = ArrayList<One>(); fun go(): Boolean { val b = all.lastOrNull() ?: return false; b.act(); return true } }

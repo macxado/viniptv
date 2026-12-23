@@ -1,6 +1,8 @@
 package es.macxado.viniptv
 
 import android.app.Application
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import es.macxado.viniptv.data.*
 import es.macxado.viniptv.ui.with
@@ -42,6 +44,9 @@ class ExtraTest {
         m.tab = Tab.MOVIES; assertTrue("al salir se vuelve a cerrar", s.channels("11").isEmpty()); assertEquals(Source.ALL, m.gid)
         val l = s.live!!.chans; val i = l.indexOfFirst { !s.free(it) }; assertTrue("al cambiar de canal se salta los bloqueados", s.free(m.nextFree(l, (i - 1 + l.size) % l.size, 1)!!)) }
 
+    /** Vienen desactivados; quien ya usaba varios en este dispositivo los conserva y quien los quitó, también sigue sin ellos. */
+    @Test fun perfilesDeSerie() { val two = listOf(Profile("p1", "Principal"), Profile("p2", "Uxía")); assertFalse(Settings().settled().people); assertTrue(Settings(profs = two).settled().many); assertFalse(Settings(profs = two, useProfs = false).settled().people); assertTrue(Settings(useProfs = true).settled().people)
+        val m = demoModel(app); assertFalse(m.store.settings.people); m.store.addProfile("Uxía"); assertFalse("un perfil llegado de la cuenta no los activa", m.store.settings.many); m.useProfiles(true); assertTrue(m.store.settings.many) }
     @Test fun sinPerfiles() { val m = demoModel(app); val k = m.kidOf("13"); val me = m.store.settings.pid; m.store.useProfile(k); assertTrue(m.kid); m.useProfiles(false); assertEquals("pasa a uno que no es infantil", me, m.store.settings.pid); assertFalse(m.store.settings.many) }
 
     @Test fun borrarYRenombrar() { val m = demoModel(app); val k = m.kidOf("13"); m.store.update { it.locking(DEMO, listOf("g/11"), true) }; assertEquals(setOf("13"), m.store.settings.allowed(k, DEMO)); m.store.dropProfile(k); assertTrue(m.store.settings.allow.isEmpty() && m.store.settings.kids.isEmpty()); runBlocking { m.store.removePlaylist(DEMO) }; assertTrue(m.store.settings.locks.isEmpty()) }
@@ -71,7 +76,7 @@ class ExtraShots : Shots() {
     @Test fun pinNuevo() = shot("a2-pin-nuevo", demoModel(app), glass = true) { tab = Tab.SETTINGS; newPin() }
     @Test fun pinApaisado() = shot("a2-pin-apaisado", demoModel(app), "w891dp-h411dp-land-xhdpi") { guard.set("1234"); watch(); full = true; openSettings() }
     @Test fun bloqueado() = shot("a3-bloqueado", demoModel(app)) { watch(); guard.set("1234"); store.update { it.locking(DEMO, listOf("g/11", "c/" + src.live!!.chans[2].k), true).copy(vch = "list") } }
-    @Test fun ajustes() = shot("a4-ajustes-parental", demoModel(app), "w411dp-h2600dp-xhdpi") { family(); guard.set("1234"); store.update { it.copy(kids = setOf(it.profs[1].id)).locking(DEMO, listOf("g/11"), true) }; tab = Tab.SETTINGS }
+    @Test fun ajustes() = shot("a4-ajustes-parental", demoModel(app), "w411dp-h1100dp-xhdpi") { family(); guard.set("1234"); store.update { it.copy(kids = setOf(it.profs[1].id)).locking(DEMO, listOf("g/11"), true) }; tab = Tab.SETTINGS; pages += Page.Set(Part.PARENTAL) }
     @Test fun ajustesCerrados() = shot("a5-ajustes-cerrados", demoModel(app)) { family(); guard.set("1234"); store.update { it.copy(kids = setOf(it.pid)) }; tab = Tab.SETTINGS; ask = null }
     @Test fun infantil() = shot("a6-elegir-grupos", demoModel(app)) { family(); val p = store.settings.profs[1].id; store.update { it.copy(kids = setOf(p)).allowing(p, DEMO, listOf("13", "14"), true) }; pages += Page.Groups(LIVE, p) }
     @Test fun claves() = shot("a7-claves", demoModel(app)) { keys(); pages += Page.Keys }
@@ -84,11 +89,14 @@ class ExtraShots : Shots() {
     @Test fun quien() = shot("b3-quien", demoModel(app)) { family(); guard.set("1234"); store.update { it.copy(shut = setOf(it.pid)) }; choosing = true }
 }
 class ExtraTvTest : TvBase() {
+    private val U = android.view.KeyEvent.KEYCODE_DPAD_UP
     private val D = android.view.KeyEvent.KEYCODE_DPAD_DOWN; private val R = android.view.KeyEvent.KEYCODE_DPAD_RIGHT; private val OK = android.view.KeyEvent.KEYCODE_DPAD_CENTER; private val L = android.view.KeyEvent.KEYCODE_DPAD_LEFT
     /** El PIN con las cifras del mando y también eligiendo en pantalla. */
     @Test fun pin() { open { watch(); guard.set("1255"); store.update { it.locking(DEMO, listOf("g/11"), true) } }; keys(L); snap("c1-tv-grupos-candado"); keys(D, D, D, D, D, OK); idle(); assertNotNull(m.ask); snap("c2-tv-pin")
         keys(android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_2, OK, OK); idle(12); assertNull("se acepta", m.ask); assertEquals("11", m.gid) }
     @Test fun ajustesCerrados() { open { guard.set("1234"); store.update { it.copy(pinSet = true) }; tab = Tab.SETTINGS }; idle(12); assertNotNull(m.ask); back(); idle(); m.ask = null; idle(); snap("c3-tv-ajustes-cerrados") }
-    @Test fun paraTi() { open { store.update { it.copy(tmdb = "k", omdb = "k") }; halfway(); tab = Tab.MOVIES }; idle(20); snap("c4-tv-para-ti"); keys(D, R); snap("c5-tv-para-ti-foco"); keys(OK); idle(20); assertTrue(m.pages.last() is Page.Info); snap("c6-tv-ficha"); keys(D, D); snap("c7-tv-ficha-reparto") }
+    @Test fun paraTi() { open { store.update { it.copy(tmdb = "k", omdb = "k") }; halfway(); tab = Tab.MOVIES }; idle(20); snap("c4-tv-para-ti"); fun top(t: String) = rule.onAllNodesWithText(t)[0].getUnclippedBoundsInRoot().top.value
+        keys(D, R); snap("c5-tv-para-ti-foco"); assertTrue("la cabecera sigue entera", top("Continuar viendo") > 50f); keys(D); snap("c5-tv-para-ti-abajo"); keys(U, U); idle(12); assertTrue("al volver arriba, también", top("Continuar viendo") > 50f); keys(D, R)
+        keys(OK); idle(20); assertTrue(m.pages.last() is Page.Info); snap("c6-tv-ficha"); val y = top("Reproducir"); assertTrue("se ve desde la carátula", y > 230f); keys(D, D); snap("c7-tv-ficha-reparto"); keys(U, U); idle(12); assertEquals(y, top("Reproducir"), 1f) }
     @Test fun claves() { open { store.update { it.copy(tmdb = "k") }; pages += Page.Keys }; snap("c8-tv-claves") }
 }

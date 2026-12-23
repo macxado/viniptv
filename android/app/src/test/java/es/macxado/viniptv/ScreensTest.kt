@@ -154,11 +154,20 @@ class SetupShots : Shots() {
     @Test fun novedadesTablet() = shot("21-novedades-tablet", demoModel(app), TABLET, glass = true) { offer(release("Android")) }
     @Test fun perfilesFoto() = shot("19-perfiles-foto", demoModel(app)) { family(); store.savePhoto(store.settings.profs[1].id, FOTO); choosing = true }
     @Test fun perfiles() = shot("19-perfiles", demoModel(app)) { family(); choosing = true }
-    @Test fun ajustesPerfiles() = shot("19b-ajustes-perfiles", demoModel(app), "w411dp-h1700dp-xhdpi") { family(); tab = Tab.SETTINGS }
+    @Test fun ajustesPerfiles() = shot("19b-ajustes-perfiles", demoModel(app), "w411dp-h1100dp-xhdpi") { family(); tab = Tab.SETTINGS; pages += Page.Set(Part.PROFILES) }
+    @Test fun ajustesSinPerfiles() = shot("19c-ajustes-sin-perfiles", demoModel(app), PHONE) { tab = Tab.SETTINGS; pages += Page.Set(Part.PROFILES) }
+    @Test fun ajustesListas() = shot("14b-ajustes-listas", demoModel(app), PHONE) { tab = Tab.SETTINGS; pages += Page.Set(Part.LISTS) }
+    @Test fun ajustesDirecto() = shot("14c-ajustes-directo", demoModel(app), PHONE) { tab = Tab.SETTINGS; pages += Page.Set(Part.LIVE) }
+    @Test fun ajustesVer() = shot("14d-ajustes-reproduccion", demoModel(app), PHONE) { tab = Tab.SETTINGS; pages += Page.Set(Part.PLAYBACK) }
+    @Test fun ajustesTablet() = shot("14e-ajustes-tablet", demoModel(app), "w1280dp-h800dp-land-xhdpi") { tab = Tab.SETTINGS; part = Part.LOOK }
+    @Test fun ajustesTabletVertical() = shot("14f-ajustes-tablet-vertical", demoModel(app), "w800dp-h1280dp-port-xhdpi") { tab = Tab.SETTINGS; part = Part.LISTS }
+    /** Tocar un apartado lo abre y Atrás vuelve al menú. */
+    @Test fun ajustesAbrir() { val m = demoModel(app); shot("tmp-ajustes", m) { tab = Tab.SETTINGS }; fun wait() = repeat(12) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        for (p in Part.entries.take(5)) { rule.onNode(hasText(p.label) and hasText(p.about)).performClick(); wait(); org.junit.Assert.assertEquals(Page.Set(p), m.pages.lastOrNull()); rule.runOnUiThread { m.back() }; wait(); org.junit.Assert.assertTrue(m.pages.isEmpty()) } }
     @Test fun problema() = shot("16-problema", demoModel(app, DemoNet(403)))
 }
 
-internal fun AppModel.family() { store.addProfile("Uxía"); store.addProfile("Peques") }
+internal fun AppModel.family() { useProfiles(true); store.addProfile("Uxía"); store.addProfile("Peques") }
 /** Deslizar pasa a la pestaña de al lado; en la fila de grupos, no. En su propia clase: detrás de las otras, el entorno de pruebas la hacía fallar. */
 class SwipeShots : Shots() {
     @Test fun deslizar() { val m = demoModel(app); shot("32-deslizar", m) { tab = Tab.MOVIES }

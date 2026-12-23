@@ -24,7 +24,15 @@ import java.io.File
 enum class Tab(val label: String) { LIVE("Directo"), MOVIES("Películas"), SERIES("Series"), SEARCH("Buscar"), SETTINGS("Ajustes") }
 
 /** Pantallas que se apilan sobre las pestañas. */
+/** Apartados de Ajustes, en el orden en que se ven. */
+enum class Part(val label: String, val about: String) {
+    LISTS("Listas", "Añadir, actualizar, grupos y User-Agent"), LIVE("Directo y guía", "Vistas, días de guía y horario"), VOD("Películas y series", "Vista, episodios y claves de API"), DOWNLOADS("Descargas", "Lo guardado en este dispositivo"),
+    PROFILES("Perfiles", "Favoritos y progreso de cada persona"), PARENTAL("Control parental", "PIN, grupos y canales bloqueados"), ACCOUNT("Cuenta", "Lo mismo en todos tus dispositivos"),
+    PLAYBACK("Reproducción", "Imagen, audio y conexión"), LOOK("Aspecto", "Tema, color, animaciones y reloj"), ABOUT("Acerca de", "Versión, privacidad y errores") }
+
 sealed interface Page {
+    /** Un apartado de Ajustes, en el móvil. */
+    data class Set(val part: Part) : Page
     data class Info(val kind: String, val item: VodItem) : Page
     data class Form(val list: Playlist, val isNew: Boolean) : Page
     /** Alta desde el móvil con un QR (solo en la tele). [list] es la que se edita, si la hay. */
@@ -65,6 +73,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     private var tabNow by mutableStateOf(Tab.LIVE)
     /** Al cambiar de sección se cierra lo abierto con el PIN. */
     var tab: Tab get() = tabNow; set(v) { if (v == tabNow) return; if (kid && tabNow == Tab.SETTINGS) guard.lock() else guard.leave(); tabNow = v; if (src.closed(gidNow)) gidNow = Source.ALL }
+    /** Apartado de Ajustes a la vista cuando el menú va al lado. */
+    var part by mutableStateOf(Part.LISTS)
     val pages = mutableStateListOf<Page>()
     var full by mutableStateOf(false); var pipMode by mutableStateOf(false)
     /** Dónde está el vídeo en la ventana: de ahí sale la ventana flotante. */

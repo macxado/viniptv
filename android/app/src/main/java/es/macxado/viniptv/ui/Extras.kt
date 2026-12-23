@@ -171,7 +171,7 @@ fun keyCount(s: Settings) = KEYS.count { it.get(s).isNotEmpty() }
 }
 private const val OK = "Funciona."
 /** Lo exige TMDB, con estas palabras. */
-const val CREDIT = "This product uses the TMDB API but is not endorsed or certified by TMDB."
+const val CREDIT = "Esta aplicación usa la API de TMDB, pero no está avalada ni certificada por TMDB."
 
 /* ---- Ficha: lo que añade TMDB ---- */
 /** Lo del proveedor manda; lo que falta sale de TMDB. */
@@ -179,7 +179,7 @@ fun Detail.with(i: Info?): Detail = if (i == null) this else copy(plot = plot.if
 
 @Composable fun CastRow(m: AppModel, l: List<Person>, modifier: Modifier = Modifier) { val st = rememberLazyListState(); val tv = LocalTv.current; val w = if (tv) 62.dp else 76.dp
     Column(modifier) { Text("Reparto", Modifier.padding(bottom = 10.dp), style = type.titleMediumEmphasized)
-        LazyRow(Modifier.sideways(st), st, horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 14.dp)) { items(l, { it.id }) { p -> val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc
+        LazyRow(Modifier.sideways(st), st, horizontalArrangement = Arrangement.spacedBy(if (tv) 9.dp else 14.dp)) { items(l, { it.id }) { p -> val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc
             Column(Modifier.width(w).clickable(src, if (tv) null else LocalIndication.current, role = Role.Button, onClickLabel = "Ver lo que hay de ${p.n}") { m.pages += Page.Cast(p) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(w).border(3.dp, if (lit) color.primary else Color.Transparent, CircleShape).padding(if (tv) 4.dp else 0.dp)) { Portrait(p) }
                 Text(p.n, Modifier.padding(top = 6.dp), if (tv && !lit) color.secondary else Color.Unspecified, style = type.labelMediumEmphasized, maxLines = 2, textAlign = TextAlign.Center)
@@ -203,7 +203,7 @@ fun Detail.with(i: Info?): Detail = if (i == null) this else copy(plot = plot.if
 /** «Top 10 de hoy» lleva su puesto; el resto, carátulas sin más. */
 @Composable fun ShelfRow(m: AppModel, kind: String, s: Shelf, st: LibState, first: Modifier, modifier: Modifier = Modifier) { val ls = rememberLazyListState(); val tv = LocalTv.current; val w = if (tv) 116.dp else if (PC) 150.dp else 116.dp
     Column(modifier) { Text(s.title, Modifier.padding(bottom = 12.dp), style = type.titleLargeEmphasized)
-        LazyRow(Modifier.bleed(20.dp).sideways(ls), ls, contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (tv) 6.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp)) { itemsIndexed(s.items, { _, x -> x.id }) { i, x ->
+        LazyRow(Modifier.bleed(20.dp, if (tv) 40.dp else 20.dp).sideways(ls), ls, contentPadding = PaddingValues(20.dp, if (tv) 6.dp else 0.dp, if (tv) 40.dp else 20.dp, if (tv) 6.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp)) { itemsIndexed(s.items, { _, x -> x.id }) { i, x ->
             Row(verticalAlignment = Alignment.Top) {
                 if (s.ranked) Text("${i + 1}", Modifier.padding(end = 6.dp, top = w * 1.5f - (if (tv) 58.dp else 64.dp)).semantics { contentDescription = "Puesto ${i + 1}" }, color.onSurfaceVariant, style = type.displayMediumEmphasized.copy(fontFeatureSettings = TNUM))
                 PosterCard(x, m.isFav(kind, x), st.last == s.title + x.id, { m.sheet = Sheet(x.n, listOf(Option(if (m.isFav(kind, x)) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(kind, x) })) }, Modifier.width(w).then(if (i == 0) first else Modifier), res = m.res(x)) { st.last = s.title + x.id; m.openInfo(kind, x) }

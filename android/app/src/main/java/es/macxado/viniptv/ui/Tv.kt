@@ -1,5 +1,8 @@
 package es.macxado.viniptv.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import es.macxado.viniptv.sys.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntSizeAsState
@@ -147,7 +150,7 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
             full -> OnVideo { TvPlayer(m, s) }
             m.choosing -> { OnBack { if (!m.back()) askExit(m) { quit() } }; TvPane { WhoScreen(m) } }
             m.store.settings.playlists.isEmpty() && m.pages.isEmpty() -> { TvPane { Welcome(m, true) } }
-            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
+            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
             else -> TvMain(m, s, preview)
         }
         DialView(s.dial, Modifier.align(Alignment.TopEnd))
@@ -158,6 +161,23 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
 }
 /** «¿Salir?» Al aceptar se corta el vídeo y la app se cierra del todo: no queda en segundo plano. */
 fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV?", listOf(Option("Salir", main = true) { m.full = false; m.pb.release(); exit() }, Option("Cancelar"))) }
+
+/**
+ * Cómo se desplaza una lista en la tele para enseñar lo enfocado. Android TV lo lleva siempre a un tercio de la pantalla y así corta cabeceras que cabían enteras.
+ * Aquí solo se mueve si lo enfocado se sale de su zona: [a] es lo que se deja libre antes y [b], después, en partes de la lista. Con [up], lo que se sale va a un sitio fijo: a [a] al bajar y a [up] al subir.
+ */
+@OptIn(ExperimentalFoundationApi::class) class TvScroll(private val a: Float = .25f, private val b: Float = .2f, private val up: Float = 0f) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float { val lo = containerSize * a; val hi = containerSize * (1 - b)
+        fun put(at: Float) = offset - minOf(at, hi - size).coerceAtLeast(0f)
+        return when { size > hi - lo -> put(lo); offset < lo - 1 -> put(maxOf(lo, containerSize * up)); offset + size > hi + 1 -> if (up > 0) put(lo) else offset + size - hi; else -> 0f }
+    }
+}
+val TV_ALL = TvScroll()
+/** Rejillas y filas de carátulas: al bajar se ve lo que viene y al subir, lo de antes. */
+val TV_ROWS = TvScroll(.28f, .03f, .54f)
+/** Ficha: con los botones enfocados se ve desde arriba. */
+val TV_INFO = TvScroll(.62f, .06f)
+@OptIn(ExperimentalFoundationApi::class) @Composable fun TvScrolls(s: TvScroll, on: Boolean = true, content: @Composable () -> Unit) = if (on) CompositionLocalProvider(LocalBringIntoViewSpec provides s, content) else content()
 
 /** Contenedor que recoge el foco al aparecer, aunque su contenido tarde en llegar. */
 @Composable private fun TvPane(content: @Composable () -> Unit) {
@@ -252,11 +272,6 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
         }
         if (!open) Spacer(Modifier.weight(1.4f))
     } }
-}
-
-@Composable private fun TvSettings(m: AppModel) = Row(Modifier.fillMaxSize()) {
-    Column(Modifier.width(230.dp).padding(start = 20.dp, top = 32.dp)) { Text("Ajustes", style = type.headlineMediumEmphasized); ViniPtvLogo(LogoVariant.Wordmark, Modifier.padding(top = 14.dp), 11.dp); Text("Versión $BuildVersion", Modifier.padding(top = 8.dp), color.onSurfaceVariant, style = type.bodyMedium) }
-    Box(Modifier.width(560.dp)) { SettingsScreen(m, 0.dp) }
 }
 
 /* ---- Panel de opciones ---- */
