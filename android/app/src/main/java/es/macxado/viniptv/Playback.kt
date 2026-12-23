@@ -285,6 +285,8 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     }.let { l -> l.mapIndexed { i, t -> if (t.label.isEmpty()) t.copy(label = "Pista ${i + 1}") else t } }
     fun select(t: Track) { val e = exo ?: return; if (t.group.type == C.TRACK_TYPE_TEXT) subsOn = true
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().setTrackTypeDisabled(t.group.type, false).setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index)).build() }
+    /** Punto exacto, para los subtítulos de internet: [position] solo se renueva dos veces por segundo. */
+    fun exact(): Long = if (cast.on) position else exo?.currentPosition ?: position
     fun subsOff() { val e = exo ?: return; subsOn = false; cues = CueGroup.EMPTY_TIME_ZERO; e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
 
     private fun rate(v: Format?) = (if (fps > 0) fps else v?.frameRate?.takeIf { it > 0 } ?: 0f).let { if (it > 0) fpsText(it) else if (state == PState.PLAYING) "midiendo fps…" else "" }

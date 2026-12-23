@@ -32,7 +32,7 @@
   F.playArchive = function (c, p, start) { pl.archive(F.src.pl, c, p, start); F.app.go('play'); };
   F.showArchive = function (c) {
     if (F.app.screen === F.app.at('play') && F.app.from() === 'past') { pl.stop(); return F.app.back(); }
-    F.app.go('past', { ch: c });
+    F.pin.channel(c, function () { F.app.go('past', { ch: c }); });
   };
 
   F.openCarta = function () { pl.stop(); F.app.go('carta', { root: true }); };
@@ -79,7 +79,7 @@
       if (k === 'up') gr.move(-1); else if (k === 'down') gr.move(1); else if (k === 'right') gr.side(1); else if (k === 'left') { if (!gr.side(-1)) return toCats(); }
       else if (k === 'chup') gr.page(-1); else if (k === 'chdn') gr.page(1); else if (k === 'back') return toCats();
       else if (k === 'ok') return F.showArchive(c);
-      else if (k === 'hold' || k === 'yellow') return ui.choose(c.n, [{ n: 'Programas anteriores', act: function () { F.showArchive(c); } }, { n: 'Ver en directo', act: function () { pl.live(F.src.pl, c); F.app.go('play'); } }, { n: F.isFav(c) ? 'Quitar de favoritos' : 'Añadir a favoritos', act: function () { F.toggleFav(c); reset(true); } }, { n: 'Cambiar la vista', v: F.VCA.filter(function (x) { return x[0] === F.store.set().vca; })[0][1], act: function () { F.chooseView('vca', F.VCA, function () { setView(); head(); }); } }]);
+      else if (k === 'hold' || k === 'yellow') return ui.choose(c.n, [{ n: 'Programas anteriores', act: function () { F.showArchive(c); } }, { n: 'Ver en directo', act: function () { F.pin.channel(c, function () { pl.live(F.src.pl, c); F.app.go('play'); }); } }, { n: F.isFav(c) ? 'Quitar de favoritos' : 'Añadir a favoritos', act: function () { F.toggleFav(c); reset(true); } }, { n: 'Cambiar la vista', v: F.VCA.filter(function (x) { return x[0] === F.store.set().vca; })[0][1], act: function () { F.chooseView('vca', F.VCA, function () { setView(); head(); }); } }]);
       head();
     };
     s.enter = function (a) {

@@ -160,7 +160,7 @@ private fun loudIcon(pb: Playback) = if (pb.mute || pb.volume == 0f) Icons.AutoM
                 if ((p.channel?.a ?: 0) > 0) RoundIcon(Icons.Rounded.EventRepeat, "Programas anteriores", tint = white) { m.showArchive(p.channel!!) }
                 if (p.channel != null) RoundIcon(Icons.AutoMirrored.Rounded.ViewList, "Lista de canales", tint = white) { playerKeys.list = true }
                 if (!pb.cast.on) RoundIcon(Icons.Rounded.GraphicEq, "Audio", tint = white) { tracks(m, AUDIO) }
-                if (!pb.cast.on) RoundIcon(if (pb.subsOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", tint = white) { tracks(m, TEXT) }
+                if (!pb.cast.on) RoundIcon(if (pb.subsOn || m.subOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", tint = white) { tracks(m, TEXT) }
                 if (live) RoundIcon(Icons.Rounded.SwapHoriz, "Emisiones alternativas", tint = white) { m.chooseCopy() }
                 CastButton(m, white)
                 if (roomy) { if (!pb.cast.on) RoundIcon(Icons.Rounded.AspectRatio, "Imagen", tint = white) { picture(m) }; RoundIcon(Icons.Rounded.Info, "Información de la emisión", tint = white) { info(m) } }

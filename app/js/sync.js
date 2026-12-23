@@ -5,7 +5,10 @@
      lista/<lista>                   datos de acceso
      aj/<ajuste>                     ajustes de la casa          aj/<perfil>/<ajuste>   ajustes del perfil
      d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go orden de los grupos (solo el principio)
-                       /v/<tipo>/<id> título favorito   vo orden   p/<id> progreso */
+                       /v/<tipo>/<id> título favorito   vo orden   p/<id> progreso
+     kid/<perfil> infantil           pide/<perfil> pide el PIN para entrar
+     k/<perfil>/<lista>/<grupo>      lo que puede ver un perfil infantil
+     b/<lista>/g/<grupo>, b/<lista>/c/<canal>   bloqueado con PIN */
 (function (F) {
   'use strict';
   var S = F.store.set, store = F.store, sy = F.sync = { busy: false, err: '', at: 0 }, URL_ = String(window.FARO_CUENTA || 'https://viniptv.macxado.wtf');
@@ -31,6 +34,9 @@
     s.profs.forEach(function (p) { put('perfil/' + p.id, { n: p.n, c: p.c }); put('foto/' + p.id, store.photo(p.id) || null); });
     s.playlists.forEach(function (p) { var l = {}; LF.forEach(function (k) { if (p[k]) l[k] = p[k]; }); put('lista/' + p.id, l); });
     store.HOUSE.forEach(function (k) { put('aj/' + k, s[k]); });
+    store.EXTRA.forEach(function (k) { if (s[k] !== store.base(k)) put('aj/' + k, s[k]); });
+    s.profs.forEach(function (p) { if (s.kids[p.id]) put('kid/' + p.id, 1); if (s.shut[p.id]) put('pide/' + p.id, 1); s.playlists.forEach(function (l) { Object.keys(s.allow[p.id + '/' + l.id] || {}).forEach(function (g) { put('k/' + p.id + '/' + l.id + '/' + g, 1); }); }); });
+    s.playlists.forEach(function (l) { Object.keys(s.locks[l.id] || {}).forEach(function (g) { put('b/' + l.id + '/' + g, 1); }); });
     s.profs.forEach(function (p) {
       if (!all && p.id !== s.pid) return;
       var c = perf(p.id); store.PERF.forEach(function (k) { put('aj/' + p.id + '/' + k, c[k]); });
@@ -85,6 +91,13 @@
         LF.forEach(function (q) { if (v[q]) n[q] = String(v[q]); else if (q === 'ua' || q === 'fmt' || q === 'alt' || q === 'epgUrl') n[q] = ''; else delete n[q]; });
         store.savePlaylist(n); if (!s.active) s.active = n.id;
         if (!cur) did.open = did.open || s.playlists.length === 1; else if (cur === n.id) { if (same(was, n)) F.src.pl = n; else { did.open = true; store.del(n.id + ':live'); } }
+      } else if (a[0] === 'aj' && a.length === 2 && store.EXTRA.indexOf(a[1]) >= 0) {
+        u = store.base(a[1]); s[a[1]] = v !== null && typeof v === typeof u ? v : u; if (a[1] === 'pin') { s.pinBad = 0; F.pin.lock(); } did.user = did.set = true;
+      } else if (a[0] === 'kid' || a[0] === 'pide') {
+        if (!s.profs.some(function (q) { return q.id === a[1]; })) return; u = a[0] === 'kid' ? s.kids : s.shut; if (v) u[a[1]] = 1; else delete u[a[1]]; did.user = did.set = true;
+      } else if (a[0] === 'k' || a[0] === 'b') {
+        i = a[0] === 'k'; if (!store.playlist(i ? a[2] : a[1]) || i && !s.profs.some(function (q) { return q.id === a[1]; })) return;
+        b = i ? a[1] + '/' + a[2] : a[1]; u = i ? s.allow : s.locks; id = k.slice(a[0].length + b.length + 2); r = u[b] = u[b] || {}; if (v) r[id] = 1; else { delete r[id]; if (!Object.keys(r).length) delete u[b]; } did.user = did.set = true;
       } else if (a[0] === 'aj' && a.length === 2) {
         if (v !== null && store.HOUSE.indexOf(a[1]) >= 0) { s[a[1]] = v; if (/^epg/.test(a[1])) did.epg = true; }
       } else if (a[0] === 'aj') {
@@ -114,7 +127,9 @@
     if (did.open) { F.player.stop(); F.src.pl = (F.src.pl && store.playlist(F.src.pl.id)) || null; if (!F.app.screen || !F.app.screen.who) return F.app.start(); }
     if (did.epg && F.src.pl) F.epg.restart();
     if (did.user || did.look) F.emit('user');
-    if (did.who || did.look) F.ui.rail.refresh();
+    if (did.who || did.look || did.set) F.ui.rail.refresh();
+    /* El PIN o el perfil infantil han llegado con Ajustes abiertos */
+    if (did.set && F.app.screen && F.app.screen.guard) F.app.screen.guard();
     F.emit('sync');
   }
 
@@ -161,16 +176,17 @@
   sy.now = function () { if (!on) return; if (poll) { poll.stop(); poll = null; } fails = 0; go(); };
   F.on('dirty', F.debounce(function () { if (!on) return; diff(); if (Object.keys(sh.p).length && !sy.busy) sy.now(); }, 900));
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sy.now(); });
-  /* Las versiones sin fotos daban por recibidas las que llegaban: se piden otra vez, una sola */
+  /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves): se pide otra vez, una sola */
+  function fresh(k) { return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
   sy.init = function () {
     on = !!acc.token; if (!on) return;
-    if (acc.v !== 2) { Object.keys(sh.m).forEach(function (k) { if (k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 2; keep(); keepAcc(); }
+    if (acc.v !== 3) { Object.keys(sh.m).forEach(function (k) { if (fresh(k) || acc.v !== 2 && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 3; keep(); keepAcc(); }
     go(1500);
   };
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail, v: 2 }; sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 3 }; sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });

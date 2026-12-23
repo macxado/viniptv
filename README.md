@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.8.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.9.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.9.1-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.10.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.10.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.10.0-windows.exe` |
 
 ## Características
 
@@ -44,6 +44,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 - Ficha con sinopsis, reparto, tráiler y calidad: resolución, HDR, códec, audio y subtítulos.
 - «Continuar viendo», episodios encadenados y sinopsis de cada episodio.
+- Con claves propias y gratuitas de TMDB, OMDb y OpenSubtitles: imágenes, fotos del reparto, notas de IMDb y Rotten Tomatoes, «Top 10 de hoy», «Porque has visto…» y subtítulos de internet. Son opcionales.
 - **Descargas** de películas, episodios y temporadas en Android y Windows, para verlas sin conexión. Se pausan, se retoman donde quedaron y se eliminan desde la app.
 - Carátulas grandes, pequeñas o en lista. En la TV, las categorías se abren a la izquierda, como los grupos de Directo.
 - Búsqueda en todo el catálogo o solo en canales, películas o series; también por voz en Android y con el teclado de la TV.
@@ -59,7 +60,8 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 ### Perfiles y cuenta
 
-- Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto. Con foto, que se pone desde la web de la cuenta.
+- Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto. Con foto, que se pone desde la web de la cuenta. Se pueden desactivar.
+- **Control parental:** un PIN para bloquear grupos, canales o los ajustes, y perfiles infantiles que solo ven los grupos elegidos.
 - Cuenta opcional, en un servidor propio, para tener lo mismo en todos los dispositivos.
 
 ### Aspecto
@@ -78,6 +80,8 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 |---|:-:|:-:|:-:|:-:|
 | Directo, guía, películas y series | ✓ | ✓ | ✓ | ✓ |
 | Perfiles y sincronización | ✓ | ✓ | ✓ | ✓ |
+| Control parental con PIN y perfil infantil | ✓ | ✓ | ✓ | ✓ |
+| Datos de TMDB, notas y subtítulos de internet | ✓ | ✓ | ✓ | ✓ |
 | Programas de días anteriores | ✓ | ✓ | ✓ | ✓ |
 | Descargas para ver sin conexión | – | ✓ | ✓ | ✓ |
 | Emisión alternativa y reconexión | ✓ | ✓ | ✓ | ✓ |

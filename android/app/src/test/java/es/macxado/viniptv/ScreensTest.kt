@@ -37,7 +37,7 @@ abstract class Shots {
         RuntimeEnvironment.setQualifiers("+$q"); LocalClockStill = true
         if (glass) m.store.update { it.copy(theme = "glass") }
         m.act(); rule.mainClock.autoAdvance = false
-        rule.setContent { CompositionLocalProvider(LocalVideo provides { _, mod, _ -> val b = remember { scene(960, 540, 4) }; Image(b.asImageBitmap(), null, mod, contentScale = ContentScale.Crop) }) { Root(m) } }
+        rule.setContent { CompositionLocalProvider(LocalVideo provides { q, mod, big -> val b = remember { scene(960, 540, 4) }; Image(b.asImageBitmap(), null, mod, contentScale = ContentScale.Crop); if (big) es.macxado.viniptv.ui.SubText(q, mod) }) { Root(m) } }
         repeat(ticks) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(8) }
         captureScreenRoboImage("build/capturas/$name.png")
     }

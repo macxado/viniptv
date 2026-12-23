@@ -41,7 +41,7 @@ import es.macxado.viniptv.*
 import es.macxado.viniptv.data.*
 
 /** Hueco del vídeo. Las capturas de prueba lo sustituyen por una imagen fija. */
-val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boolean) -> Unit> { { m, mod, full -> if (m.pb.cast.on) CastFace(m, mod) else VideoBox(m, mod, full) } }
+val LocalVideo = staticCompositionLocalOf<@Composable (AppModel, Modifier, Boolean) -> Unit> { { m, mod, full -> if (m.pb.cast.on) CastFace(m, mod) else { VideoBox(m, mod, full); if (full) SubText(m, mod) } } }
 
 /** Desde este ancho, los grupos van en una columna fija a la izquierda en vez de en píldoras. Solo en el ordenador. */
 val SIDE = 860.dp
@@ -52,7 +52,7 @@ val SIDE = 860.dp
       // Sin canal abierto, los canales ocupan todo. En el ordenador, los grupos van siempre a la vista y el vídeo, a la derecha: al abrirlo, la lista no se mueve.
       val side = PC && maxWidth >= SIDE
       Row(Modifier.fillMaxSize().topPadding()) {
-        if (side) SideGroups(groupRows(m), m.gid, "Canales", tool = { ViewIcon(m) }) { if (it.id == Source.PAST) m.openCarta() else m.gid = it.id }
+        if (side) SideGroups(groupRows(m), m.gid, "Canales", tool = { ViewIcon(m) }) { if (it.id == Source.PAST) m.openCarta() else m.pickGid(it.id) }
         @Composable fun RowScope.video() { if (live != null) Column(Modifier.weight(.44f + k).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) { Preview(m, Modifier.clip(MaterialTheme.shapes.extraLarge)); NowBlock(m, now, Modifier.padding(top = 4.dp), long = true) } }
         if (!side) video()
         Column(Modifier.weight(.56f - k).fillMaxHeight().padding(top = if (side) 12.dp else 0.dp)) { if (!side) Filters(m, true); Channels(m, now, bottom) }
@@ -119,7 +119,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
 
 /** Grupos en píldoras, a todo el ancho. En pantallas anchas, que no tienen cabecera, llevan al lado el cambio de vista. */
 @Composable private fun Filters(m: AppModel, wide: Boolean) {
-    val st = rememberLazyListState(); val u = m.store.user; val gs = m.src.groups.filter { it.id !in u.hidden }; val many = gs.size > 6
+    val st = rememberLazyListState(); val gs = m.src.shown(LIVE, m.src.groups); val many = gs.size > 6
     LaunchedEffect(m.gid, gs.size) { val i = gs.indexOfFirst { it.id == m.gid }; if (i >= 0) st.reveal(i + (if (many) 4 else 3) + (if (m.src.hasPast) 1 else 0)) }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f).then(if (wide) Modifier.fadeEnd() else Modifier).sideways(st, true), st, contentPadding = PaddingValues(start = 20.dp, end = if (wide) 12.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,20 +127,22 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
             item(Source.FAV) { Pill("Favoritos", m.gid == Source.FAV, icon = Icons.Rounded.Star) { m.gid = Source.FAV } }
             item(Source.RECENT) { Pill("Recientes", m.gid == Source.RECENT, icon = Icons.Rounded.History) { m.gid = Source.RECENT } }
             if (m.src.hasPast) item(Source.PAST) { Pill("TV a la carta", false, icon = Icons.Rounded.Replay) { m.openCarta() } }
-            if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(LIVE, gs, m.gid) { m.gid = it } } }
-            items(gs, { it.id }) { g -> Pill(g.n, m.gid == g.id, count = g.c.takeIf { m.gid == g.id }) { m.gid = g.id } }
+            if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(LIVE, gs, m.gid) { m.pickGid(it) } } }
+            items(gs, { it.id }) { g -> Pill(g.n, m.gid == g.id, icon = Icons.Rounded.Lock.takeIf { m.src.locked(g.id) }, count = g.c.takeIf { m.gid == g.id }) { m.pickGid(g.id) } }
         }
         if (wide) ViewIcon(m, Modifier.padding(end = 12.dp))
     }
 }
 
+/** Un perfil infantil recién creado no tiene nada elegido. */
+const val KID_EMPTY = "Elige qué puede ver este perfil en Ajustes › Perfiles."
 @Composable private fun Channels(m: AppModel, now: Long, bottom: androidx.compose.ui.unit.Dp) {
     val u = m.store.user; val data = m.src.live; val gid = m.gid
-    val list = remember(data, gid, u.hidden, if (gid == Source.FAV) u.fav else null, if (gid == Source.RECENT) u.recent else null) { m.zap }
+    val list = remember(data, gid, m.src.view, if (gid == Source.FAV) u.fav else null, if (gid == Source.RECENT) u.recent else null) { m.zap }
     if (list.isEmpty()) return when (gid) {
         Source.FAV -> Blank("Sin favoritos", if (PC) "Haz clic con el botón derecho en un canal para añadirlo." else "Mantén pulsado un canal para añadirlo.", action = "Ver todos los canales") { m.gid = Source.ALL }
         Source.RECENT -> Blank("Nada reciente", "Aquí aparecerán los últimos canales vistos.", action = "Ver todos los canales") { m.gid = Source.ALL }
-        else -> Blank("Sin canales", "Este grupo no tiene canales. Actualiza la lista en Ajustes.")
+        else -> if (m.kid) Blank("Sin canales", KID_EMPTY) else Blank("Sin canales", "Este grupo no tiene canales. Actualiza la lista en Ajustes.")
     }
     val playing = m.pb.play?.takeIf { it.mode == Mode.LIVE }?.channel?.k
     val view = m.chView(false); if (view == "guide") return Timeline(m, list, playing, now, bottom)
@@ -167,7 +169,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
     m.epg.version; val p = m.epg.at(c, now); val b = brand
     ChannelFace(c, m.isFav(c), Modifier.fillMaxWidth().height(if (PC) 148.dp else 138.dp).clip(MaterialTheme.shapes.large).background(if (on) color.surfaceContainerHighest else b.cell)
         .menu { m.showChannel(c) }.combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { m.showChannel(c) }) { if (on && m.pb.state != PState.ERROR) m.full = true else m.tune(c) },
-        p?.title ?: "Sin guía", p == null, p?.let { (now - it.start).toFloat() / (it.end - it.start) }, on, c.a > 0, 2)
+        p?.title ?: "Sin guía", p == null, p?.let { (now - it.start).toFloat() / (it.end - it.start) }, on, c.a > 0, 2, m.src.lockOf(c) != null)
 }
 
 @Composable private fun ChannelRow(m: AppModel, c: Channel, on: Boolean, now: Long) {
@@ -180,6 +182,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
                 Line(c.n, type.titleMediumEmphasized, modifier = Modifier.weight(1f, false))
                 if (c.a > 0) PastMark(Modifier.padding(start = 6.dp).size(14.dp))
                 if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.padding(start = 6.dp).size(14.dp), tint = color.onSurfaceVariant)
+                if (m.src.lockOf(c) != null) { Spacer(Modifier.width(6.dp)); LockMark(m, c) }
             }
             Line(p?.title ?: "Sin guía", type.bodyMedium, if (p == null) brand.past else color.secondary, Modifier.padding(top = 1.dp))
             if (p != null) Meter((now - p.start).toFloat() / (p.end - p.start), Modifier.padding(top = 8.dp).fillMaxWidth(), if (on) brand.now else color.onSurfaceVariant, 2.dp)

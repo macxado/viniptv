@@ -9,11 +9,11 @@ import com.sun.jna.Pointer
 import com.sun.jna.StringArray
 import com.sun.jna.ptr.PointerByReference
 import es.macxado.viniptv.data.Log
+import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
-import org.jetbrains.skia.Pixmap
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 
@@ -128,10 +128,15 @@ class Mpv(private val on: MpvEvents, private val show: (Image) -> Unit) {
                 params = Params().add(17, size).add(18, fmt).add(19, step).add(20, px).add(12, wait).end()
             }
             if (lib.mpv_render_context_render(ctx, params!!) < 0) continue
-            show(Image.makeFromPixmap(Pixmap.make(ImageInfo(w, hh, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), Pointer.nativeValue(px), stride.toInt())))
+            image(w, hh, px!!, stride)?.let(show)
             lib.mpv_render_context_report_swap(ctx)
         }
     }
+    /** Una copia propia: [Image.makeFromPixmap] no copia, y la pantalla puede seguir leyendo este fotograma cuando mpv ya pinta otro o la memoria se ha soltado. */
+    private fun image(w: Int, h: Int, px: Pointer, stride: Long): Image? = Bitmap().use { b ->
+        if (!b.allocPixels(ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), stride.toInt())) return null
+        val n = stride * (h - 1) + w * 4      // la última fila va sin relleno
+        b.peekPixels()!!.use { Pointer(it.addr).getByteBuffer(0, n).put(px.getByteBuffer(0, n)) }; Image.makeFromBitmap(b.setImmutable()) }
     /** Fotograma que llega antes de saber el tamaño: se descarta para que mpv siga. */
     private fun skip(wait: Memory) { val one = Memory(4).apply { setInt(0, 1) }; lib.mpv_render_context_render(ctx, Params().add(13, one).add(12, wait).end()) }
 

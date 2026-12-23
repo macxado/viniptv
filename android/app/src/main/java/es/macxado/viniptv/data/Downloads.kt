@@ -72,7 +72,7 @@ class Downloads(private val host: Host, private val store: Store, private val sr
     private var job: Job? = null; private var ending: Job? = null; private var held = false
     /** Señal de parada de cada descarga. Interrumpir el hilo no basta: si coincide con la conexión, el aviso se pierde y seguiría hasta el final. */
     private class Turn { @Volatile var off = false; @Volatile var call: Call? = null; fun check() { if (off || Thread.interrupted()) throw InterruptedIOException() } }
-    @Volatile private var turn = Turn(); private val mine = ThreadLocal<Turn>(); private fun check() { mine.get()?.check() }
+    @Volatile private var turn = Turn(); private val mine = java.lang.ThreadLocal<Turn>(); private fun check() { mine.get()?.check() }
 
     init {
         val l = store.load("descargas", ser)

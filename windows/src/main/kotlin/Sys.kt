@@ -112,8 +112,10 @@ class Host(val dir: File) {
 }
 /** App de escritorio, con ratón y teclado. */
 const val PC = true
+const val IOS = false
 const val ENGINE = "Reproducción con mpv y FFmpeg (GPL)."
 const val BLURS = true
+const val GPU = "Tarjeta gráfica"
 val OWN_COLOR = WINDOWS
 
 private fun res(p: String) = Host::class.java.getResourceAsStream("/$p")!!.readBytes()

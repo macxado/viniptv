@@ -88,7 +88,7 @@ internal fun blank(type: String) = Playlist("p" + java.lang.Long.toString(System
             way("Xtream Codes", Icons.Rounded.Dns, on && !tv) { m.pages += Page.Form(blank("xtream"), true) }
             way("Lista M3U", Icons.AutoMirrored.Rounded.PlaylistPlay) { m.pages += Page.Form(blank("m3u"), true) }
             if (on) way("Usar otra cuenta", Icons.AutoMirrored.Rounded.Logout) { m.sheet = Sheet("¿Desconectar de la cuenta?", listOf(Option("Desconectar", danger = true) { m.sync.leave() }, Option("Cancelar"))) }
-            if (m.dl.all.isNotEmpty()) way("Descargas", Icons.Rounded.Download) { m.pages += Page.Downloads }
+            if (m.downloads.isNotEmpty()) way("Descargas", Icons.Rounded.Download) { m.pages += Page.Downloads }
         }
     }
 }
@@ -139,7 +139,7 @@ fun uaSheet(now: String, first: String, other: () -> Unit, set: (String) -> Unit
     var v by remember { mutableStateOf(value) }
     AlertDialog(close, { QuietBar(); Act("Guardar") { done(v.replace(Regex("[\\r\\n]+"), " ").trim()); close() } }, dismissButton = { Act("Cancelar", soft = true, click = close) }, title = { Text(title) }, text = { Column { if (help.isNotEmpty()) { Text(help); Spacer(Modifier.height(16.dp)) }; Field(label, v) { v = it } } }, containerColor = brand.sheet.copy(alpha = if (brand.glass) .9f else 1f))
 }
-@Composable private fun Field(label: String, value: String, hint: String = "", type_: KeyboardType = KeyboardType.Text, fill: ContentType? = null, hidden: Boolean = false, trail: (@Composable () -> Unit)? = null, set: (String) -> Unit) =
+@Composable internal fun Field(label: String, value: String, hint: String = "", type_: KeyboardType = KeyboardType.Text, fill: ContentType? = null, hidden: Boolean = false, trail: (@Composable () -> Unit)? = null, set: (String) -> Unit) =
     TextField(value, set, Modifier.fillMaxWidth().tvRing(MaterialTheme.shapes.medium).then(if (fill != null) Modifier.semantics { contentType = fill } else Modifier), label = { Text(label) }, placeholder = if (hint.isEmpty()) null else ({ Text(hint, color = color.outline) }), singleLine = true, trailingIcon = trail, shape = MaterialTheme.shapes.medium,
         visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = type_, imeAction = ImeAction.Next, showKeyboardOnFocus = !LocalTv.current),
         colors = TextFieldDefaults.colors(focusedContainerColor = color.surfaceContainerHighest, unfocusedContainerColor = color.surfaceContainerHigh, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))

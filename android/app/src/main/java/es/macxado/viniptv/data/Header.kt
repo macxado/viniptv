@@ -98,7 +98,7 @@ private suspend fun mp4(b0: Bytes, part: suspend (Long, Int) -> ByteArray): Tech
             at(p, minOf(n, 6000L).toInt()); val i = (p - b.base).toInt(); val e = minOf(i + n, b.n.toLong()).toInt()
             val md = b.find("mdhd", i, e); val hd = b.find("hdlr", i, e); val sd = b.find("stsd", i, e)
             if (md > 0 && hd > 0 && sd > 0) {
-                val v1 = b.u(md + 4) == 1; val scale = b.num(md + if (v1) 24 else 16, 4); val lc = b.num(md + if (v1) 36 else 24, 2).toInt(); val lang = if (lc == 0 || lc > 0x7FFF) "" else String(CharArray(3) { ((lc shr (10 - it * 5) and 31) + 96).toChar() })
+                val v1 = b.u(md + 4) == 1; val scale = b.num(md + if (v1) 24 else 16, 4); val lc = b.num(md + if (v1) 36 else 24, 2).toInt(); val lang = if (lc == 0 || lc > 0x7FFF) "" else CharArray(3) { ((lc shr (10 - it * 5) and 31) + 96).toChar() }.concatToString()
                 val s = sd + 12; val fmt = b.text(s + 4, 4); val se = minOf(e, s + b.num(s, 4).toInt())     // primera entrada de stsd
                 when (b.text(hd + 12, 4)) {
                     "vide" -> if (v == null) {

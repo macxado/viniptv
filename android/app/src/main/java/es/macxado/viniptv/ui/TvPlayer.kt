@@ -61,13 +61,13 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     LaunchedEffect(target) { target?.let { delay(600); pb.seek(it); target = null; reps = 0 } }
     LaunchedEffect(ch?.k) { ch?.let { m.epg.want(it) } }
 
-    val chans = remember(m.gid, m.src.live, panel) { m.zap.ifEmpty { m.src.channels(Source.ALL) } }; val rows = groupRows(m)
+    val chans = remember(m.gid, m.src.live, m.src.view, panel) { m.zap.ifEmpty { m.src.channels(Source.ALL) } }; val rows = groupRows(m)
     fun show(a: At = at) { hud = true; at = a; poke++ }
     fun hide() { hud = false; at = At.NONE }
     fun openList() { li = chans.indexOfFirst { it.k == ch?.k }.coerceAtLeast(0); hide(); panel = Panel.CHANNELS }
-    fun step(d: Int) { val l = if (m.gid == Source.RECENT) m.src.channels(Source.ALL) else chans; if (l.isEmpty()) return; val i = l.indexOfFirst { it.k == ch?.k }; soon = l[(i + d + l.size) % l.size]; show(At.NONE) }
+    fun step(d: Int) { val l = if (m.gid == Source.RECENT) m.src.channels(Source.ALL) else chans; soon = m.nextFree(l, l.indexOfFirst { it.k == (soon ?: ch)?.k }, d) ?: return; show(At.NONE) }
     fun nudge(d: Int, rep: Boolean) { reps = if (rep) reps + 1 else 0; val by = m.store.settings.seekStep * 1000L * (1 + reps / 6).coerceAtMost(12); target = ((target ?: pb.position) + d * by).coerceIn(0, (pb.duration - 2000).coerceAtLeast(0)); show(At.SEEK) }
-    fun last() { m.store.user.recent.getOrNull(1)?.let { m.src.byKey[it] }?.let { soon = it; show(At.NONE) } }
+    fun last() { m.store.user.recent.getOrNull(1)?.let { m.src.byKey[it] }?.takeIf(m.src::free)?.let { soon = it; show(At.NONE) } }
     fun more() { val c = ch; m.sheet = Sheet("Más opciones", buildList {
         add(Option("Información de la emisión") { m.sheet = Sheet("Información de la emisión", facts = pb.facts(), sub = p.name) })
         if (live) add(Option("Emisiones alternativas", if (p.via != null) "En uso" else "") { m.chooseCopy() })
@@ -77,7 +77,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     }) }
     val paused = pb.state == PState.PAUSED || pb.state == PState.ERROR || pb.state == PState.ENDED
     val btns = buildList {
-        add(Btn("audio", Icons.Rounded.GraphicEq, "Audio", 0) { tracks(m, AUDIO) }); add(Btn("subs", if (pb.subsOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", 0) { tracks(m, TEXT) })
+        add(Btn("audio", Icons.Rounded.GraphicEq, "Audio", 0) { tracks(m, AUDIO) }); add(Btn("subs", if (pb.subsOn || m.subOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", 0) { tracks(m, TEXT) })
         if (p.vod == null && ch != null) { val f = m.isFav(ch); add(Btn("fav", if (f) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (f) "Quitar de favoritos" else "Añadir a favoritos", 0) { m.toggleFav(ch) }) } else add(Btn("img", Icons.Rounded.AspectRatio, "Imagen", 0) { picture(m) })
         if (live) add(Btn("rew", Icons.Rounded.Replay, "Ver desde el principio", 1, off = first == null) { if (first != null) m.playArchive(ch!!, first) else m.say(if (ch != null && ch.a > 0) "Este programa aún no está disponible desde el principio" else "Este canal no admite retroceso") })
         else add(Btn("rew", Icons.Rounded.FastRewind, "Retroceder", 1) { nudge(-1, false); at = At.ACTS })
@@ -92,7 +92,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     fun key(e: Press): Boolean {
         if (panel == Panel.GROUPS) { when (e.k) {
             K.UP -> gi = (gi - 1).coerceAtLeast(0); K.DOWN -> gi = (gi + 1).coerceAtMost(rows.size - 1); K.CHUP -> gi = (gi - 7).coerceAtLeast(0); K.CHDN -> gi = (gi + 7).coerceAtMost(rows.size - 1)
-            K.OK, K.RIGHT -> { val id = rows[gi].id; if (id == Source.PAST) m.openCarta() else if (m.src.channels(id).isEmpty()) m.say("Este grupo está vacío") else { m.gid = id; li = m.src.channels(id).indexOfFirst { it.k == ch?.k }.coerceAtLeast(0); panel = Panel.CHANNELS } }
+            K.OK, K.RIGHT -> { val id = rows[gi].id; if (id == Source.PAST) m.openCarta() else if (!m.src.closed(id) && m.src.channels(id).isEmpty()) m.say("Este grupo está vacío") else m.pickGid(id) { li = m.src.channels(id).indexOfFirst { it.k == ch?.k }.coerceAtLeast(0); panel = Panel.CHANNELS } }
             else -> {} }; return true }
         if (panel == Panel.CHANNELS) { when (e.k) {
             K.UP -> li = (li - 1).coerceAtLeast(0); K.DOWN -> li = (li + 1).coerceAtMost(chans.size - 1); K.CHUP -> li = (li - 7).coerceAtLeast(0); K.CHDN -> li = (li + 7).coerceAtMost(chans.size - 1)
@@ -145,7 +145,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
                     LaunchedEffect(c.k) { m.epg.want(c) }; m.epg.version; val q = m.epg.at(c, now); val on = c.k == p.channel?.k
                     ChannelLogo(c.l, c.n, Modifier.size(52.dp, 38.dp))
                     Column(Modifier.weight(1f)) { Line(c.n, type.titleSmallEmphasized); if (q != null) { Line(q.title, type.bodySmall, color.onSurfaceVariant); Meter((now - q.start).toFloat() / (q.end - q.start), Modifier.padding(top = 4.dp).fillMaxWidth(), if (on) brand.now else color.onSurfaceVariant, 2.dp) } }
-                    if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(14.dp), tint = color.onSurfaceVariant)
+                    LockMark(m, c); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(14.dp), tint = color.onSurfaceVariant)
                 }
             } } }
         }

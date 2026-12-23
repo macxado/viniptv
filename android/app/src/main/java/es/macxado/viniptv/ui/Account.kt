@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -68,16 +69,16 @@ val TINTS = listOf("Arcilla" to Color(0xFF8F5A48), "Salvia" to Color(0xFF5F7360)
             Text("¿Quién está viendo?", Modifier.padding(top = 6.dp), style = if (tv || !wide) type.headlineLargeEmphasized else type.displaySmallEmphasized, textAlign = TextAlign.Center)
             Text("Elige un perfil.", Modifier.padding(top = 6.dp, bottom = if (tv) (if (many) 14.dp else 26.dp) else 32.dp), color.onSurfaceVariant, style = type.bodyLarge, textAlign = TextAlign.Center)
             FlowRow(Modifier.widthIn(max = if (many && wide) 640.dp else 1200.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(if (tv) 6.dp else 14.dp)) {
-                s.profs.forEach { p -> ProfileCard(p.n, w, if (p.id == s.pid) Modifier.focusRequester(fr) else Modifier, p, m.store.photos[p.id]) { m.profile(p.id) } }
+                s.profs.forEach { p -> ProfileCard(p.n, w, if (p.id == s.pid) Modifier.focusRequester(fr) else Modifier, p, m.store.photos[p.id], m.guard.on && (p.id in s.shut || m.kid && p.id != s.pid)) { m.profile(p.id) } }
                 if (s.profs.size < 8) ProfileCard("Añadir", w, Modifier, null) { ask = true }
             }
         }
     }
-    if (ask) TextAsk("Perfil nuevo", "", "", { ask = false }, "Nombre") { v -> if (v.isNotEmpty()) m.profile(m.store.addProfile(v).id) }
+    if (ask) TextAsk("Perfil nuevo", "", "", { ask = false }, "Nombre") { v -> if (v.isNotEmpty()) m.addProfile(v) }
 }
 /** Su tono, más vivo arriba y casi apagado abajo. Mismas cuentas que ui.pcard en la tele Samsung. */
 private fun cardBrush(c: Color): Brush { val t = Tones.of(c); return Brush.linearGradient(listOf(Tones.color(t[0] + 9, t[1] * 1.7, t[2]), Tones.color(t[0] - 21, t[1] * 1.1, t[2]))) }
-@Composable private fun ProfileCard(name: String, w: Dp, modifier: Modifier, p: Profile?, photo: String? = null, click: () -> Unit) {
+@Composable private fun ProfileCard(name: String, w: Dp, modifier: Modifier, p: Profile?, photo: String? = null, lock: Boolean = false, click: () -> Unit) {
     val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val down by src.collectIsPressedAsState(); val lit = LocalTv.current && foc; val k by animateFloatAsState(if (down) .95f else 1f, motion.fastSpatialSpec(), label = "perfil")
     val ring by animateColorAsState(if (lit) color.primary else Color.Transparent, motion.fastEffectsSpec(), label = "anillo"); val r = w * .15f
     Column(modifier.scale(k).clickable(src, null, role = Role.Button, onClick = click), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -85,6 +86,7 @@ private fun cardBrush(c: Color): Brush { val t = Tones.of(c); return Brush.linea
             if (p != null) Text(initials(p.n).take(1), Modifier.clearAndSetSemantics {}, Color(0xFFEFE9DF), style = type.displaySmallEmphasized.copy(fontSize = with(LocalDensity.current) { (w * .46f).toSp() }, lineHeight = with(LocalDensity.current) { (w * .5f).toSp() }), maxLines = 1)
             else Icon(Icons.Rounded.Add, null, Modifier.size(w * .3f), tint = color.onSurfaceVariant)
             Photo(photo)
+            if (lock) Icon(Icons.Rounded.Lock, "Pide el PIN", Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(alpha = .55f), CircleShape).padding(6.dp).size(14.dp), tint = Color.White)
         }
         Text(name, Modifier.width(w + 10.dp).padding(top = 6.dp), if (lit) color.onSurface else color.secondary, style = if (lit) type.titleMediumEmphasized else type.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }

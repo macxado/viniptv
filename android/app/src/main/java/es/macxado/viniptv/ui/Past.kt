@@ -56,7 +56,7 @@ import es.macxado.viniptv.sys.*
 /** Canales con programas anteriores, por grupos. */
 @Composable fun CartaScreen(m: AppModel, pg: Page.Carta, wide: Boolean) {
     val tv = LocalTv.current; val u = m.store.user; val data = m.src.live; val split = wide || tv
-    val all = remember(data, u.hidden) { m.src.channels(Source.PAST) }; val favs = remember(all, u.fav) { m.src.channels(Source.FAV).filter { it.a > 0 } }
+    val all = remember(data, m.src.view) { m.src.channels(Source.PAST) }; val favs = remember(all, u.fav, m.src.view) { m.src.channels(Source.FAV).filter { it.a > 0 } }
     val groups = m.src.groups; val by = remember(all) { all.groupBy { it.g } }
     val cats = remember(by, groups, favs.size) { listOf(GroupRow(Source.ALL, "Todos los canales", all.size)) + (if (favs.isEmpty()) emptyList() else listOf(GroupRow(Source.FAV, "Favoritos", favs.size))) + groups.mapNotNull { g -> by[g.id]?.let { GroupRow(g.id, g.n, it.size) } } }
     val cat = cats.firstOrNull { it.id == pg.cat } ?: cats[0]
@@ -96,9 +96,9 @@ import es.macxado.viniptv.sys.*
     if (row) return ItemRow(modifier, hold = more, holdLabel = "Más opciones", click = click) {
         ChannelLogo(c.l, c.n, Modifier.size(if (tv) 44.dp else 52.dp))
         Column(Modifier.weight(1f)) { Line(c.n, type.titleMediumEmphasized); Line(m.daysText(c), type.bodyMedium, color.onSurfaceVariant, Modifier.padding(top = 1.dp)) }
-        if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(16.dp), tint = color.onSurfaceVariant)
+        LockMark(m, c, 16.dp); if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(16.dp), tint = color.onSurfaceVariant)
     }
-    Lit(lit) { ChannelFace(c, fav, modifier.fillMaxWidth().height(if (tv) 96.dp else if (PC) 124.dp else 112.dp).picked(lit, MaterialTheme.shapes.large, brand.cell).menu(more).combinedClickable(src, if (tv) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = more, onClick = click)) }
+    Lit(lit) { ChannelFace(c, fav, lock = m.src.lockOf(c) != null, modifier = modifier.fillMaxWidth().height(if (tv) 96.dp else if (PC) 124.dp else 112.dp).picked(lit, MaterialTheme.shapes.large, brand.cell).menu(more).combinedClickable(src, if (tv) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = more, onClick = click)) }
 }
 
 /** Parte del día en que empieza un programa. */

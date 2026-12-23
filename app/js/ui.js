@@ -21,6 +21,8 @@
     wifi: 'M12 4C7.700 4 3.800 5.700 1 8.500l2 2A12.700 12.700 0 0 1 12 6.800c3.500 0 6.700 1.400 9 3.700l2-2A15.500 15.500 0 0 0 12 4zm0 5.600c-2.700 0-5.200 1.100-7 2.900l2 2a7.100 7.100 0 0 1 10 0l2-2a9.900 9.900 0 0 0-7-2.900zm0 5.600c-1.200 0-2.300.5-3 1.300l3 3 3-3c-.7-.8-1.800-1.300-3-1.300z',
     cable: 'M9 2h6v6h-2v3h6v5h2v6h-6v-6h2v-3H7v3h2v6H3v-6h2v-5h6V8H9z',
     phone: 'M7 1h10a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm0 3v14h10V4zm4 15.500v1.500h2v-1.500z',
+    lock: 'M12 2a5 5 0 0 0-5 5v3H5v12h14V10h-2V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V7a3 3 0 0 1 3-3z', spark: 'M9 4l1.900 5.100L16 11l-5.100 1.900L9 18l-1.900-5.100L2 11l5.100-1.900zM18 3l.9 2.100L21 6l-2.100.9L18 9l-.9-2.100L15 6l2.100-.9zM18 15l.9 2.100L21 18l-2.100.9L18 21l-.9-2.100L15 18l2.100-.9z',
+    del: 'M8 5h13v14H8l-6-7zm3.400 3.200L10 9.600l2.400 2.400-2.400 2.400 1.400 1.400 2.400-2.400 2.400 2.400 1.400-1.400-2.400-2.400 2.400-2.400-1.400-1.400-2.400 2.400z',
     out: 'M4 3h9v2H6v14h7v2H4zM15.400 7l5 5-5 5-1.400-1.400 2.600-2.600H9v-2h7.600L14 8.400z',
     chev: 'M15.500 4.500L8 12l7.500 7.500 2-2L12 12l5.500-5.500z'
   };
@@ -158,6 +160,9 @@
   /* Para qué sirve mantener pulsado OK en esta pantalla */
   ui.tip = function (t) { var d = el('div', 'tip'); add(d, el('b', null, 'OK'), document.createTextNode('Mantén pulsado para ' + t)); return d; };
   ui.star = function () { var d = el('div', 'fv'); d.appendChild(ui.icon('star')); F.show(d, false); return d; };
+
+  /* Candado de lo bloqueado con PIN */
+  ui.lock = function () { var d = el('div', 'lk'); d.appendChild(ui.icon('lock')); F.show(d, false); return d; };
 
   /* ---- Lista/rejilla virtual ---- */
   ui.VList = function (o) {
@@ -345,7 +350,7 @@
     rail.refresh();
   };
   rail.refresh = function () {
-    var k = F.src.kinds, p = F.store.profile(), w = its[5]; F.show(its[1], k.movie); F.show(its[2], k.series); F.show(w, F.store.set().profs.length > 1); F.toggle(rail.el, 'who', F.store.set().profs.length > 1);
+    var k = F.src.kinds, p = F.store.profile(), w = its[5]; F.show(its[1], k.movie); F.show(its[2], k.series); F.show(w, F.store.many()); F.toggle(rail.el, 'who', F.store.many());
     w.replaceChild(ui.face(p), w.firstChild); w.lastChild.textContent = p.n;
     place();
   };

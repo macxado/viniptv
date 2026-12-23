@@ -5,6 +5,8 @@
   function get(n) { if (!made[n]) { made[n] = F.screens[n](); F.show(made[n].el, false); root.insertBefore(made[n].el, root.firstChild); } return made[n]; }
   function show(n, a) {
     var s = get(n), o = app.screen;
+    /* Al cambiar de sección se vuelve a cerrar lo que se abrió con el PIN */
+    if (TOP[n] && n !== cur) F.pin.leave(n === 'tv' ? 'g/' + F.zap.gid : n === 'settings' ? F.pin.SET : '');
     if (o) { if (o.leave) o.leave(n); if (o !== s) F.show(o.el, false); }
     app.screen = s; cur = n; F.show(s.el, true);
     F.ui.rail.leave(); F.ui.rail.show(!!s.rail); if (s.rail) F.ui.rail.mark(s.rail);
@@ -12,6 +14,8 @@
   }
   var TOP = { tv: 1, movie: 1, series: 1, search: 1, settings: 1, welcome: 1, who: 1 };
   app.go = function (n, a) {
+    /* Ajustes puede pedir el PIN; en un perfil infantil, siempre */
+    if ((n === 'settings' || n === 'groups' || n === 'form' || n === 'pair' || n === 'link') && F.store.active() && F.pin.shutSettings()) { var v = !!app.screen; return F.pin.ask(F.pin.SET, F.src.kid() ? 'Este perfil es infantil.' : 'Ajustes está protegido.', function () { app.go(n, a); }, function () { if (!v) app.start(); else if (app.screen && app.screen.railBack) app.screen.railBack(); }); }
     if (TOP[n]) { hist = []; a = a || {}; a.rail = true; } else if (a && a.root) hist = ['tv']; else if (cur && cur !== n) hist.push(cur);
     show(n, a);
   };
@@ -23,7 +27,14 @@
     try { F.player.stop(); } catch (e) { F.log('Salir', e); }          /* un fallo del vídeo no debe impedir el cierre */
     try { tizen.application.getCurrentApplication().exit(); } catch (e) { F.ui.toast('Cierra la pestaña para salir'); }
   };
-  app.profile = function (pid) { F.store.useProfile(pid); F.ui.fx(); F.ui.rail.refresh(); return app.start(); };
+  /* Salir de un perfil infantil pide el PIN, y entrar en uno protegido también */
+  var entered = false;
+  app.profile = function (pid) {
+    var s = F.store.set(), kid = pid !== s.pid && F.src.kid();
+    function go() { F.pin.lock(); entered = true; F.store.useProfile(pid); F.ui.fx(); F.ui.rail.refresh(); return app.start(); }
+    if (F.pin.on() && (kid || s.shut[pid] && !(pid === s.pid && entered))) { F.pin.lock(); return F.pin.ask('', kid ? 'Para salir de un perfil infantil.' : 'Este perfil está protegido.', go); }
+    return go();
+  };
   app.loading = function (t) { F.show(ld, !!t); ld.firstChild.textContent = t || ''; };
 
   app.start = function () {
@@ -38,7 +49,7 @@
     }, function (e) {
       app.loading(null); F.log('Abrir lista', e);
       F.ui.choose('No se pudo abrir «' + p.name + '»', [
-        { n: 'Reintentar', act: app.start }, { n: 'Editar la lista', act: function () { hist = ['settings']; cur = null; show('form', { type: p.type, pl: p }); } }, { n: 'Ir a Ajustes', act: function () { app.go('settings'); } }
+        { n: 'Reintentar', act: app.start }, { n: 'Editar la lista', act: function () { F.pin.ask(F.pin.shutSettings() ? F.pin.SET : '@', '', function () { hist = ['settings']; cur = null; show('form', { type: p.type, pl: p }); }, app.start); } }, { n: 'Ir a Ajustes', act: function () { app.go('settings'); } }
       ], e.message + '.', function () { app.go('settings'); });
     });
   };
@@ -53,7 +64,8 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) F.news.auto(true); });
     setInterval(function () { if (F.store.set().mode === 'auto') F.look.apply(); if (app.screen && app.screen.tick && !document.hidden) app.screen.tick();
       if (!document.hidden && app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && !F.ui.modal()) { F.src.auto(); F.epg.auto(); F.news.auto(); } }, 20000);
-    if (F.store.active() && F.store.set().askWho && F.store.set().profs.length > 1) app.go('who', { boot: true }); else app.start();
+    /* Un perfil protegido no se abre solo: hay que elegirlo y escribir el PIN */
+    if (F.store.active() && F.store.many() && (F.store.set().askWho || F.pin.on() && F.store.set().shut[F.store.set().pid])) app.go('who', { boot: true }); else app.start();
   }
   window.onerror = function (m, f, l) { F.log(m + ' (' + String(f).split('/').pop() + ':' + l + ')'); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

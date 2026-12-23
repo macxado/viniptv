@@ -9,7 +9,10 @@
     vch: 'guide', vca: '', vvod: 'posters',                                                        /* vistas: de cada perfil en cada aparato */
     lastCh: {},
     /* Perfiles: los ajustes del que está abierto van arriba; los de los demás, en perf. */
-    pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true
+    pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true, useProfs: true,
+    /* Claves propias de TMDB, OMDb y OpenSubtitles, y control parental: el PIN nunca se guarda tal cual (pin.js) */
+    tmdb: '', omdb: '', osub: '', pin: '', pinWord: '', pinFor: 0, pinSet: false, pinBad: 0, pinAt: 0,
+    kids: {}, shut: {}, allow: {}, locks: {}
   };
   var S = null;
   function read(k, d) { try { var v = localStorage.getItem('faro.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
@@ -19,6 +22,10 @@
   store.PERF = ['theme', 'mode', 'tint', 'seed', 'h12', 'audioLang', 'resumeLast', 'autoNext', 'seekStep'];      /* de cada perfil, en todos sus dispositivos */
   store.OWN = ['vch', 'vca', 'vvod', 'aspect', 'okFull'];                                                           /* de cada perfil, solo en esta TV: no se sincronizan */
   store.HOUSE = ['ua', 'refreshHours', 'epgHours', 'backup', 'epgSource', 'epgOffset'];                       /* de toda la casa */
+  /* Lo mismo, pero solo viaja si no es lo de serie: así un dispositivo recién actualizado no pisa con vacíos lo que ya hay */
+  store.EXTRA = ['tmdb', 'omdb', 'osub', 'pin', 'pinWord', 'pinFor', 'pinSet'];
+  store.base = function (k) { return DEF[k]; };
+  store.many = function () { var s = store.set(); return s.useProfs && s.profs.length > 1; };
   store.set = function (patch) {
     if (!S) { S = read('settings', {}); Object.keys(DEF).forEach(function (k) { if (S[k] === undefined) S[k] = JSON.parse(JSON.stringify(DEF[k])); }); if (S.fps !== 'never') S.fps = 'auto'; }
     if (patch) { Object.keys(patch).forEach(function (k) { S[k] = patch[k]; }); write('settings', S); F.emit('dirty'); }
@@ -35,7 +42,7 @@
   store.removePlaylist = function (id) {
     var s = store.set(), l = s.playlists.filter(function (p) { return p.id !== id; });
     store.set({ playlists: l, active: s.active === id ? (l[0] ? l[0].id : null) : s.active });
-    s.profs.forEach(function (p) { forget(store.ukey(id, p.id)); });
+    s.profs.forEach(function (p) { forget(store.ukey(id, p.id)); delete s.allow[p.id + '/' + id]; }); delete s.locks[id]; store.set({});
     return store.idbDelPrefix(id + ':');
   };
 
@@ -71,13 +78,14 @@
   store.dropProfile = function (pid) {
     var s = store.set(); if (s.profs.length < 2) return;
     if (s.pid === pid) store.useProfile(s.profs.filter(function (p) { return p.id !== pid; })[0].id);
-    s.playlists.forEach(function (l) { forget(store.ukey(l.id, pid)); }); delete s.perf[pid]; store.savePhoto(pid, '');
+    s.playlists.forEach(function (l) { forget(store.ukey(l.id, pid)); }); delete s.perf[pid]; delete s.kids[pid]; delete s.shut[pid]; Object.keys(s.allow).forEach(function (k) { if (k.indexOf(pid + '/') === 0) delete s.allow[k]; }); store.savePhoto(pid, '');
     store.set({ profs: s.profs.filter(function (p) { return p.id !== pid; }) });
   };
   /* La misma lista ya estaba en la cuenta con otro identificador: se adopta aquel sin perder lo de aquí. */
   store.renamePlaylist = function (a, b) {
     var s = store.set();
-    s.profs.forEach(function (p) { var x = store.ukey(a, p.id), y = store.ukey(b, p.id), u = store.user(a, p.id); U[y] = u; write('u.' + y, u); if (s.lastCh[x]) s.lastCh[y] = s.lastCh[x]; forget(x); });
+    s.profs.forEach(function (p) { var x = store.ukey(a, p.id), y = store.ukey(b, p.id), u = store.user(a, p.id); U[y] = u; write('u.' + y, u); if (s.lastCh[x]) s.lastCh[y] = s.lastCh[x]; forget(x); x = p.id + '/' + a; if (s.allow[x]) { s.allow[p.id + '/' + b] = s.allow[x]; delete s.allow[x]; } });
+    if (s.locks[a]) { s.locks[b] = s.locks[a]; delete s.locks[a]; }
     s.playlists.forEach(function (l) { if (l.id === a) l.id = b; }); store.set({ active: s.active === a ? b : s.active });
     return store.idbDelPrefix(a + ':');
   };

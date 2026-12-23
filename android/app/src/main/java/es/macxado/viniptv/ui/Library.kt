@@ -59,34 +59,46 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-const val CATS_FAV = "@fav"; const val CATS_DL = "@descargas"
+const val CATS_TOP = "@top"; const val CATS_FAV = "@fav"; const val CATS_DL = "@descargas"
 /** Lo que hay que recordar al ir y volver de una ficha o de otra pestaña. */
 class LibState { var cats by mutableStateOf<List<Group>?>(null); var cat by mutableStateOf(""); var items by mutableStateOf<List<VodItem>?>(null); var loaded = ""; var err by mutableStateOf(""); var retry by mutableIntStateOf(0); var of: Any? = null; var last = ""; val grid = LazyGridState()
+    /** «Para ti». [auto]: se abrió sola, así que si no hay nada se pasa al primer grupo. */ var shelves by mutableStateOf<List<Shelf>?>(null); internal var shelvesOf: Any? = null; internal var auto = false
     /* En la tele. [menu]: categorías abiertas, con la fila [mi]; [back]: se salió de ellas al menú principal; [jump]: llevar el foco al primer título en cuanto lo haya. */
     var menu by mutableStateOf(false); var mi by mutableIntStateOf(0); var back = false; var ask = false; var jump by mutableStateOf(false)
     fun hold(fr: FocusRequester) { ask = true; runCatching { fr.requestFocus() } }
-    fun pick(m: AppModel, g: GroupRow) { menu = false; last = ""; if (g.id == CATS_DL) m.pages += Page.Downloads else { cat = g.id; jump = true } }
+    fun pick(m: AppModel, kind: String, g: GroupRow) { if (g.id == CATS_DL) { menu = false; last = ""; m.pages += Page.Downloads } else go(m, kind, g.id) { menu = false; last = ""; jump = true } }
+    /** Cambia de categoría; si está bloqueada, con el PIN. */
+    fun go(m: AppModel, kind: String, id: String, then: () -> Unit = {}) { val g = cats?.firstOrNull { it.id == id }; m.openCat(if (g == null) "" else m.src.gkey(kind, g)) { auto = false; cat = id; then() } }
 }
 /** Categorías de una videoteca en la tele, con el mismo panel que los grupos de Directo. */
-fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = listOf(GroupRow(CATS_FAV, "Favoritos", m.store.user.vfav.count { it.kind == kind }), GroupRow(CATS_DL, "Descargas", m.dl.all.count { it.kind == kind })) + m.src.shown(kind, m.src.dress(kind, s.cats.orEmpty())).map { GroupRow(it.id, it.n, it.c.takeIf { n -> n > 0 }) }
+fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = (if (m.extra.tmdb) listOf(GroupRow(CATS_TOP, "Para ti", null)) else emptyList()) + listOf(GroupRow(CATS_FAV, "Favoritos", m.store.user.vfav.count { it.kind == kind && m.src.seesItem(kind, it.it) }), GroupRow(CATS_DL, "Descargas", m.downloads.count { it.kind == kind })) + m.src.shown(kind, m.src.dress(kind, s.cats.orEmpty())).map { GroupRow(it.id, it.n, it.c.takeIf { n -> n > 0 }, m.src.locked(m.src.gkey(kind, it))) }
 
 @Composable fun LibraryScreen(m: AppModel, kind: String, s: LibState, bottom: Dp) {
-    val data = m.src.live
+    val data = m.src.live; val forYou = m.extra.tmdb; val see = m.src.view
+    fun first(l: List<Group>) = m.src.shown(kind, m.src.dress(kind, l)).firstOrNull { !m.src.closed(m.src.gkey(kind, it)) }?.id ?: CATS_FAV
+    if (m.kid) LaunchedEffect(data) { m.src.place(kind, VodItem("", "")) }
+    LaunchedEffect(s.cat, data, see, s.retry, s.cats != null) {
+        if (s.cat != CATS_TOP || data == null || s.cats == null) return@LaunchedEffect; val now = listOf(System.identityHashCode(data), see, m.store.user.prog.values.filter { it.kind == kind }.sortedByDescending { it.at }.take(4).map { it.it.id }); if (s.shelvesOf == now && s.shelves != null) return@LaunchedEffect
+        s.err = ""; if (s.shelvesOf != now) s.shelves = null
+        try { s.shelves = m.extra.forYou(kind); s.shelvesOf = now } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("TMDB", e); if (!s.auto) s.err = e.message ?: "No se pudo cargar" }
+        if (s.auto && s.shelves.isNullOrEmpty()) { s.auto = false; s.cat = first(s.cats.orEmpty()) }
+    }
     LaunchedEffect(data, s.retry) {
-        if (data == null) return@LaunchedEffect; if (s.of !== data) { s.of = data; s.cats = null; s.cat = ""; s.items = null; s.loaded = "" }
-        if (s.cats == null) try { s.err = ""; val c = m.src.vodCats(kind); s.cats = c; if (s.cat.isEmpty()) s.cat = m.src.shown(kind, m.src.dress(kind, c)).firstOrNull()?.id ?: CATS_FAV } catch (e: CancellationException) { throw e } catch (e: Exception) { s.err = e.message ?: "No se pudo cargar" }
+        if (data == null) return@LaunchedEffect; if (s.of !== data) { s.of = data; s.cats = null; s.cat = ""; s.items = null; s.loaded = ""; s.shelves = null }
+        if (s.cats == null) try { s.err = ""; val c = m.src.vodCats(kind); s.cats = c; if (s.cat.isEmpty()) { s.auto = forYou; s.cat = if (forYou) CATS_TOP else first(c) } } catch (e: CancellationException) { throw e } catch (e: Exception) { s.err = e.message ?: "No se pudo cargar" }
     }
     LaunchedEffect(s.cat, s.cats, s.retry) {
-        if (s.cat.isEmpty() || s.cat == CATS_FAV || s.loaded == s.cat || s.cats == null) return@LaunchedEffect
+        if (s.cat.isEmpty() || s.cat == CATS_FAV || s.cat == CATS_TOP || s.loaded == s.cat || s.cats == null) return@LaunchedEffect
         s.items = null; s.err = ""
         try { s.items = m.src.vodItems(kind, s.cat); s.loaded = s.cat; s.grid.scrollToItem(0) } catch (e: CancellationException) { throw e } catch (e: Exception) { s.err = e.message ?: "No se pudo cargar" }
     }
-    val u = m.store.user; val going = remember(u.prog, kind) { m.goingOn(kind) }; val favs = remember(u.vfav, kind) { u.vfav.filter { it.kind == kind }.map { it.it } }; val favIds = remember(favs) { favs.mapTo(HashSet()) { it.id } }
-    val list = if (s.cat == CATS_FAV) favs else s.items
-    val cats = remember(s.cats, u.hidden, u.names, u.pins) { m.src.shown(kind, m.src.dress(kind, s.cats.orEmpty())) }; val many = cats.size > 1; val row = rememberLazyListState(); val past = rememberLazyListState()
+    val u = m.store.user; val going = remember(u.prog, kind, see) { m.goingOn(kind) }; val favs = remember(u.vfav, kind, see) { u.vfav.filter { it.kind == kind && m.src.seesItem(kind, it.it) }.map { it.it } }; val favIds = remember(favs) { favs.mapTo(HashSet()) { it.id } }
+    // Al salir de un grupo bloqueado se cierra: al volver no puede seguir a la vista.
+    val shut = s.cats?.firstOrNull { it.id == s.cat }?.let { m.src.closed(m.src.gkey(kind, it)) } == true; val list = if (s.cat == CATS_FAV) favs else if (s.cat == CATS_TOP) s.shelves?.flatMap { it.items } else if (shut) null else s.items
+    val cats = remember(s.cats, see, u.names, u.pins) { m.src.shown(kind, m.src.dress(kind, s.cats.orEmpty())) }; val many = cats.size > 1; val row = rememberLazyListState(); val past = rememberLazyListState()
     // Con la lista de ahora, no con la de este dibujado: puede haber llegado entre medias.
-    LaunchedEffect(cats) { val l = s.cats ?: return@LaunchedEffect; val see = m.src.shown(kind, m.src.dress(kind, l)); if (s.cat.isNotEmpty() && s.cat != CATS_FAV && see.none { it.id == s.cat }) s.cat = see.firstOrNull()?.id ?: CATS_FAV }
-    LaunchedEffect(s.cat, cats.size) { val i = cats.indexOfFirst { it.id == s.cat }; if (i >= 0) row.reveal(i + (if (many) 3 else 2)) }
+    LaunchedEffect(cats, shut, forYou) { val l = s.cats ?: return@LaunchedEffect; val on = m.src.shown(kind, m.src.dress(kind, l)); if (s.cat.isNotEmpty() && s.cat != CATS_FAV && (if (s.cat == CATS_TOP) !forYou else shut || on.none { it.id == s.cat })) s.cat = first(l) }
+    LaunchedEffect(s.cat, cats.size) { val i = cats.indexOfFirst { it.id == s.cat }; if (i >= 0) row.reveal(i + (if (many) 3 else 2) + if (forYou) 1 else 0) }
     val tv = LocalTv.current; val view = m.store.settings.vvod; val rows = view == "list"; val small = view == "small"; val gap = if (rows) 0.dp else if (tv) 18.dp else if (small) 8.dp else 12.dp
     val top = remember { FocusRequester() }
     if (tv) LaunchedEffect(s.jump, list) { if (!s.jump || list == null) return@LaunchedEffect; if (list.isNotEmpty()) { s.grid.scrollToItem(0); withFrameNanos {}; if (!runCatching { top.requestFocus() }.getOrDefault(false)) { s.grid.scrollToItem(if (going.isEmpty()) 1 else 2); withFrameNanos {}; runCatching { top.requestFocus() } } }; s.jump = false }
@@ -100,19 +112,21 @@ fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = listOf(Gro
             Text("Continuar viendo", style = type.titleMediumEmphasized, modifier = Modifier.padding(bottom = 10.dp))
             LazyRow(Modifier.bleed(20.dp).sideways(past), past, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(going, { it.it.id }) { p -> GoingCard(m, kind, p) } }
         } }
-        if (tv || side) item("grupo", { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(bottom = low / 2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (tv) LeftMark(); Line(if (s.cat == CATS_FAV) "Favoritos" else cats.firstOrNull { it.id == s.cat }?.n.orEmpty(), type.titleMediumEmphasized); if (!list.isNullOrEmpty()) Text(many(list.size, "título", "títulos"), color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
+        if (tv || side) item("grupo", { GridItemSpan(maxLineSpan) }) { Row(Modifier.padding(bottom = low / 2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (tv) LeftMark(); Line(if (s.cat == CATS_FAV) "Favoritos" else if (s.cat == CATS_TOP) "Para ti" else cats.firstOrNull { it.id == s.cat }?.n.orEmpty(), type.titleMediumEmphasized); if (!list.isNullOrEmpty() && s.cat != CATS_TOP) Text(many(list.size, "título", "títulos"), color = color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
         else item("grupos", { GridItemSpan(maxLineSpan) }) { LazyRow(Modifier.padding(bottom = low / 2).bleed(20.dp).sideways(row), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Pill("Favoritos", s.cat == CATS_FAV, icon = Icons.Rounded.Star) { s.cat = CATS_FAV } }
-            item("@descargas") { Pill("Descargas", false, icon = Icons.Rounded.Download, count = m.dl.all.count { it.kind == kind }.takeIf { it > 0 }) { m.pages += Page.Downloads } }
-            if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(kind, cats, s.cat) { s.cat = it } } }
-            items(cats, { it.id }) { c -> Pill(c.n, s.cat == c.id) { s.cat = c.id } }
+            if (forYou) item(CATS_TOP) { Pill("Para ti", s.cat == CATS_TOP, icon = Icons.Rounded.AutoAwesome) { s.go(m, kind, CATS_TOP) } }
+            item { Pill("Favoritos", s.cat == CATS_FAV, icon = Icons.Rounded.Star) { s.go(m, kind, CATS_FAV) } }
+            item("@descargas") { Pill("Descargas", false, icon = Icons.Rounded.Download, count = m.downloads.count { it.kind == kind }.takeIf { it > 0 }) { m.pages += Page.Downloads } }
+            if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(kind, cats, s.cat) { s.go(m, kind, it) } } }
+            items(cats, { it.id }) { c -> Pill(c.n, s.cat == c.id, icon = Icons.Rounded.Lock.takeIf { m.src.locked(m.src.gkey(kind, c)) }) { s.go(m, kind, c.id) } }
         } }
         when {
             s.err.isNotEmpty() && s.cat != CATS_FAV -> item(span = { GridItemSpan(maxLineSpan) }) { Blank("No se pudo cargar", s.err, Modifier.bleed(12.dp), "Reintentar") { s.retry++ } }
             list == null -> item(span = { GridItemSpan(maxLineSpan) }) { Loading(Modifier.fillMaxWidth().height(260.dp)) }
-            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Blank(if (s.cat == CATS_FAV) "Sin favoritos" else "Grupo vacío", if (s.cat == CATS_FAV) if (PC) "Haz clic con el botón derecho en una carátula para añadirla." else if (tv) "Mantén pulsado OK sobre un título para añadirlo." else "Mantén pulsada una carátula para añadirla." else "El servidor no ofrece títulos en este grupo.", Modifier.bleed(12.dp)) }
+            s.cat == CATS_TOP && !list.isEmpty() -> s.shelves.orEmpty().forEachIndexed { i, h -> item("para$i", { GridItemSpan(maxLineSpan) }) { ShelfRow(m, kind, h, s, if (tv && i == 0) Modifier.focusRequester(top) else Modifier, Modifier.padding(top = if (i == 0) 4.dp else 14.dp, bottom = low)) } }
+            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Blank(if (s.cat == CATS_FAV) "Sin favoritos" else if (s.cat == CATS_TOP) "Todavía nada" else "Grupo vacío", if (s.cat == CATS_TOP) "Tu lista no tiene lo más visto de hoy." else if (s.cat == CATS_FAV) if (PC) "Haz clic con el botón derecho en una carátula para añadirla." else if (tv) "Mantén pulsado OK sobre un título para añadirlo." else "Mantén pulsada una carátula para añadirla." else "El servidor no ofrece títulos en este grupo.", Modifier.bleed(12.dp)) }
             else -> itemsIndexed(list, { _, x -> x.id }, contentType = { _, _ -> view }) { i, x -> val at = if (tv && i == 0) Modifier.focusRequester(top) else Modifier
-                val hold = { m.sheet = Sheet(x.n, listOfNotNull(Option(if (m.isFav(kind, x)) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(kind, x) }, if (tv) Option("Cambiar la vista", VOD_VIEWS.first { it.first == view }.second) { m.chooseVodView() } else null)) }; val open = { s.last = x.id; m.pages += Page.Info(kind, x) }
+                val hold = { m.sheet = Sheet(x.n, listOfNotNull(Option(if (m.isFav(kind, x)) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(kind, x) }, if (tv) Option("Cambiar la vista", VOD_VIEWS.first { it.first == view }.second) { m.chooseVodView() } else null)) }; val open = { s.last = x.id; m.openInfo(kind, x) }
                 val res = m.res(x); if (rows) VodRow(x, x.id in favIds, x.id == s.last, hold, res, at, click = open) else PosterCard(x, x.id in favIds, x.id == s.last, hold, at, small = small, res = res, click = open)
             }
         }
@@ -120,12 +134,12 @@ fun libRows(m: AppModel, kind: String, s: LibState): List<GroupRow> = listOf(Gro
     if (tv || !PC) return grid(false)
     BoxWithConstraints { val side = maxWidth >= SIDE
         if (!side) grid(false) else Row(Modifier.fillMaxSize().topPadding()) {
-            SideGroups(libRows(m, kind, s), s.cat, if (kind == MOVIE) "Películas" else "Series", tool = { RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } }) { if (it.id == CATS_DL) m.pages += Page.Downloads else s.cat = it.id }
+            SideGroups(libRows(m, kind, s), s.cat, if (kind == MOVIE) "Películas" else "Series", tool = { RoundIcon(if (rows) Icons.AutoMirrored.Rounded.ViewList else if (small) Icons.Rounded.GridOn else Icons.Rounded.GridView, "Cambiar la vista", solid = true) { m.chooseVodView() } }) { if (it.id == CATS_DL) m.pages += Page.Downloads else s.go(m, kind, it.id) }
             Box(Modifier.weight(1f).padding(top = 12.dp)) { grid(true, ((this@BoxWithConstraints.maxWidth - 272.dp) / 11).coerceIn(150.dp, 200.dp)) }
         } }
 }
 /** Deja que una fila horizontal llegue a los bordes de la pantalla dentro de una rejilla con margen. */
-private fun Modifier.bleed(d: Dp) = layout { ms, c ->
+internal fun Modifier.bleed(d: Dp) = layout { ms, c ->
     val e = (d * 2).roundToPx(); val p = ms.measure(c.copy(minWidth = c.maxWidth + e, maxWidth = c.maxWidth + e))
     layout(c.maxWidth, p.height) { p.place(-e / 2, 0) }
 }
@@ -156,7 +170,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
     }
 }
 @Composable private fun GoingCard(m: AppModel, kind: String, p: Progress) { val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = LocalTv.current && foc; val quit = { m.sheet = Sheet(p.it.n, listOf(Option("Quitar de Continuar viendo") { m.forget(kind, p.it) })) }
-  Lit(lit) { Row(Modifier.width(288.dp).picked(lit, MaterialTheme.shapes.large, color.surfaceContainer).menu(quit).combinedClickable(src, if (LocalTv.current) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = quit) { m.pages += Page.Info(kind, p.it) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+  Lit(lit) { Row(Modifier.width(288.dp).picked(lit, MaterialTheme.shapes.large, color.surfaceContainer).menu(quit).combinedClickable(src, if (LocalTv.current) null else LocalIndication.current, onLongClickLabel = "Más opciones", onLongClick = quit) { m.openInfo(kind, p.it) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Poster(p.it.l, titleOf(p.it.n), Modifier.width(62.dp), MaterialTheme.shapes.small)
     Column(Modifier.weight(1f)) {
         Line(titleOf(p.it.n), type.titleMediumEmphasized, lines = 2)
@@ -168,10 +182,11 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
 
 /* ---- Ficha ---- */
 @Composable fun InfoScreen(m: AppModel, pg: Page.Info, wide: Boolean) {
-    val kind = pg.kind; val x = pg.item; var d by remember(x.id) { mutableStateOf<Detail?>(null) }; var err by remember(x.id) { mutableStateOf("") }; var sea by remember(x.id) { mutableIntStateOf(-1) }; var try_ by remember { mutableIntStateOf(0) }
+    val kind = pg.kind; val x = pg.item; var raw by remember(x.id) { mutableStateOf<Detail?>(null) }; var net by remember(x.id) { mutableStateOf(m.extra.known(kind, x)) }; val d = remember(raw, net) { raw?.with(net) }; var err by remember(x.id) { mutableStateOf("") }; var sea by remember(x.id) { mutableIntStateOf(-1) }; var try_ by remember { mutableIntStateOf(0) }
     val u = m.store.user; val eps = remember(d) { d?.seasons?.flatMap { it.eps }.orEmpty() }
     val at = remember(eps, u.prog) { eps.indices.filter { i -> u.prog[eps[i].id]?.let { !it.done } == true }.maxByOrNull { u.prog[eps[it].id]!!.at } ?: -1 }
-    LaunchedEffect(x.id, try_) { err = ""; try { d = m.src.detail(kind, x) } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e.message ?: "No se pudo cargar"; if (kind == MOVIE) d = Detail() }; if (d == null || kind == MOVIE && err.isNotEmpty()) m.dl.detail(m.src.playlist?.id, kind, x.id)?.let { d = it } }
+    LaunchedEffect(x.id, try_) { err = ""; try { raw = m.src.detail(kind, x) } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e.message ?: "No se pudo cargar"; if (kind == MOVIE) raw = Detail() }; if (raw == null || kind == MOVIE && err.isNotEmpty()) m.dl.detail(m.src.playlist?.id, kind, x.id)?.let { raw = it } }
+    LaunchedEffect(x.id, raw != null) { val r = raw; if (r != null && m.extra.tmdb) try { net = m.extra.of(kind, x, r.tmdb) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("TMDB", e) } }
     LaunchedEffect(d) { if (sea < 0 && d != null) sea = if (at >= 0) d!!.seasons.indexOfFirst { eps[at] in it.eps }.coerceAtLeast(0) else 0 }
     fun play(i: Int) { val g = u.prog[eps[i].id]; m.playEpisode(x, eps, i, if (g != null && !g.done) g.t else 0) }
     // Calidad: la que da el servidor o, si no la da, la de la cabecera del archivo. No se lee mientras hay algo en marcha: muchas cuentas admiten una sola conexión.
@@ -180,20 +195,23 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
     val busy = m.lineBusy
     LaunchedEffect(key, d != null, busy) { if (d == null || tech != null || busy || kind == SERIES && next == null) return@LaunchedEffect; delay(350); m.probe(x, d, next) }
     val tv = LocalTv.current; val first = remember { FocusRequester() }; val ico = if (tv) 46.dp else 56.dp
-    val pic = d?.backdrop?.ifEmpty { null } ?: d?.l?.ifEmpty { null } ?: x.l
+    // Muchos proveedores dan imágenes que ya no existen: se pasa a la siguiente.
+    var dead by remember(x.id) { mutableStateOf(emptySet<String>()) }; val pic = listOf(d?.backdrop.orEmpty(), net?.back.orEmpty(), d?.l.orEmpty(), x.l).firstOrNull { it.isNotEmpty() && it !in dead }.orEmpty(); val cover = listOf(d?.l.orEmpty(), x.l, net?.pic.orEmpty()).firstOrNull { it.isNotEmpty() && it !in dead }.orEmpty()
+    val people = net?.cast.orEmpty(); val notes = net?.let { listOf(if (it.im.isEmpty()) "" else "IMDb " + it.im, if (it.rt.isEmpty()) "" else "Rotten Tomatoes " + it.rt.replace("%", " %")) }.orEmpty().filter { it.isNotEmpty() }
 
-    val sheet = d?.let { t -> listOf("Género" to t.genre, "Reparto" to t.cast, "Dirección" to t.dir, "Vídeo" to tech?.picture().orEmpty(), "Audio" to tech?.sound().orEmpty(), "Subtítulos" to tech?.s.orEmpty().joinToString(", ")).filter { it.second.isNotEmpty() } }.orEmpty()
+    val sheet = d?.let { t -> listOf("Género" to t.genre, "Reparto" to if (people.isEmpty()) t.cast else "", "Dirección" to t.dir, "Vídeo" to tech?.picture().orEmpty(), "Audio" to tech?.sound().orEmpty(), "Subtítulos" to tech?.s.orEmpty().joinToString(", ")).filter { it.second.isNotEmpty() } }.orEmpty()
     @Composable fun facts() = sheet.forEach { (k, v) -> Row(Modifier.padding(top = 12.dp)) { Text(k, Modifier.width(84.dp), color.onSurfaceVariant, style = type.bodyMedium); Text(v, Modifier.weight(1f), style = type.bodyMedium, maxLines = if (tv && k != "Audio") 1 else if (PC) 8 else 3, overflow = TextOverflow.Ellipsis) } }
     /** [poster]: ancho de la carátula. [big]: ficha ancha del ordenador, con la carátula al lado de todo. [data]: los datos técnicos y el reparto, también aquí. */
     @Composable fun head(mod: Modifier, poster: Dp = if (tv) 128.dp else if (wide) 168.dp else 108.dp, big: Boolean = false, data: Boolean = true) = Row(mod, Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
-      if (big) Poster(d?.l?.ifEmpty { null } ?: x.l, titleOf(x.n), Modifier.width(poster), MaterialTheme.shapes.large)
+      if (big) Poster(cover, titleOf(x.n), Modifier.width(poster), MaterialTheme.shapes.large) { dead = dead + cover }
       Column(Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            if (!big) Poster(d?.l?.ifEmpty { null } ?: x.l, titleOf(x.n), Modifier.width(poster), MaterialTheme.shapes.large)
+            if (!big) Poster(cover, titleOf(x.n), Modifier.width(poster), MaterialTheme.shapes.large) { dead = dead + cover }
             Column(Modifier.padding(start = if (big) 0.dp else 18.dp).weight(1f)) {
                 Text(titleOf(x.n), style = if (wide && !tv) type.displaySmallEmphasized else type.headlineLargeEmphasized, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 val r = d?.r?.takeIf { it > 0 } ?: x.r
                 Text(listOf(d?.y?.ifEmpty { null } ?: x.y, d?.dur?.takeIf { it > 0 }?.let { mins(it) }.orEmpty(), if (r > 0) "★ " + rating(r) else "").filter { it.isNotEmpty() }.joinToString("  ·  "), Modifier.padding(top = 8.dp), color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM))
+                if (notes.isNotEmpty()) Text(notes.joinToString("  ·  "), Modifier.padding(top = 4.dp), color.onSurface, style = type.bodyMediumEmphasized.copy(fontFeatureSettings = TNUM))
                 val b = tech?.badges() ?: listOf(titleRes(x.n)).filter { it.isNotEmpty() }
                 if (b.isNotEmpty()) Badges(b, Modifier.padding(top = 10.dp))
             }
@@ -206,11 +224,11 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
             if (tv && ready) LaunchedEffect(Unit) { withFrameNanos {}; runCatching { first.requestFocus() } }
             if (going) RoundIcon(Icons.Rounded.Replay, "Desde el principio", size = ico, solid = true) { m.playMovie(x, d, 0) }
             if ((tv || PC) && ready) RoundIcon(own.icon(), if (own != null) "Opciones de la descarga" else "Descargar", size = ico, solid = true, click = fetch)
-            if ((tv || PC) && ready) RoundIcon(Icons.Rounded.SmartDisplay, "Ver el tráiler en YouTube", size = ico, solid = true) { m.trailer(x, d) }
+            if ((tv || PC) && ready && !m.kid) RoundIcon(Icons.Rounded.SmartDisplay, "Ver el tráiler en YouTube", size = ico, solid = true) { m.trailer(x, d) }
             val fav = m.isFav(kind, x); RoundIcon(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (fav) "Quitar de favoritos" else "Añadir a favoritos", size = ico, solid = true) { m.toggleFav(kind, x) }
         }
         if (going && g.d > 0) Meter(g.t.toFloat() / g.d, Modifier.padding(top = 14.dp).then(if (big) Modifier.widthIn(max = 680.dp) else Modifier).fillMaxWidth(), color.primary)
-        if (!tv && !PC && d != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { Act("Tráiler", Modifier.weight(1f), Icons.Rounded.SmartDisplay, soft = true) { m.trailer(x, d) }
+        if (!tv && !PC && d != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) { if (!m.kid) Act("Tráiler", Modifier.weight(1f), Icons.Rounded.SmartDisplay, soft = true) { m.trailer(x, d) }
             Act(if (own == null) "Descargar" else if (own.done) "Descargada" else "Descarga", Modifier.weight(1f), own.icon(), soft = true, enabled = kind == MOVIE || eps.isNotEmpty(), click = fetch) }
         DownloadLine(m, kind, x.id, Modifier.padding(top = 14.dp).fillMaxWidth())
         d?.let { t ->
@@ -218,6 +236,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
                 Text(t.plot, Modifier.padding(top = if (tv) 16.dp else 20.dp).then(if (big) Modifier.widthIn(max = 860.dp) else Modifier).then(if (tv) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, enabled = cut || more, onClickLabel = if (more) "Ver menos" else "Ver más") { more = !more }), color.secondary, style = st, maxLines = if (more || wide && !tv) 99 else 5, overflow = TextOverflow.Ellipsis, onTextLayout = { cut = it.hasVisualOverflow })
                 if (cut || more) Pill(if (tv) "Leer la sinopsis" else if (more) "Ver menos" else "Ver más", false, Modifier.padding(top = 8.dp)) { if (tv) m.sheet = Sheet(titleOf(x.n), listOf(Option("Cerrar")), body = t.plot) else more = !more } }
             if (data) facts()
+            if (people.isNotEmpty()) CastRow(m, people, Modifier.padding(top = if (tv) 16.dp else 24.dp))
         }
       }
     }
@@ -241,7 +260,7 @@ internal suspend fun LazyListState.reveal(i: Int) { withFrameNanos {}; val v = l
     }
     Box(Modifier.fillMaxSize().page()) {
         val desk = PC && !tv && wide      // en el ordenador, la imagen ocupa la ventana entera
-        if (pic.isNotEmpty()) Box(Modifier.fillMaxWidth().then(if (desk) Modifier.fillMaxHeight() else Modifier.height(if (wide) 420.dp else 340.dp))) { AsyncImage(pic, null, Modifier.fillMaxSize().fadeDown(if (!brand.dark) .55f else if (wide) .3f else .42f), contentScale = ContentScale.Crop, alignment = if (desk) androidx.compose.ui.BiasAlignment(0f, -.4f) else Alignment.Center) }
+        if (pic.isNotEmpty()) Box(Modifier.fillMaxWidth().then(if (desk) Modifier.fillMaxHeight() else Modifier.height(if (wide) 420.dp else 340.dp))) { AsyncImage(pic, null, onError = { dead = dead + pic }, modifier = Modifier.fillMaxSize().fadeDown(if (!brand.dark) .55f else if (wide) .3f else .42f), contentScale = ContentScale.Crop, alignment = if (desk) androidx.compose.ui.BiasAlignment(0f, -.4f) else Alignment.Center) }
         if (desk) BoxWithConstraints(Modifier.fillMaxSize()) { val edge = ((maxWidth - (if (kind == MOVIE) 1960.dp else 2200.dp)) / 2).coerceAtLeast(40.dp); val room = maxWidth - edge * 2
             // Centrada y de lado a lado: carátula, lo principal y, a la derecha, los datos o los episodios.
             val more = kind == MOVIE && room >= 1080.dp && sheet.isNotEmpty(); val data = (room * .27f).coerceIn(300.dp, 520.dp); val left = if (kind == SERIES) (room - 40.dp) * .54f else if (more) room - data - 48.dp else room
@@ -285,12 +304,13 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
 
 @Composable fun SearchScreen(m: AppModel, s: SearchState, bottom: Dp) {
     val fm = LocalFocusManager.current; val tv = LocalTv.current; val focus = remember(fm, tv) { { if (!tv) fm.clearFocus() } }; val now = rememberNow(); val data = m.src.live
-    LaunchedEffect(s.q, s.on, data) {
-        val ask = listOf(s.q, s.on, System.identityHashCode(data)); if (s.done == ask) return@LaunchedEffect; s.done = null
+    val see = m.src.view
+    LaunchedEffect(s.q, s.on, data, see) {
+        val ask = listOf(s.q, s.on, System.identityHashCode(data), see); if (s.done == ask) return@LaunchedEffect; s.done = null
         val q = norm(s.q.trim()); if (q.length < 2 || data == null) { s.hit = null; return@LaunchedEffect }
         delay(250); val live = m.src.channels(Source.ALL); s.list.requestScrollToItem(0)
         val all = s.on.isEmpty(); val few = if (all) 20 else 100; fun wants(k: String) = all || s.on == k
-        var h = if (!wants(LIVE)) Hit(emptyList(), emptyList(), null, null) else withContext(Dispatchers.Default) { Hit(match(live, q, few) { it.n }, m.epg.search(q, few).filter { it.first.g !in m.store.user.hidden }, null, null) }; s.hit = h
+        var h = if (!wants(LIVE)) Hit(emptyList(), emptyList(), null, null) else withContext(Dispatchers.Default) { m.src.closedGroups().let { no -> Hit(match(live, q, few) { it.n }, m.epg.search(q, few).filter { it.first.g !in no }, null, null) } }; s.hit = h
         suspend fun vod(k: String, on: Boolean) = if (!on) emptyList() else try { val all = m.src.findable(k); withContext(Dispatchers.Default) { match(all, q, if (s.on.isEmpty()) 40 else 200) { it.n } } } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Búsqueda", e); emptyList() }
         h = Hit(h.live, h.epg, vod(MOVIE, data.movie && wants(MOVIE)), null); s.hit = h; s.hit = Hit(h.live, h.epg, h.movies, vod(SERIES, data.series && wants(SERIES))); s.done = ask
     }
@@ -308,11 +328,11 @@ private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): Lis
             val side = if (tv) Modifier.padding(start = 20.dp, end = 40.dp) else Modifier
             fun title(t: String) = item(t) { Text(t, Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp), style = type.titleMediumEmphasized) }
             if (h.live.isNotEmpty()) { title("Canales"); items(h.live, { "c" + it.k }) { c -> val p = m.epg.at(c, now)
-                ItemRow(side.then(refocus(back("c" + c.k)) { s.last = "" }), hold = { m.showChannel(c) }, click = { focus(); s.last = "c" + c.k; m.gid = Source.ALL; m.tune(c); m.full = true }) { ChannelLogo(c.l, c.n, Modifier.size(48.dp)); Column(Modifier.weight(1f)) { Line(c.n, type.titleMedium); if (p != null) Line(p.title, type.bodySmall, color.onSurfaceVariant) } } } }
+                ItemRow(side.then(refocus(back("c" + c.k)) { s.last = "" }), hold = { m.showChannel(c) }, click = { focus(); s.last = "c" + c.k; m.gid = Source.ALL; m.tune(c, true) }) { ChannelLogo(c.l, c.n, Modifier.size(48.dp)); Column(Modifier.weight(1f)) { Line(c.n, type.titleMedium); if (p != null) Line(p.title, type.bodySmall, color.onSurfaceVariant) }; LockMark(m, c) } } }
             if (h.epg.isNotEmpty()) { title("En la guía"); items(h.epg, { (c, p) -> "g" + c.k + p.start }) { (c, p) ->
                 ItemRow(side, click = { focus(); m.showProgramme(c, p) }) { ChannelLogo(c.l, c.n, Modifier.size(48.dp)); Column(Modifier.weight(1f)) { Line(p.title, type.titleMedium); Line("${c.n} · ${dayName(p.start)}, ${time(p.start)}", type.bodySmall.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant) }; if (p.start <= now) Box(Modifier.size(8.dp).background(brand.now, androidx.compose.foundation.shape.CircleShape)) } } }
-            fun row(t: String, kind: String, l: List<VodItem>) { if (l.isEmpty()) return; title(t); if (s.on == kind) return items(l, { kind + it.id }) { x -> VodRow(x, m.isFav(kind, x), back(kind + x.id), { m.toggleFav(kind, x) }, m.res(x), side) { focus(); s.last = kind + x.id; m.pages += Page.Info(kind, x) } }
-                item(t + "fila") { val sr = rememberLazyListState(); LazyRow(Modifier.sideways(sr), sr, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.id }) { x -> PosterCard(x, false, back(kind + x.id), hold = { m.toggleFav(kind, x) }, modifier = Modifier.width(112.dp)) { focus(); s.last = kind + x.id; m.pages += Page.Info(kind, x) } } } } }
+            fun row(t: String, kind: String, l: List<VodItem>) { if (l.isEmpty()) return; title(t); if (s.on == kind) return items(l, { kind + it.id }) { x -> VodRow(x, m.isFav(kind, x), back(kind + x.id), { m.toggleFav(kind, x) }, m.res(x), side) { focus(); s.last = kind + x.id; m.openInfo(kind, x) } }
+                item(t + "fila") { val sr = rememberLazyListState(); LazyRow(Modifier.sideways(sr), sr, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.id }) { x -> PosterCard(x, false, back(kind + x.id), hold = { m.toggleFav(kind, x) }, modifier = Modifier.width(112.dp)) { focus(); s.last = kind + x.id; m.openInfo(kind, x) } } } } }
             row("Películas", MOVIE, h.movies.orEmpty()); row("Series", SERIES, h.series.orEmpty())
             if (h.movies == null || h.series == null) item("mas") { Loading(Modifier.fillMaxWidth().height(110.dp)) }
             else if (h.live.isEmpty() && h.epg.isEmpty() && h.movies.isEmpty() && h.series.isEmpty()) item("nada") { Blank("Sin resultados", "Sin resultados para «${s.q.trim()}».") }

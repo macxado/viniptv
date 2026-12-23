@@ -54,7 +54,7 @@ class Store(private val dir: File, scope: CoroutineScope) {
     }
     suspend fun removePlaylist(id: String) {
         val s = settings; val gone = s.profs.map { ukey(id, it.id) }; val l = s.playlists.filter { it.id != id }
-        commit(s.copy(playlists = l, active = if (s.active == id) l.firstOrNull()?.id ?: "" else s.active, lastCh = s.lastCh - gone.toSet()), emptyMap(), gone, listOf(id))
+        commit(s.withoutList(id).copy(playlists = l, active = if (s.active == id) l.firstOrNull()?.id ?: "" else s.active, lastCh = s.lastCh - gone.toSet()), emptyMap(), gone, listOf(id))
     }
 
     /* Favoritos, recientes, progreso y grupos ocultos, por perfil y lista. [user] es lo de la lista abierta. */
@@ -82,12 +82,12 @@ class Store(private val dir: File, scope: CoroutineScope) {
     fun useProfile(pid: String) { update { it.swap(pid) }; if (listId.isNotEmpty()) user = userOf(listId, pid) }
     fun addProfile(n: String): Profile { val used = settings.profs.map { it.c }; val p = Profile("u" + java.lang.Long.toString(System.currentTimeMillis(), 36) + (0..1295).random().toString(36), n.take(24), (0..5).firstOrNull { it !in used } ?: 5); update { it.copy(profs = it.profs + p) }; return p }
     fun dropProfile(pid: String) { var s = settings; if (s.profs.size < 2) return; if (s.pid == pid) s = s.swap(s.profs.first { it.id != pid }.id); savePhoto(pid, "")
-        val gone = s.playlists.map { ukey(it.id, pid) }; commit(s.copy(profs = s.profs.filter { it.id != pid }, perf = s.perf - pid, lastCh = s.lastCh - gone.toSet()), emptyMap(), gone) }
+        val gone = s.playlists.map { ukey(it.id, pid) }; commit(s.withoutProfile(pid).copy(lastCh = s.lastCh - gone.toSet()), emptyMap(), gone) }
     var renamed: (String, String) -> Unit = { _, _ -> }
     /** La misma lista ya estaba en la cuenta con otro identificador: se adopta aquel sin perder lo de aquí. */
     fun renamePlaylist(a: String, b: String) { renamed(a, b); val s = settings; val old = s.profs.associate { ukey(a, it.id) to ukey(b, it.id) }; val u = s.profs.associate { ukey(b, it.id) to userOf(a, it.id) }
         if (listId == a) listId = b
-        commit(s.copy(playlists = s.playlists.map { if (it.id == a) it.copy(id = b) else it }, active = if (s.active == a) b else s.active, lastCh = s.lastCh.mapKeys { (k, _) -> old[k] ?: k }), u, old.keys.toList(), listOf(a)) }
+        commit(s.copy(playlists = s.playlists.map { if (it.id == a) it.copy(id = b) else it }, active = if (s.active == a) b else s.active, lastCh = s.lastCh.mapKeys { (k, _) -> old[k] ?: k }, locks = s.locks.mapKeys { (k, _) -> if (k == a) b else k }, allow = s.allow.mapKeys { (k, _) -> if (k.endsWith("/$a")) k.removeSuffix(a) + b else k }), u, old.keys.toList(), listOf(a)) }
 
     /* Listas y guía: ficheros grandes, siempre fuera del hilo principal. */
     suspend fun <T> get(k: String, s: KSerializer<T>): T? = withContext(Dispatchers.IO) { read(k, s) }

@@ -63,6 +63,13 @@ class PlaybackTest {
     /** De 1080p a 1080i y vuelta: miden lo mismo, así que mpv puede no avisar del tamaño. Sin él, solo se oiría. */
     @Test fun mismoTamano() = player { pb -> repeat(8) { i -> val f = if (i % 2 == 0) "progresivo.ts" else "entrelazado.ts"; on { pb.start(play(Mode.LIVE, f)) }; until("$i: sonido, $f") { pb.state == PState.PLAYING }
         until("$i: tamaño, $f", 5_000) { pb.size == VideoSize(1920, 1080) }; val a = on { pb.frame }; until("$i: imagen en marcha, $f", 5_000) { pb.shown && pb.frame !== a && pb.frame?.isClosed == false } } }
+    /** Cada fotograma tiene su propia memoria: la pantalla puede estar leyendo uno mientras mpv pinta el siguiente o cambia de tamaño. */
+    @Test fun fotogramaPropio() { val seen = CopyOnWriteArrayList<Pair<org.jetbrains.skia.Image, Int>>(); fun sum(i: org.jetbrains.skia.Image) = org.jetbrains.skia.Bitmap.makeFromImage(i).use { it.readPixels()!!.contentHashCode() }
+        val m = Mpv(object : MpvEvents {}) { i -> if (seen.size < 24) seen += i to sum(i) }
+        try { m.load("$base/peli.mkv", emptyMap()); val t = System.currentTimeMillis(); var n = 0
+            while (seen.size < 24) { m.view(120 + n * 8 % 200, 90 + n * 4 % 90); n++; Thread.sleep(40); if (System.currentTimeMillis() - t > 12_000) fail("no llegan fotogramas: ${seen.size}") }
+            Thread.sleep(300); assertTrue("todos iguales: no prueba nada", seen.map { it.second }.distinct().size > 5); seen.forEachIndexed { i, (f, s) -> assertEquals("el fotograma $i ha cambiado", s, sum(f)) }
+        } finally { m.close() } }
     @Test fun cambiosRapidos() = player { pb -> repeat(12) { i -> on { pb.start(play(if (i % 2 == 0) Mode.LIVE else Mode.VOD, if (i % 2 == 0) "vivo.ts" else "peli.mkv")) }; Thread.sleep(60L * (i % 4)) }
         until("el último") { pb.state == PState.PLAYING && pb.duration > 15_000 }; on { pb.stop(); assertEquals(PState.IDLE, pb.state); assertNull(pb.play) } }
 

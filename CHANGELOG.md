@@ -2,6 +2,16 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.10.0
+
+### Nuevo
+
+- Control parental: un PIN de cuatro cifras para bloquear grupos, canales o Ajustes.
+- Perfil infantil: solo ve los grupos que elijas y pide el PIN para salir.
+- Los perfiles se pueden desactivar en Ajustes.
+- Con tus propias claves gratuitas de TMDB, OMDb y OpenSubtitles: imágenes, reparto, notas de IMDb y Rotten Tomatoes, Top 10 de hoy, recomendaciones y subtítulos de internet.
+- Las claves también se pueden poner en la web de la cuenta, y desde allí se quita el PIN si lo olvidas.
+
 ## 2.9.1
 
 ### Arreglado

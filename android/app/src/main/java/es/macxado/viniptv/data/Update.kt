@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import es.macxado.viniptv.BuildConfig
 import es.macxado.viniptv.sys.Host
+import es.macxado.viniptv.sys.IOS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,7 @@ fun newer(a: String, b: String): Boolean {
     return false
 }
 
-private val APPS = setOf("Samsung", "Android", "Android TV", "Windows", "TV")
+private val APPS = setOf("Samsung", "Android", "Android TV", "Windows", "iPhone", "TV")
 /** Notas de una versión (`CHANGELOG.md`) para enseñarlas en la app [me]: sin lo que es solo de otras ni apartados vacíos. Mismas cuentas que `N.text` en `news.js`. */
 fun notesFor(body: String, me: String): String { val out = ArrayList<String>()
     for (raw in body.lines()) { var l = raw.trim().replace("**", ""); if (l.isEmpty() || "Full Changelog" in l) continue
@@ -89,8 +90,8 @@ class Update(private val host: Host, http: OkHttpClient, private val scope: Coro
         val a = next.firstOrNull() ?: return null; val v = ver(a); val f = a.assets.first { it.name.endsWith(host.packageEnd) }; val sha = f.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase() ?: return null
         return Release(v, joinNotes(next.map { notesFor(it.body.orEmpty(), me()) }), f.browser_download_url, f.size, sha) }
 
-    /** Descarga, comprueba e instala. Si ya estaba descargada, solo instala. */
-    fun install() { val r = found ?: return; if (state == S.LOADING) return; file?.takeIf { state == S.READY && it.exists() }?.let { return hand(it) }
+    /** Descarga, comprueba e instala. Si ya estaba descargada, solo instala. En iPhone una app no puede instalar otra: se abre la descarga. */
+    fun install() { val r = found ?: return; if (IOS) { host.open(r.url); return }; if (state == S.LOADING) return; file?.takeIf { state == S.READY && it.exists() }?.let { return hand(it) }
         state = S.LOADING; part = 0f; error = ""
         job = scope.launch { try {
             val f = runInterruptible(Dispatchers.IO) { fetch(r) }; file = f; state = S.READY; hand(f)

@@ -40,7 +40,7 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
     private val key = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private var sock: ServerSocket? = null
     /** Direcciones que se pueden pedir. Solo las de la emisión en curso: no sirve para llegar a ninguna otra. */
-    private val byId = object : LinkedHashMap<String, String>(256, .75f, true) { override fun removeEldestEntry(e: Map.Entry<String, String>) = size > 4000 }
+    private val byId = LinkedHashMap<String, String>()          // la última usada, al final: al llenarse sale la primera
     private val ids = HashMap<String, String>(); private var seq = 0
     private val calls = ConcurrentHashMap.newKeySet<Call>(); private val files = ConcurrentHashMap<String, Call>()
     @Volatile private var ua = ""; @Volatile private var cookie = ""; @Volatile private var cut: Cutter? = null; @Volatile private var turn = 0
@@ -49,7 +49,7 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
     /** Peticiones del receptor desde la última apertura. Si no llega ninguna, algo en la red las corta. */
     @Volatile var hits = 0; private set
 
-    @Synchronized fun port(): Int { sock?.let { if (!it.isClosed) return it.localPort }
+    fun port(): Int = synchronized(this) { sock?.let { if (!it.isClosed) return it.localPort }
         val s = (PORTS + 0).firstNotNullOf { p -> runCatching { ServerSocket(p, 32) }.getOrNull() }; sock = s
         thread(name = "emision", isDaemon = true) { while (!s.isClosed) { val c = runCatching { s.accept() }.getOrNull() ?: continue; thread(name = "emision-c", isDaemon = true) { c.use { runCatching { serve(it) } } } } }
         return s.localPort }
@@ -57,7 +57,7 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
     /** Suelta la conexión con el proveedor. */
     fun reset() { turn++; cut?.close(); cut = null; calls.forEach { it.cancel() }; calls.clear(); files.clear(); synchronized(byId) { byId.clear(); ids.clear() }; trouble = null; hits = 0 }
 
-    private fun id(u: String) = synchronized(byId) { ids[u]?.takeIf { it in byId } ?: "${++seq}".also { byId[it] = u; ids[u] = it; if (ids.size > 9000) ids.values.retainAll(byId.keys) } }
+    private fun id(u: String) = synchronized(byId) { ids[u]?.takeIf { it in byId } ?: "${++seq}".also { if (byId.size >= 4000) byId.remove(byId.keys.first()); byId[it] = u; ids[u] = it; if (ids.size > 9000) ids.values.retainAll(byId.keys) } }
     fun path(u: String) = "/$key/u/${id(u)}"
 
     /** Prepara una emisión. [at] y [dur] solo cuentan en un archivo MPEG-TS, donde el punto de entrada se calcula por tamaño. */
@@ -127,7 +127,7 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
         if (verb == "OPTIONS") return answer(o, 204, 0); if (verb != "GET" && verb != "HEAD") return answer(o, 405, 0)
         hits++; val body = verb == "GET"
         if (p[2] == "c") return own(o, p[3], body)
-        val u = synchronized(byId) { byId[p[3].substringBefore('.')] } ?: return answer(o, 404, 0)
+        val u = synchronized(byId) { val k = p[3].substringBefore('.'); byId.remove(k)?.also { byId[k] = it } } ?: return answer(o, 404, 0)
         relay(o, p[3], u, h["range"]?.takeIf { it.startsWith("bytes=") }, body)
     }
     /** Trozos hechos aquí. */

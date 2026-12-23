@@ -77,6 +77,7 @@ internal fun Tab.icon(): ImageVector = when (this) { Tab.LIVE -> Icons.Rounded.L
         }
         // Fuera de lo que se desenfoca: en Windows la hoja va en la misma ventana.
         val over = m.full && m.pb.play != null; if (!m.tv) { if (PC && over) OnVideo { SheetHost(m.sheet, true) { m.sheet = null } } else SheetHost(m.sheet) { m.sheet = null } }
+        if (!m.tv) PinHost(m)
         if (m.intro && !m.pipMode && !LocalClockStill) Intro { m.intro = false }
     } }
 } }
@@ -93,7 +94,7 @@ private val backProgress = mutableFloatStateOf(0f)
         if (m.store.settings.playlists.isEmpty()) Welcome(m, wide) else Main(m, wide, twoPane, libs, search)
         AnimatedContent(m.pages.lastOrNull(), Modifier.fillMaxSize().then(if (m.pages.isEmpty()) Modifier else Modifier.graphicsLayer { val k = backProgress.floatValue; scaleX = 1f - k * .1f; scaleY = 1f - k * .1f; translationX = k * 24.dp.toPx(); shape = androidx.compose.foundation.shape.RoundedCornerShape((k * 32).dp); clip = k > 0f }),
             transitionSpec = { if (targetState != null) (slideInHorizontally(spatial) { it / 4 } + fadeIn(fx)) togetherWith fadeOut(fx) else fadeIn(fx) togetherWith (slideOutHorizontally(spatial) { it / 4 } + fadeOut(fx)) }, label = "pagina") { p ->
-            RollHost(Modifier.fillMaxSize()) { when (p) { is Page.Info -> InfoScreen(m, p, twoPane); is Page.Form -> FormScreen(m, p); is Page.Groups -> GroupsScreen(m, p); is Page.Carta -> CartaScreen(m, p, twoPane); is Page.Past -> PastScreen(m, p, twoPane); Page.Downloads -> DownloadsScreen(m); Page.Link -> LinkScreen(m); else -> {} } }
+            RollHost(Modifier.fillMaxSize()) { when (p) { is Page.Info -> InfoScreen(m, p, twoPane); is Page.Form -> FormScreen(m, p); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, twoPane); is Page.Past -> PastScreen(m, p, twoPane); Page.Downloads -> DownloadsScreen(m); Page.Link -> LinkScreen(m); else -> {} } }
         }
     }
 }
@@ -113,7 +114,7 @@ private val backProgress = mutableFloatStateOf(0f)
             Box(Modifier.weight(1f)) {
                 val nav = if (wide) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (mini) 156.dp else 84.dp)
                 @Composable fun section(t: Tab) = when {
-                    t == Tab.SETTINGS -> SettingsScreen(m, nav)
+                    t == Tab.SETTINGS -> if (m.settingsShut) Box(Modifier.topPadding()) { ShutPane(m, t == m.tab) } else SettingsScreen(m, nav)
                     m.problem.isNotEmpty() && kinds == null -> Box(Modifier.topPadding()) { Blank("No se pudo abrir la lista", m.problem + ".", action = "Reintentar", other = m.offline()) { m.start() } }
                     kinds == null -> Loading(Modifier.fillMaxSize(), logo = true)
                     t == Tab.LIVE -> LiveScreen(m, twoPane, nav)

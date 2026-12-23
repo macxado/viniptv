@@ -1,9 +1,12 @@
 package es.macxado.viniptv.data
 
+import es.macxado.viniptv.sys.IOS
 import es.macxado.viniptv.sys.PC
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import java.io.FilterInputStream
 import java.io.IOException
@@ -19,14 +22,17 @@ interface Net {
     suspend fun <T> stream(url: String, ua: String, prog: ((Long, Long) -> Unit)? = null, read: (InputStream) -> T): T
     /** Un trozo de un archivo, sin descargar el resto. Vacío si el servidor no sabe servir trozos. */
     suspend fun part(url: String, ua: String, from: Long, max: Int): ByteArray = ByteArray(0)
+    /** Consulta a un servicio con sus cabeceras; con [body], como POST de JSON. */
+    suspend fun ask(url: String, headers: Map<String, String> = emptyMap(), body: String? = null): String = throw NetError("Sin conexión")
 }
 suspend fun Net.text(url: String, ua: String) = stream(url, ua) { it.readBytes().toString(Charsets.UTF_8) }
 
 /** El «Predeterminado» de los ajustes. Sin la palabra «Windows»: los cortafuegos de algunos proveedores la rechazan con un 403, como si fuera un navegador. */
-val DEFAULT_UA = if (PC) "VINIPTV/1.0" else "VINIPTV/1.0 (Android)"
+val DEFAULT_UA = if (PC || IOS) "VINIPTV/1.0" else "VINIPTV/1.0 (Android)"
 
 class HttpNet(client: OkHttpClient) : Net {
     private val http = client.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+    private val ask = client.newBuilder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private val quick = client.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
 
     override suspend fun part(url: String, ua: String, from: Long, max: Int): ByteArray = runInterruptible(Dispatchers.IO) {
@@ -41,6 +47,12 @@ class HttpNet(client: OkHttpClient) : Net {
                 out.copyOf(n)
             }
         } catch (e: InterruptedIOException) { call.cancel(); throw e }
+    }
+
+    override suspend fun ask(url: String, headers: Map<String, String>, body: String?): String = runInterruptible(Dispatchers.IO) {
+        val req = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) }; if (body != null) post(body.toRequestBody("application/json".toMediaType())) }.build()
+        try { ask.newCall(req).execute().use { r -> val t = r.body.string(); if (!r.isSuccessful) throw NetError("El servicio respondió HTTP ${r.code}", r.code); t } }
+        catch (e: NetError) { throw e } catch (e: java.net.SocketTimeoutException) { throw NetError("El servicio no respondió a tiempo", -1) } catch (e: InterruptedIOException) { throw e } catch (e: IOException) { throw NetError("No se pudo conectar") }
     }
 
     override suspend fun <T> stream(url: String, ua: String, prog: ((Long, Long) -> Unit)?, read: (InputStream) -> T): T = runInterruptible(Dispatchers.IO) {

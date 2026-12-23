@@ -21,7 +21,7 @@ import es.macxado.viniptv.sys.*
 
 /** Lo guardado en este dispositivo. No necesita conexión ni que la lista esté abierta. */
 @Composable fun DownloadsScreen(m: AppModel) {
-    val dl = m.dl; val all = dl.all; val tv = LocalTv.current; val ls = rememberLazyListState(); val going = all.filter { !it.done }; val films = all.filter { it.done && it.kind == MOVIE }.sortedByDescending { it.at }
+    val dl = m.dl; val all = m.downloads; val tv = LocalTv.current; val ls = rememberLazyListState(); val going = all.filter { !it.done }; val films = all.filter { it.done && it.kind == MOVIE }.sortedByDescending { it.at }
     val shows = all.filter { it.done && it.kind == SERIES }.groupBy { it.list + "/" + it.it.id }.values.sortedByDescending { l -> l.maxOf { it.at } }.map { l -> dl.episodes(l[0].list, l[0].it.id).filter { it.done } }
     val free = remember(all.size, all.count { it.done }) { dl.free }; val queued = going.any { it.state == DlState.QUEUED }; val stopped = going.filter { it.state != DlState.QUEUED }
     Column(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.page()).topPadding().padding(top = if (tv) 14.dp else 0.dp).padding(horizontal = if (tv) 28.dp else 0.dp)) {

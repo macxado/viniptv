@@ -4,6 +4,7 @@ import android.util.JsonReader
 import android.util.JsonToken
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +37,7 @@ data class Attempt(val url: String, val hls: Boolean = false, val srv: String = 
 data class Copy(val list: Playlist, val ch: Channel)
 
 /** Origen de datos: la misma interfaz para Xtream Codes y M3U. */
-class Source(private val store: Store, private val net: Net) {
+class Source(private val store: Store, private val net: Net, val guard: Parental = Parental(store)) {
     var playlist by mutableStateOf<Playlist?>(null); private set
     var live by mutableStateOf<LiveData?>(null); private set
     var byKey = emptyMap<String, Channel>(); private set
@@ -54,7 +55,31 @@ class Source(private val store: Store, private val net: Net) {
         val pins = store.user.pins.filter { it !in at } + ks.take(maxOf(n, 0)); if (pins.sumOf { it.toByteArray().size + 4 } > 60_000) return false
         store.updateUser { it.copy(pins = pins) }; return true
     }
-    fun shown(kind: String, l: List<Group>) = store.user.hidden.let { h -> if (h.isEmpty()) l else l.filter { gkey(kind, it) !in h } }
+    fun shown(kind: String, l: List<Group>) = if (!kid && store.user.hidden.isEmpty()) l else l.filter { sees(gkey(kind, it)) }
+
+    /* Qué deja ver el perfil infantil y qué está bloqueado con PIN. Las claves de grupo son las de [gkey]. */
+    val kid get() = store.settings.run { pid in kids }
+    private val allow get() = store.settings.run { allowed(pid, playlist?.id.orEmpty()) }
+    private val locks get() = if (guard.on) store.settings.locks[playlist?.id].orEmpty() else emptySet()
+    /** Ni oculto ni fuera de lo permitido en un perfil infantil. */
+    fun sees(key: String) = key !in store.user.hidden && (!kid || key in allow)
+    fun locked(key: String) = "g/$key" in locks
+    /** Bloqueado y sin abrir con el PIN: lo que hay dentro no sale en ninguna otra parte. */
+    fun closed(key: String) = locked(key) && !guard.free("g/$key")
+    /** El bloqueo que hay que abrir para ver el canal, o nulo. */
+    fun lockOf(c: Channel): String? = locks.let { l -> if (l.isEmpty()) null else ("c/" + c.k).takeIf { it in l } ?: ("g/" + c.g).takeIf { it in l } }
+    /** Canal que se puede poner sin preguntar nada. */
+    fun free(c: Channel) = (!kid || c.g in allow) && lockOf(c)?.let(guard::free) != false
+    /** Cambia con todo lo anterior: sirve de clave para rehacer las listas. */
+    val view: Any by derivedStateOf { listOf(store.user.hidden, if (kid) allow else null, locks, guard.open, guard.grants) }
+    private val places = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>(); private var placed by mutableIntStateOf(0)
+    private val sorts get() = kid || locks.isNotEmpty()
+    /** Grupo de una película o serie. Lo que llega de otros dispositivos no lo trae: se busca en el catálogo, solo si hace falta para saber si se puede ver. */
+    suspend fun place(kind: String, x: VodItem): String { if (x.g.isNotEmpty() || !sorts) return x.g; val p = playlist ?: return ""
+        val m = places[kind] ?: try { vodItems(kind, null).let { l -> withContext(Dispatchers.Default) { l.associate { it.id to it.g } } } } catch (e: java.io.IOException) { return "" }
+        if (playlist?.id == p.id && !places.containsKey(kind)) { places[kind] = m; placed++ }; return m[x.id].orEmpty() }
+    /** Favoritos, a medias y descargas en un perfil infantil: solo lo que está en un grupo permitido. Mientras no se sepa, no se enseña. */
+    fun seesItem(kind: String, x: VodItem): Boolean { if (!kid) return true; placed; return "$kind/" + x.g.ifEmpty { places[kind]?.get(x.id).orEmpty() } in allow }
     private val mem = HashMap<String, List<VodItem>>()
 
     fun ua(p: Playlist?) = p?.ua?.ifEmpty { null } ?: store.settings.ua.ifEmpty { DEFAULT_UA }
@@ -174,7 +199,7 @@ class Source(private val store: Store, private val net: Net) {
         byKey = d.chans.associateBy { it.k }
         raw = d.groups.mapNotNull { g -> cnt[g.id]?.let { g.copy(c = it) } }
         if (playlist?.id != p.id) tech = store.load(p.id + "-tecnica", techs).orEmpty()
-        store.openUser(p.id); playlist = p; live = d; mem.clear()
+        store.openUser(p.id); playlist = p; live = d; mem.clear(); places.clear()
     }
 
     /** Abre lo guardado; devuelve si toca actualizar. */
@@ -187,7 +212,7 @@ class Source(private val store: Store, private val net: Net) {
     /** [h]: horas; -1, al abrir la app; 0, solo a mano. */
     fun old(h: Int, t: Long, opening: Boolean = false) = if (h < 0) opening else h > 0 && System.currentTimeMillis() - t > h * 3_600_000L
     /** La lista tiene canales con programas anteriores. */
-    val hasPast by derivedStateOf { live?.chans.orEmpty().any { it.a > 0 } }
+    val hasPast by derivedStateOf { live?.chans.orEmpty().any { it.a > 0 && (!kid || it.g in allow) } }
     fun close() { playlist = null; live = null; raw = emptyList(); byKey = emptyMap() }
     /** La lista guardada cambió sin volver a descargarla (por ejemplo, el formato que funciona). */
     fun touch(p: Playlist) { if (playlist?.id == p.id) playlist = p; store.savePlaylist(p) }
@@ -195,13 +220,16 @@ class Source(private val store: Store, private val net: Net) {
     fun channels(gid: String): List<Channel> {
         val l = live?.chans.orEmpty(); val u = store.user
         return when (gid) {
-            ALL -> if (u.hidden.isEmpty()) l else l.filter { it.g !in u.hidden }
-            FAV -> u.fav.mapNotNull { byKey[it] }
-            RECENT -> u.recent.mapNotNull { byKey[it] }
-            PAST -> l.filter { it.a > 0 && it.g !in u.hidden }
-            else -> l.filter { it.g == gid }
+            ALL -> closedGroups().let { no -> if (no.isEmpty()) l else l.filter { it.g !in no } }
+            FAV -> mine(u.fav); RECENT -> mine(u.recent)
+            PAST -> closedGroups().let { no -> l.filter { it.a > 0 && it.g !in no } }
+            else -> if (closed(gid) || kid && gid !in allow) emptyList() else l.filter { it.g == gid }
         }
     }
+
+    private fun mine(l: List<String>) = l.mapNotNull { byKey[it]?.takeIf { c -> !kid || c.g in allow } }
+    /** Grupos de canales que no salen en «Todos»: ocultos, no permitidos o bloqueados. */
+    fun closedGroups(): Set<String> = if (!kid && store.user.hidden.isEmpty() && locks.isEmpty()) emptySet() else raw.mapNotNullTo(HashSet()) { g -> g.id.takeIf { !sees(it) || closed(it) } }
 
     /* ---- Direcciones ---- */
     private fun path(p: Playlist, kind: String, rest: String, srv: String = base(p)) = srv + "/" + kind + "/" + enc(p.user) + "/" + enc(p.pass) + "/" + rest
@@ -275,22 +303,23 @@ class Source(private val store: Store, private val net: Net) {
         val key = vodKey(p, kind, if (cat == null) "todo2" else "c$cat".takeIf { p.xtream } ?: cat)
         synchronized(mem) { mem[key] }?.let { return it }
         val hit = store.get(key, VodCache.serializer())
-        val l = if (hit != null && (!p.xtream || fresh(hit.t))) hit.d else {
+        val l = if (hit != null && (!p.xtream || fresh(hit.t))) (if (p.xtream) hit.d else vodCats(kind).firstOrNull { it.id == cat }?.n.orEmpty().let { n -> hit.d.map { it.copy(g = n) } }) else {       // en una M3U el grupo es su nombre
             if (!p.xtream) return emptyList()
-            rows(p, if (kind == MOVIE) "get_vod_streams" else "get_series", if (cat == null) "" else "&category_id=" + enc(cat)) { r, _ -> slim(kind, r) }
+            rows(p, if (kind == MOVIE) "get_vod_streams" else "get_series", if (cat == null) "" else "&category_id=" + enc(cat)) { r, _ -> slim(kind, r, cat) }
                 .also { store.put(key, VodCache.serializer(), VodCache(System.currentTimeMillis(), it)) }
         }
         synchronized(mem) { mem[key] = l }
         return l
     }
     /** Catálogo entero sin los grupos ocultos, para buscar. */
-    suspend fun findable(kind: String): List<VodItem> { val h = store.user.hidden
-        if (h.none { it.startsWith("$kind/") }) return vodItems(kind, null)
-        return if (playlist?.xtream == true) vodItems(kind, null).filter { "$kind/${it.g}" !in h } else shown(kind, vodCats(kind)).flatMap { vodItems(kind, it.id) } }
-    private fun slim(kind: String, r: Map<String, String>): VodItem? {
+    suspend fun findable(kind: String): List<VodItem> { val all = vodItems(kind, null)
+        if (!kid && (store.user.hidden + locks.map { it.removePrefix("g/") }).none { it.startsWith("$kind/") }) return all
+        val ok = HashMap<String, Boolean>(); return all.filter { x -> ok.getOrPut(x.g) { "$kind/${x.g}".let { sees(it) && !closed(it) } } } }
+    /** [cat]: la categoría por la que se ha preguntado; un título puede estar en varias. */
+    private fun slim(kind: String, r: Map<String, String>, cat: String?): VodItem? {
         val id = r[if (kind == MOVIE) "stream_id" else "series_id"]?.ifEmpty { null } ?: return null
         val y = if (kind == MOVIE) r["year"] else r["releaseDate"] ?: r["release_date"]
-        return VodItem("x$id", r["name"].orEmpty().trim(), id, web(r[if (kind == MOVIE) "stream_icon" else "cover"]), r["rating"]?.toFloatOrNull() ?: 0f, if (kind == MOVIE) r["container_extension"]?.ifEmpty { null } ?: "mp4" else "", y.orEmpty().take(4), g = r["category_id"].orEmpty())
+        return VodItem("x$id", r["name"].orEmpty().trim(), id, web(r[if (kind == MOVIE) "stream_icon" else "cover"]), r["rating"]?.toFloatOrNull() ?: 0f, if (kind == MOVIE) r["container_extension"]?.ifEmpty { null } ?: "mp4" else "", y.orEmpty().take(4), g = cat ?: r["category_id"].orEmpty())
     }
 
     suspend fun detail(kind: String, it: VodItem): Detail {
@@ -305,7 +334,7 @@ class Source(private val store: Store, private val net: Net) {
         if (kind == MOVIE) {
             val r = api(p, "get_vod_info", "&vod_id=" + it.i).obj(); val f = r?.get("info").obj(); val d = r?.get("movie_data")
             return Detail(f.str("plot", "description"), f.str("genre"), f.str("cast", "actors"), f.str("director"), f.str("releasedate", "release_date").ifEmpty { it.y }.take(4),
-                (f.str("duration_secs").toLongOrNull() ?: 0) * 1000, back(f?.get("backdrop_path")), web(f.str("movie_image")).ifEmpty { it.l }, d.str("container_extension"), f.str("rating").toFloatOrNull() ?: it.r, tech = told(f), yt = ytId(f.str("youtube_trailer", "trailer")))
+                (f.str("duration_secs").toLongOrNull() ?: 0) * 1000, back(f?.get("backdrop_path")), web(f.str("movie_image")).ifEmpty { it.l }, d.str("container_extension"), f.str("rating").toFloatOrNull() ?: it.r, tech = told(f), yt = ytId(f.str("youtube_trailer", "trailer")), tmdb = f.str("tmdb_id", "tmdb"))
         }
         val r = api(p, "get_series_info", "&series_id=" + it.i).obj(); val f = r?.get("info").obj(); val eps = ArrayList<Episode>()
         r?.get("episodes").items().forEach { l ->
@@ -315,7 +344,7 @@ class Source(private val store: Store, private val net: Net) {
                 eps += Episode("e" + e.str("id"), s, n, t.ifEmpty { "Episodio $n" }, path(p, "series", e.str("id") + "." + e.str("container_extension").ifEmpty { "mp4" }), inf.str("plot"), web(inf.str("movie_image")), (inf.str("duration_secs").toLongOrNull() ?: 0) * 1000, tech = told(inf))
             }
         }
-        return Detail(f.str("plot"), f.str("genre"), f.str("cast"), "", f.str("releaseDate", "release_date").ifEmpty { it.y }.take(4), 0, back(f?.get("backdrop_path")), web(f.str("cover")).ifEmpty { it.l }, "", f.str("rating").toFloatOrNull() ?: it.r, seasons(eps), yt = ytId(f.str("youtube_trailer", "trailer")))
+        return Detail(f.str("plot"), f.str("genre"), f.str("cast"), "", f.str("releaseDate", "release_date").ifEmpty { it.y }.take(4), 0, back(f?.get("backdrop_path")), web(f.str("cover")).ifEmpty { it.l }, "", f.str("rating").toFloatOrNull() ?: it.r, seasons(eps), yt = ytId(f.str("youtube_trailer", "trailer")), tmdb = f.str("tmdb_id", "tmdb"))
     }
     /** Datos técnicos que da el panel; muchos no dan ninguno. */
     private fun told(i: JsonObject?): Tech? {

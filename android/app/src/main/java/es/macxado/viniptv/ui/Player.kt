@@ -55,11 +55,25 @@ val ASPECTS = listOf("fit" to "Original", "zoom" to "Ampliar sin deformar", "fil
 
 internal fun picture(m: AppModel) { val cur = m.pb.aspect ?: m.store.settings.aspect; m.sheet = Sheet("Imagen", ASPECTS.map { (k, n) -> Option(n, on = k == cur) { m.pb.aspect = k } }) }
 internal fun tracks(m: AppModel, k: Int) {
-    val l = m.pb.list(k); val audio = k == AUDIO
-    if (l.isEmpty()) return m.say(if (audio) "Esta emisión no informa de pistas de audio" else "Esta emisión no tiene subtítulos")
-    val o = l.map { t -> Option(t.label, t.info, t.on && (audio || m.pb.subsOn)) { m.pb.select(t) } }
-    m.sheet = Sheet(if (audio) "Audio" else "Subtítulos", if (audio) o else listOf(Option("Desactivados", on = !m.pb.subsOn) { m.pb.subsOff() }) + o)
+    val l = m.pb.list(k); val audio = k == AUDIO; val net = !audio && m.extra.osub && m.pb.play?.vod != null
+    if (l.isEmpty() && !net) return m.say(if (audio) "Esta emisión no informa de pistas de audio" else "Esta emisión no tiene subtítulos")
+    val own = m.netSub?.takeIf { m.subOn }
+    val o = l.map { t -> Option(t.label, t.info, t.on && (audio || m.pb.subsOn && own == null)) { if (!audio) m.netSub = null; m.pb.select(t) } }
+    m.sheet = Sheet(if (audio) "Audio" else "Subtítulos", if (audio) o else listOf(Option("Desactivados", on = !m.pb.subsOn && own == null) { m.netSub = null; m.pb.subsOff() }) + o +
+        (if (own != null) listOf(Option(langName(own.hit.lang).ifEmpty { own.hit.lang }, "De internet", true) {}, Option("Ajustar el tiempo", secs(own.shift)) { shiftSub(m, own) }) else emptyList()) + (if (net) listOf(Option(if (own != null) "Buscar otros en internet" else "Buscar en internet") { m.findSubs() }) else emptyList()))
 }
+
+private fun secs(ms: Long) = if (ms == 0L) "En hora" else (if (ms > 0) "+" else "−") + rating(kotlin.math.abs(ms) / 1000f) + " s"
+/** Se queda abierto para ir probando. */
+private fun shiftSub(m: AppModel, s: NetSub) { fun go(d: Long) { s.shift += d; m.later { kotlinx.coroutines.delay(30); shiftSub(m, s) } }
+    m.sheet = Sheet("Ajustar el tiempo", listOf(Option("Salen antes de tiempo", "+0,5 s") { go(500) }, Option("Salen tarde", "−0,5 s") { go(-500) }, Option("Volver al original") { s.shift = 0 }, Option("Listo", main = true)), "Ahora: " + secs(s.shift)) }
+
+/** Subtítulos de internet sobre el vídeo, a la medida de la ventana. */
+@Composable fun SubText(m: AppModel, modifier: Modifier) { val s = m.netSub?.takeIf { m.subOn } ?: return; var t by remember(s) { mutableStateOf("") }
+    LaunchedEffect(s) { while (true) { t = s.at(m.pb.exact()); kotlinx.coroutines.delay(100) } }
+    if (t.isEmpty()) return
+    BoxWithConstraints(modifier, contentAlignment = Alignment.BottomCenter) { val size = with(androidx.compose.ui.platform.LocalDensity.current) { minOf(maxWidth * .034f, maxHeight * .062f).coerceAtLeast(9.dp).toSp() }
+        Text(t, Modifier.padding(horizontal = maxWidth * .08f, vertical = maxHeight * .06f), Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = type.titleMediumEmphasized.copy(fontSize = size, lineHeight = size * 1.28f, shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 2f), 8f))) } }
 
 /** El gesto principal: círculo cuando espera, cuadrado redondeado mientras suena. */
 @Composable internal fun PlayButton(s: PState, click: () -> Unit) {
@@ -71,7 +85,7 @@ internal fun tracks(m: AppModel, k: Int) {
 }
 
 @Composable internal fun ZapList(m: AppModel, now: Long, close: () -> Unit) {
-    val cur = m.pb.play?.channel?.k; val l = remember(m.gid, m.src.live) { m.zap.ifEmpty { m.src.channels(Source.ALL) } }; val i = l.indexOfFirst { it.k == cur }; val st = rememberLazyListState((i - 1).coerceAtLeast(0))
+    val cur = m.pb.play?.channel?.k; val l = remember(m.gid, m.src.live, m.src.view) { m.zap.ifEmpty { m.src.channels(Source.ALL) } }; val i = l.indexOfFirst { it.k == cur }; val st = rememberLazyListState((i - 1).coerceAtLeast(0))
     Surface(Modifier.fillMaxHeight().width(380.dp).float(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp), null, dense = true), color = Color.Transparent, contentColor = color.onSurface) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

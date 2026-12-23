@@ -13,19 +13,25 @@
     zap.i = at;
   };
   zap.name = function () { var g = F.src.liveGroups().filter(function (x) { return x.id === zap.gid; })[0]; return g ? g.n : 'Canales'; };
+  /* Abre un grupo; si está bloqueado, cuando se escriba el PIN. El que se deja se vuelve a cerrar */
+  F.openGroup = function (g, then) { var k = 'g/' + g.id; if (F.src.closed(g.id)) F.pin.ask(k, 'Este grupo está bloqueado.', go); else go(); function go() { F.pin.leave(k); then(); } };
+  /* Al cambiar de canal se saltan los bloqueados: el PIN se escribe eligiéndolos en la lista */
+  function nextFree(l, i, d) { var n = l.length, k, j; for (k = 1; k <= n; k++) { j = ((i + d * k) % n + n) % n; if (F.src.free(l[j])) return j; } return -1; }
   function playing(c) { return pl.mode === 'live' && pl.item && c && pl.item.k === c.k; }
 
+  /* Candado o estrella: comparten sitio, y el candado manda */
+  function marks(n, c) { var k = !F.src.free(c); F.show(n.lk, k); F.show(n.fv, !k && F.isFav(c)); }
   F.groupList = function (o) {
-    return new ui.VList({ x: o.x, y: o.y, w: o.w, h: o.h, ih: o.ih || 74, gap: o.gap, cls: 'grp' + (o.cls ? ' ' + o.cls : ''), make: function (n) { n.ic = el('span'); n.n = el('div', 'n cut'); n.k = el('div', 'k dim'); add(n, n.ic, n.n, n.k); },
-      fill: function (n, g) { F.clear(n.ic); F.toggle(n, 'ic', !!g.ic); if (g.ic) n.ic.appendChild(ui.icon(g.ic)); n.n.textContent = g.n; n.k.textContent = g.c === undefined ? '' : F.num(g.c); F.toggle(n, 'act', g.id === o.active()); } });
+    return new ui.VList({ x: o.x, y: o.y, w: o.w, h: o.h, ih: o.ih || 74, gap: o.gap, cls: 'grp' + (o.cls ? ' ' + o.cls : ''), make: function (n) { n.ic = el('span'); n.n = el('div', 'n cut'); n.k = el('div', 'k dim'); n.lk = ui.lock(); add(n, n.ic, n.n, n.k, n.lk); },
+      fill: function (n, g) { var lk = !!o.shut && o.shut(g); F.show(n.lk, lk); F.show(n.k, !lk); F.clear(n.ic); F.toggle(n, 'ic', !!g.ic); if (g.ic) n.ic.appendChild(ui.icon(g.ic)); n.n.textContent = g.n; n.k.textContent = g.c === undefined ? '' : F.num(g.c); F.toggle(n, 'act', g.id === o.active()); } });
   };
   /* Panel de grupos con las medidas del menú principal: tan alto como haga falta, hasta seis filas, y centrado */
-  function groupMenu(active) { return F.groupList({ x: 23, y: 164, w: 496, h: 552, ih: 92, gap: 8, cls: 'mn', active: active }); }
+  function groupMenu(active, shut) { return F.groupList({ x: 23, y: 164, w: 496, h: 552, ih: 92, gap: 8, cls: 'mn', active: active, shut: shut || function (g) { return F.src.closed(g.id); } }); }
   function fitTo(box, list, head, ih) { var n = Math.min(list.fit, list.items.length), h = head + n * ih + 24; list.el.style.height = n * ih + 'px'; box.style.height = h + 'px'; box.style.top = Math.round((1080 - h) / 2) + 'px'; }
   function countOf(l) { return l.items.length > l.fit ? F.num(l.i + 1) + ' de ' + F.num(l.items.length) : ''; }
   /* Panel que se abre a la izquierda en Directo, Películas y Series. Va fuera de «s.body»: al abrirse solo se desenfoca lo de detrás */
-  F.groupPanel = function (s, out, active) {
-    var o = {}, veil = el('div', 'fill over'), gp = el('div', 'groups pn'), h = el('h2', 'cut'), c = el('div', 'pos'), gl = o.list = groupMenu(active);
+  F.groupPanel = function (s, out, active, shut) {
+    var o = {}, veil = el('div', 'fill over'), gp = el('div', 'groups pn'), h = el('h2', 'cut'), c = el('div', 'pos'), gl = o.list = groupMenu(active, shut);
     function show(on) { gp.classList.remove('swp'); if (!on && s.over) { ui.bye(veil); ui.bye(gp); } F.show(gp, on); F.show(veil, on); s.over = on ? gp : null; ui.rail.away(on); ui.soft(); }
     add(gp, h, c, gl.el); add(out, s.body, veil, gp); F.show(veil, false); F.show(gp, false);
     o.count = function () { c.textContent = countOf(gl); };
@@ -60,8 +66,8 @@
   F.isFav = function (c) { return F.store.user(F.src.pl.id).fav.indexOf(c.k) >= 0; };
   F.showProg = function (c, p) {
     var o = [], live = p[0] <= Date.now() && p[1] > Date.now();
-    if (live) o.push({ n: 'Ver ahora', act: function () { pl.live(F.src.pl, c); F.app.go('play'); } });
-    if (F.src.canArchive(c, p)) o.push({ n: live ? 'Ver desde el principio' : 'Ver programa', act: function () { F.playArchive(c, p); } });
+    if (live) o.push({ n: 'Ver ahora', act: function () { F.pin.channel(c, function () { pl.live(F.src.pl, c); F.app.go('play'); }); } });
+    if (F.src.canArchive(c, p)) o.push({ n: live ? 'Ver desde el principio' : 'Ver programa', act: function () { F.pin.channel(c, function () { F.playArchive(c, p); }); } });
     o.push({ n: 'Cerrar' });
     ui.choose(p[2], o, F.dayName(p[0]) + ', ' + F.time(p[0]) + ' a ' + F.time(p[1]) + '. ' + (p[3] || ''));
   };
@@ -101,16 +107,16 @@
     hours.appendChild(nowp); add(e, pv, info, clock, hours);
     for (i = 0; i < ROWS; i++) {
       var r = el('div', 'row'); r.style.top = (RY + i * RH) + 'px';
-      r.c = el('div', 'chn'); r.no = el('div', 'no'); r.lg = ui.logo(); r.nm = el('div', 'nm two'); r.fv = ui.star(); r.mk = el('div', 'mk'); r.g = el('div');
-      add(r.c, r.lg, r.fv, r.nm, r.mk, r.no); add(r, r.c, r.g); e.appendChild(r); rows.push(r);
+      r.c = el('div', 'chn'); r.no = el('div', 'no'); r.lg = ui.logo(); r.nm = el('div', 'nm two'); r.fv = ui.star(); r.lk = ui.lock(); r.mk = el('div', 'mk'); r.g = el('div');
+      add(r.c, r.lg, r.fv, r.lk, r.nm, r.mk, r.no); add(r, r.c, r.g); e.appendChild(r); rows.push(r);
     }
     e.appendChild(none);
     /* Lista y cuadrícula: mismo hueco que la guía */
     function near(c, now) { var l = progs(c), k; for (k = 0; k < l.length; k++) if (l[k][0] > now) return l[k]; return null; }
-    function tile(n) { n.lg = ui.logo(); n.fv = ui.star(); n.no = el('div', 'no'); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); n.nx = el('div', 'nx cut dim'); add(n, n.lg, n.fv, n.no, n.nm, n.pg, n.b, n.nx); }
+    function tile(n) { n.lg = ui.logo(); n.lk = ui.lock(); n.fv = ui.star(); n.no = el('div', 'no'); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); n.nx = el('div', 'nx cut dim'); add(n, n.lg, n.fv, n.lk, n.no, n.nm, n.pg, n.b, n.nx); }
     function fill(n, c) {
       var now = Date.now(), p = F.epg.at(c, now), x = near(c, now), on = !!playing(c);
-      ui.setLogo(n.lg, c.l, c.n); ui.setOn(n.no, on); F.show(n.fv, F.isFav(c)); n.nm.textContent = c.n; F.toggle(n, 'play', on);
+      ui.setLogo(n.lg, c.l, c.n); ui.setOn(n.no, on); marks(n, c); n.nm.textContent = c.n; F.toggle(n, 'play', on);
       n.pg.textContent = p ? p[2] : F.epg.loading(c) ? 'Cargando guía…' : 'Sin información'; F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%';
       n.nx.textContent = x ? F.time(x[0]) + '  ' + x[2] : '';
     }
@@ -152,7 +158,7 @@
       for (j = 0; j < ROWS; j++) {
         var r = rows[j], c = v ? null : zap.list[top + j]; F.show(r, !!c); if (!c) continue;
         var on = top + j === zap.i, foc = on && zone === 'grid';
-        ui.setOn(r.no, !!playing(c)); F.show(r.fv, F.isFav(c)); r.nm.textContent = c.n; ui.setLogo(r.lg, c.l, c.n);
+        ui.setOn(r.no, !!playing(c)); marks(r, c); r.nm.textContent = c.n; ui.setLogo(r.lg, c.l, c.n);
         if (r.a !== !!c.a) { r.a = !!c.a; F.toggle(r, 'na', !r.a); F.clear(r.mk); if (c.a) r.mk.appendChild(ui.icon('back')); }
         F.toggle(r, 'play', !!playing(c)); F.toggle(r.c, 'sel', foc && !col); F.toggle(r.c, 'soft', on && !(foc && !col));
         F.clear(r.g);
@@ -181,7 +187,8 @@
       var t = { idle: 'Elige un canal', opening: 'Abriendo ' + (pl.item ? pl.item.n : '') + '…', buffering: 'Cargando…', retry: pl.err + '. Reintentando…', error: pl.err }[pl.state];
       F.show(msg, !!t && pl.state !== 'buffering'); msg.textContent = t || '';
     }
-    function tune(c, full) {
+    function tune(c, full) { F.pin.channel(c, function () { put(c, full); }); }
+    function put(c, full) {
       if (!playing(c) || pl.state === 'error' || pl.state === 'idle') pl.live(F.src.pl, c); else full = true;
       if (full || F.store.set().okFull) F.app.go('play'); else draw();
     }
@@ -191,7 +198,7 @@
       zone = 'groups'; gm.open(F.src.pl.name, g, at); draw();
     }
     function closeGroups() { zone = 'grid'; gm.close(); draw(); }
-    function pick(g) { if (g.id === 'past') { closeGroups(); return F.openCarta(); } zap.group(g.id); top = Math.max(0, zap.i - 2); col = 0; w0 = base(); closeGroups(); }
+    function pick(g) { if (g.id === 'past') { closeGroups(); return F.openCarta(); } F.openGroup(g, function () { zap.group(g.id); top = Math.max(0, zap.i - 2); col = 0; w0 = base(); closeGroups(); }); }
     function shift(p) { var n = Date.now(); if (p[0] <= n && p[1] > n) { w0 = base(); ft = n; return; } if (p[0] < w0) w0 = Math.floor(p[0] / HALF) * HALF; else if (p[0] >= w0 + SPAN - HALF) w0 = Math.floor(p[0] / HALF) * HALF - HALF / 2; ft = Math.max(p[0], w0) + 1; }
 
     function menu(c) {
@@ -200,12 +207,13 @@
       if (zap.gid === 'fav') { if (at > 0) o.push({ n: 'Subir en la lista', act: mv(-1) }); if (at >= 0 && at < u.fav.length - 1) o.push({ n: 'Bajar en la lista', act: mv(1) }); }
       if (c.a) o.push({ n: 'Ver programas anteriores', act: function () { F.showArchive(c); } });
       var p = sel(c); if (p) o.push({ n: 'Detalles del programa', act: function () { F.showProg(c, p); } });
+      if (!F.src.kid()) o.push(F.pin.option('c/' + c.k, function () { zap.group(zap.gid, c.k); draw(); }));
       o.push({ n: 'Cambiar la vista', v: F.VCH.filter(function (x) { return x[0] === F.store.set().vch; })[0][1], act: function () { F.chooseView('vch', F.VCH, function () { col = 0; w0 = base(); top = Math.max(0, zap.i - 2); draw(); }); } });
       ui.choose(c.n, o);
     }
     function gmenu(g) {
-      if (/^(fav|recent|past|\*)$/.test(g.id)) return;
-      ui.choose(g.n, [{ n: 'Ocultar este grupo', act: function () { F.grp.hide([g.id], true); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puedes mostrarlo en Ajustes'); } }, { n: 'Gestionar grupos', act: function () { F.app.go('groups', { kind: 'live' }); } }, { n: 'Cancelar' }]);
+      if (/^(fav|recent|past|\*)$/.test(g.id) || F.src.kid()) return;
+      ui.choose(g.n, [F.pin.option('g/' + g.id, function () { if (F.src.closed(zap.gid)) zap.group('*'); openGroups(); }), { n: 'Ocultar este grupo', act: function () { F.grp.hide([g.id], true); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puedes mostrarlo en Ajustes'); } }, { n: 'Gestionar grupos', act: function () { F.app.go('groups', { kind: 'live' }); } }, { n: 'Cancelar' }]);
     }
 
     s.key = function (k) {
@@ -255,9 +263,11 @@
       gm.close(); zone = 'grid'; col = 0; w0 = base();
       pl.rect(136, PY, 640, 360);
       if (!F.src.pl) return;
-      if (a.fresh || s.src !== F.src.live) { s.src = F.src.live; var last = F.store.last(F.src.pl.id); zap.group(zap.gid, last); if (!zap.list.length) zap.group('*', last); }
+      if (a.fresh || s.src !== F.src.live) { s.src = F.src.live; var last = F.store.last(F.src.pl.id); zap.group(F.src.closed(zap.gid) ? '*' : zap.gid, last); if (!zap.list.length) zap.group('*', last); }
+      else if (s.sign !== F.grp.sign()) { var had = cur(); zap.group(F.src.closed(zap.gid) ? '*' : zap.gid, had && had.k); }      // se ha ocultado, bloqueado o abierto algo
+      s.sign = F.grp.sign();
       top = Math.max(0, zap.i - 2);
-      if (pl.mode !== 'live') { if (pl.mode) pl.stop(); if (F.store.set().resumeLast && F.store.last(F.src.pl.id) && cur() && cur().k === F.store.last(F.src.pl.id)) pl.live(F.src.pl, cur()); }
+      if (pl.mode !== 'live') { if (pl.mode) pl.stop(); if (F.store.set().resumeLast && F.store.last(F.src.pl.id) && cur() && cur().k === F.store.last(F.src.pl.id) && F.src.free(cur())) pl.live(F.src.pl, cur()); }
       status(); draw();
     };
     s.leave = function (to) { if (to !== 'play') pl.stop(); };
@@ -265,7 +275,8 @@
     function act() { return F.app.screen === s; }
     F.on('epg', function () { if (act()) draw(); });
     F.on('player', function () { if (act()) { status(); draw(); } });
-    F.on('user', function () { if (act()) { var c = cur(); zap.group(zap.gid, c && c.k); draw(); } });
+    /* Un perfil infantil recién puesto deja de ver lo que no es suyo */
+    F.on('user', function () { if (act()) { var c = cur(); if (pl.mode === 'live' && F.src.kid() && !F.src.free(pl.item)) pl.stop(); zap.group(F.src.closed(zap.gid) ? '*' : zap.gid, c && c.k); draw(); } });
     F.on('source', function () { if (act()) { var c = cur(); s.src = F.src.live; zap.group(zap.gid, c && c.k); draw(); } });
     return s;
   };
@@ -291,8 +302,8 @@
     var state = el('div', 'state'), stx = el('div'), subs = el('div', 'subs'); state.appendChild(stx);
     var side = el('div', 'side'), sh = el('h2', 'cut'), sp = el('div', 'pos');
     var cl = new ui.VList({ x: 24, y: 96, w: 752, h: 880, ih: 97, gap: 3, cls: 'chr',
-      make: function (n) { n.no = el('div', 'no'); n.lg = ui.logo(); n.fv = ui.star(); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); add(n, n.no, n.lg, n.fv, n.nm, n.pg, n.b); },
-      fill: function (n, c) { var now = Date.now(), p = F.epg.at(c, now); ui.setOn(n.no, !!playing(c)); F.show(n.fv, F.isFav(c)); ui.setLogo(n.lg, c.l, c.n); n.nm.textContent = c.n; n.pg.textContent = p ? p[2] : ''; F.toggle(n, 'one', !p); F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%'; F.toggle(n, 'play', !!playing(c)); } });
+      make: function (n) { n.no = el('div', 'no'); n.lg = ui.logo(); n.fv = ui.star(); n.lk = ui.lock(); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); add(n, n.no, n.lg, n.fv, n.lk, n.nm, n.pg, n.b); },
+      fill: function (n, c) { var now = Date.now(), p = F.epg.at(c, now); ui.setOn(n.no, !!playing(c)); marks(n, c); ui.setLogo(n.lg, c.l, c.n); n.nm.textContent = c.n; n.pg.textContent = p ? p[2] : ''; F.toggle(n, 'one', !p); F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%'; F.toggle(n, 'play', !!playing(c)); } });
     var gl = groupMenu(function () { return zap.gid; });
     add(side, sh, sp, cl.el, gl.el); add(e, subs, osd, state, side);
 
@@ -408,21 +419,42 @@
       F.media.account(j.pl).then(open); setTimeout(open, 2500);
     }
     function tracks(k) {
-      var l = pl.tracks(k), o, au = k === 'AUDIO';
-      if (!l.length) return ui.toast(au ? 'Esta emisión no informa de pistas de audio' : 'Esta emisión no tiene subtítulos de texto');
-      o = l.map(function (t, i) { return { n: F.langName(t.lang) || 'Pista ' + (i + 1), v: t.info, cur: au ? t.on : pl.subOn && pl.subId === t.id, act: function () { if (au) { if (!pl.setAudio(t.id)) ui.toast('La TV no pudo cambiar el audio'); } else { pl.subId = t.id; if (!pl.setSub(t.id)) ui.toast('La TV no pudo activar los subtítulos'); } } }; });
-      if (!au) o.unshift({ n: 'Desactivados', cur: !pl.subOn, act: function () { pl.setSub(null); } });
+      var l = pl.tracks(k), o, au = k === 'AUDIO', net = !au && mode === 'vod' && F.extra.osub() && pl.item.meta;
+      if (!l.length && !net) return ui.toast(au ? 'Esta emisión no informa de pistas de audio' : 'Esta emisión no tiene subtítulos de texto');
+      o = l.map(function (t, i) { return { n: F.langName(t.lang) || 'Pista ' + (i + 1), v: t.info, cur: au ? t.on : !ns && pl.subOn && pl.subId === t.id, act: function () { if (!au) noNet(); if (au) { if (!pl.setAudio(t.id)) ui.toast('La TV no pudo cambiar el audio'); } else { pl.subId = t.id; if (!pl.setSub(t.id)) ui.toast('La TV no pudo activar los subtítulos'); } } }; });
+      if (!au) o.unshift({ n: 'Desactivados', cur: !pl.subOn && !ns, act: function () { noNet(); pl.setSub(null); } });
+      if (net) { o.push({ n: 'Buscar en internet', v: ns ? 'En uso' : '', cur: !!ns, act: findSubs }); if (ns) o.push({ n: 'Ajustar el tiempo', v: shiftText(), act: shift }); }
       ui.choose(au ? 'Audio' : 'Subtítulos', o);
+    }
+    /* Subtítulos de OpenSubtitles: valen para el vídeo con el que se descargaron */
+    var ns = null, nT = 0;
+    function noNet() { ns = null; clearInterval(nT); subs.textContent = ''; }
+    function shiftText() { return !ns || !ns.d ? 'Sin ajuste' : (ns.d > 0 ? '+' : '−') + (Math.abs(ns.d) / 1000).toFixed(1).replace('.', ',') + ' s'; }
+    function paintSub() { if (!ns || ns.id !== (pl.item && pl.item.id)) return noNet(); var t = F.extra.subAt(ns.l, pl.time() - ns.d); if (t !== ns.was) subs.textContent = ns.was = t; }
+    function shift() {
+      if (!ns) return; var o; function by(n) { return function () { ns.d += n; paintSub(); shift(); }; }
+      o = ui.choose('Ajustar el tiempo', [{ n: 'Más tarde', v: '+0,5 s', act: by(500) }, { n: 'Antes', v: '−0,5 s', act: by(-500) }, { n: 'Más tarde', v: '+5 s', act: by(5000) }, { n: 'Antes', v: '−5 s', act: by(-5000) }, { n: 'Sin ajuste', act: function () { ns.d = 0; paintSub(); } }], 'Ahora: ' + shiftText() + '.'); return o;
+    }
+    function findSubs() {
+      var it = pl.item, wait = true, w; if (!it || !it.meta) return;
+      w = ui.choose('Subtítulos de internet', [{ n: 'Cancelar', act: function () { wait = false; } }], 'Buscando…', function () { wait = false; });
+      F.extra.subs(it.meta.kind, it.meta.it, it.ep).then(function (l) {
+        if (!wait || !act() || pl.item !== it) return; ui.pop(w); if (!l.length) return ui.toast('No hay subtítulos en español ni en inglés');
+        ui.choose('Subtítulos de internet', l.map(function (h) { return { n: h.n || 'Sin nombre', v: [F.langName(h.lang), h.auto ? 'automático' : '', h.deaf ? 'para sordos' : ''].filter(Boolean).join(', '), cur: !!ns && ns.h === h.id, act: function () {
+          ui.toast('Descargando…'); F.extra.sub(h).then(function (x) { if (pl.item !== it) return; pl.setSub(null); ns = { id: it.id, h: h.id, l: x, d: 0, was: '' }; clearInterval(nT); nT = setInterval(paintSub, 200); ui.toast('Subtítulos puestos'); }, bad);
+        } }; }));
+      }, function (e) { if (!wait) return; ui.pop(w); bad(e); });
+      function bad(e) { F.log('OpenSubtitles', e); ui.toast(e.status === 401 || e.status === 403 ? 'OpenSubtitles no acepta tu clave' : e.message); }
     }
     function pos() { sp.textContent = countOf(panel === 'list' ? cl : gl); }
     function fitSide() { var g = panel === 'groups'; F.toggle(side, 'gr', g); fitTo(side, g ? gl : cl, g ? 164 : 96, g ? 92 : 97); pos(); }
     function openList() { if (!zap.list.length) zap.group('*'); sh.textContent = zap.name(); var at = zap.i; zap.list.forEach(function (c, i) { if (playing(c)) at = i; }); show('list'); cl.set(zap.list, at); cl.focus(true); fitSide(); }
     function openGroups() { var g = F.src.liveGroups(), at = 0; g.forEach(function (x, i) { if (x.id === zap.gid) at = i; }); sh.textContent = F.src.pl.name; show('groups'); gl.set(g, at); gl.focus(true); fitSide(); }
-    function tune(c, i) { zap.i = i; clearTimeout(s.zt); pl.live(F.src.pl, c); begin(); }
+    function tune(c, i) { F.pin.channel(c, function () { zap.i = i; clearTimeout(s.zt); pl.live(F.src.pl, c); begin(); }); }
     /* El cambio espera un instante para poder pasar varios canales seguidos. */
     function step(d) {
       var n = zap.list.length; if (!n) return;
-      zap.i = (zap.i + d + n) % n; var c = zap.list[zap.i];
+      n = nextFree(zap.list, zap.i, d); if (n < 0) return; zap.i = n; var c = zap.list[n];
       pl.item = c; show('osd'); clearTimeout(s.zt); s.zt = setTimeout(function () { lag = false; pl.live(F.src.pl, c); buildActs(); }, 350);
     }
 
@@ -460,7 +492,7 @@
         if (k === 'up') L.move(-1); else if (k === 'down') L.move(1); else if (k === 'chup') L.page(-1); else if (k === 'chdn') L.page(1);
         else if (k === 'back' || (k === 'right' && panel === 'list')) show(null);
         else if (panel === 'list') { var c = cl.cur(); if (k === 'left') openGroups(); else if (k === 'ok' && c) { if (playing(c) && pl.state !== 'error') show(null); else tune(c, cl.i); } else if (k === 'hold' && c) { F.toggleFav(c); cl.draw(); } }
-        else if (k === 'ok' || k === 'right') { if (gl.cur().id === 'past') return F.openCarta(); zap.group(gl.cur().id); if (!zap.list.length) ui.toast('Este grupo está vacío'); else openList(); }
+        else if (k === 'ok' || k === 'right') { if (gl.cur().id === 'past') return F.openCarta(); F.openGroup(gl.cur(), function () { zap.group(gl.cur().id); if (!zap.list.length) ui.toast('Este grupo está vacío'); else openList(); }); }
         return pos();
       }
       if (live && F.digits(k, function (f) { zap.group(zap.list.indexOf(f) < 0 ? '*' : zap.gid, f.k); tune(f, zap.i); })) return;
@@ -499,16 +531,16 @@
       var st = pl.state, t = st === 'opening' && !live ? 'Abriendo…' : st === 'buffering' ? 'Cargando…' : st === 'retry' ? pl.err + '. Reintento ' + pl.tries + ' de ' + (pl.max - 1) : st === 'error' ? pl.err + '. Pulsa OK para reintentar.' : '';
       F.show(state, !!t); stx.textContent = t;
     }
-    function begin() { mode = pl.mode; live = mode === 'live'; target = null; lag = false; subs.textContent = ''; fa.cur = null; focus = live ? null : 'seek'; buildActs(); show('osd'); focus = live ? null : 'seek'; status(); }
+    function begin() { mode = pl.mode; live = mode === 'live'; target = null; lag = false; noNet(); fa.cur = null; focus = live ? null : 'seek'; buildActs(); show('osd'); focus = live ? null : 'seek'; status(); }
     s.enter = function () { pl.rect(0, 0, 1920, 1080); begin(); };
-    s.leave = function () { F.toggle(document.body, 'hudon', false); clearInterval(secT); clearTimeout(hideT); clearTimeout(seekT); clearTimeout(s.zt); if (live && pl.job && pl.item !== pl.job.item) pl.live(F.src.pl, pl.item); };
+    s.leave = function () { F.toggle(document.body, 'hudon', false); clearInterval(secT); noNet(); clearTimeout(hideT); clearTimeout(seekT); clearTimeout(s.zt); if (live && pl.job && pl.item !== pl.job.item) pl.live(F.src.pl, pl.item); };
     s.tick = function () { if (panel === 'osd') draw(); else if (panel === 'list') cl.draw(); };
     function act() { return F.app.screen === s; }
     var saved = 0;
     F.on('time', function (t) { if (!act()) return; if (panel === 'osd' && !live) draw(); if (mode === 'vod' && Date.now() - saved > 10000) { saved = Date.now(); save(); } });
     F.on('epg', function () { if (act()) { if (panel === 'osd') draw(); else if (panel === 'list') cl.draw(); } });
     F.on('tracks', function () { if (act() && panel === 'osd') draw(); });
-    F.on('sub', function (t) { subs.textContent = t; });
+    F.on('sub', function (t) { if (!ns) subs.textContent = t; });
     F.on('park', function () { if (act()) save(); });
     F.on('player', function (st) {
       if (!act()) return; status();

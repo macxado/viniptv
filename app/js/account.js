@@ -4,11 +4,14 @@
   var el = F.el, add = F.add, ui = F.ui;
 
   F.newProfile = function (done) {
+    if (F.src.kid()) F.pin.ask(F.pin.free(F.pin.SET) ? F.pin.SET : '', 'Para añadir un perfil.', function () { make(done); }); else make(done);
+  };
+  function make(done) {
     ui.prompt('Nombre del perfil', '', '', function (v) {
       if (!v) return; var used = F.store.set().profs.map(function (p) { return p.c; }), c = 0; while (c < ui.TINTS.length - 1 && used.indexOf(c) >= 0) c++;
       var p = F.store.addProfile(v.slice(0, 24), c); ui.rail.refresh(); done(p);
     });
-  };
+  }
 
   F.screens.who = function () {
     var s = { who: true }, e = s.el = el('div', 'screen who bg'), panel = el('div', 'panel'), box = el('div', 'faces'), fa = new ui.Focus(box), boot, w = ui.mark('icon', 74);
@@ -16,12 +19,12 @@
     function tile(face, name, act) { var n = el('div', 'fc f'); add(n, face, el('span', 'cut', name)); n.act = act; box.appendChild(n); return n; }
     function build() {
       var S = F.store.set(); F.clear(box); fa.cur = null;
-      S.profs.forEach(function (p) { var n = tile(ui.pcard(p), p.n, function () { F.app.profile(p.id); }); if (p.id === S.pid) fa.cur = n; });
+      S.profs.forEach(function (p) { var n = tile(ui.pcard(p), p.n, function () { F.app.profile(p.id); }); if (F.pin.on() && S.shut[p.id]) { var lk = ui.lock(); F.show(lk, true); n.appendChild(lk); } if (p.id === S.pid) fa.cur = n; });
       if (S.profs.length < 8) { var m = el('div', 'face pcard plus', '+'); tile(m, 'Añadir', function () { F.newProfile(function (p) { F.app.profile(p.id); }); }); }
       F.toggle(panel, 'many', box.children.length > 6); fa.on();
     }
     s.enter = function (a) { boot = !!a.boot; build(); };
-    s.key = function (k) { if (k === 'back') return boot ? F.app.askExit() : F.app.go(F.src.pl && F.src.live.length ? 'tv' : 'settings'); fa.key(k); };
+    s.key = function (k) { if (k === 'back') return boot ? F.app.askExit() : F.app.go(F.src.pl && F.src.live && F.src.live.length ? 'tv' : 'settings'); fa.key(k); };
     F.on('sync', function () { if (F.app.screen === s && !ui.modal()) build(); });
     return s;
   };
@@ -52,7 +55,7 @@
           return F.sync.join(r.token, r.correo).then(function () {
             ui.toast('Conectada como ' + r.correo); if (me !== run) return;
             if (!F.store.active()) return F.app.go('welcome');
-            if (F.store.set().profs.length > 1) F.app.go('who', { boot: true }); else F.app.start();
+            if (F.store.many()) F.app.go('who', { boot: true }); else F.app.start();
           });
         }).catch(function (x) { if (me !== run) return; if (miss > 4 || F.sync.on()) { F.log('Conectar la cuenta', x); fail(x.message + '.'); } else wait(me, key, miss + 1); });
       }, 2500);

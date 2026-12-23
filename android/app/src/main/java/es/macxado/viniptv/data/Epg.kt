@@ -142,7 +142,7 @@ class Xmltv(chans: List<Channel>, days: Int, private val off: Long, now: Long = 
         val s = PushbackInputStream(s0, 2); val b = ByteArray(2); val got = s.read(b).coerceAtLeast(0); s.unread(b, 0, got)
         val gz = got == 2 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte()
         val r = (if (gz) GZIPInputStream(s, 65536) else s).reader(Charsets.UTF_8); val buf = StringBuilder(); val c = CharArray(65536)
-        while (true) { val k = r.read(c); if (k < 0) break; buf.append(c, 0, k); scan(buf) }
+        while (true) { val k = r.read(c); if (k < 0) break; buf.appendRange(c, 0, k); scan(buf) }
         raw.forEach { (k, l) -> map[k] = close(l) }
         return this
     }

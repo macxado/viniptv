@@ -1,10 +1,6 @@
 package es.macxado.viniptv.sys
 
-import android.app.Activity
-import android.content.Context
-import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -12,14 +8,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -29,45 +19,25 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.media3.ui.SubtitleView
-import androidx.media3.ui.compose.PlayerSurface
-import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import es.macxado.viniptv.*
 import es.macxado.viniptv.data.*
 import kotlinx.coroutines.delay
 import es.macxado.viniptv.ui.*
 
-/** Vídeo real. En la vista previa va en TextureView para poder recortar esquinas; a pantalla completa, en SurfaceView. */
-@Composable fun VideoBox(m: AppModel, modifier: Modifier, full: Boolean) = BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
-    val p = m.pb.player ?: return@BoxWithConstraints; val v = m.pb.size; val mode = if (full && !m.pipMode) m.pb.aspect ?: m.store.settings.aspect else "fit"
-    val ar = if (v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 16 / 9f; val box = maxWidth / maxHeight
-    val byWidth = if (mode == "zoom") ar < box else ar > box
-    val s = when { mode == "fill" -> Modifier.fillMaxSize(); byWidth -> Modifier.requiredSize(maxWidth, maxWidth / ar); else -> Modifier.requiredSize(maxHeight * ar, maxHeight) }
-    val sv = full || LocalTv.current       // en la tele, siempre SurfaceView: una sola superficie para vista previa y pantalla completa
-    key(sv) { PlayerSurface(p, s.onGloballyPositioned { if (!m.pipMode) { val b = it.boundsInWindow(); m.videoAt = androidx.compose.ui.unit.IntRect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()) } }, if (sv) SURFACE_TYPE_SURFACE_VIEW else SURFACE_TYPE_TEXTURE_VIEW) }
-    if (!m.pb.shown) Box(Modifier.fillMaxSize().background(Color.Black))
-    if (m.pb.subsOn) { val cues = m.pb.cues.cues; AndroidView({ SubtitleView(it).apply { setUserDefaultStyle(); setUserDefaultTextSize() } }, Modifier.fillMaxSize(), update = { it.setCues(cues) }) }
-}
+/* El reproductor táctil: Android y iPhone. Lo que cada uno hace a su manera (vídeo, volumen y brillo) está en VideoBox.kt. */
 
 @Composable fun PlayerScreen(m: AppModel) {
     val p = m.pb.play ?: return; val pb = m.pb; val live = p.mode == Mode.LIVE; val now = rememberNow()
     var hud by remember { mutableStateOf(true) }; var list by remember { mutableStateOf(false) }; var touch by remember { mutableIntStateOf(0) }; var scrub by remember { mutableStateOf<Float?>(null) }
     var gauge by remember { mutableStateOf<Triple<Boolean, Float, Long>?>(null) }; var jumped by remember { mutableIntStateOf(0) }
-    val ctx = LocalContext.current; val act = ctx as? Activity
+    val dials = rememberDials()
     LaunchedEffect(touch, hud, pb.state, scrub == null, m.sheet) { if (hud && !pb.cast.on && pb.state == PState.PLAYING && scrub == null && m.sheet == null) { delay(4000); hud = false } }
     LaunchedEffect(p.name, p.vod?.id) { hud = true; touch++ }
     LaunchedEffect(gauge) { if (gauge != null) { delay(900); gauge = null } }
@@ -79,16 +49,15 @@ import es.macxado.viniptv.ui.*
         // Zona de gestos: un toque muestra los mandos, dos saltan, y deslizar por los lados cambia brillo y volumen.
         Box(Modifier.fillMaxSize().semantics { contentDescription = "Vídeo"; onClick("Mostrar u ocultar los mandos") { hud = !hud; true } }
             .pointerInput(live) { detectTapGestures(onDoubleTap = { o -> val dir = if (o.x > size.width / 2) 1 else -1; if (!live) { pb.skip(dir); jumped = dir } else hud = !hud }) { if (list) list = false else { hud = !hud; poke() } } }
-            .pointerInput(act) {
-                val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager; var vol = true; var v = 0f; var at = -1f; val top = 48.dp.toPx(); var skip = false
+            .pointerInput(dials) {
+                var vol = true; var v = 0f; var at = -1f; val top = 48.dp.toPx(); var skip = false
                 detectVerticalDragGestures({ o ->
                     at = -1f; skip = o.y < top || o.y > size.height - top; vol = o.x > size.width / 2
-                    v = if (vol) am?.let { it.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / it.getStreamMaxVolume(AudioManager.STREAM_MUSIC) } ?: 0f
-                    else act?.window?.attributes?.screenBrightness?.takeIf { it >= 0 } ?: .5f
+                    v = if (vol) dials.volume else dials.light
                 }) { _, dy ->
                     if (pb.cast.on) { if (vol && !skip) { if (at < 0) at = pb.cast.volume; at = (at - dy / (size.height * .7f)).coerceIn(0f, 1f); pb.cast.loud(at); gauge = Triple(true, at, System.nanoTime()) } }
                     else if (!skip) { v = (v - dy / (size.height * .7f)).coerceIn(0f, 1f)
-                        if (vol) am?.setStreamVolume(AudioManager.STREAM_MUSIC, (v * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) + .5f).toInt(), 0) else act?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = v.coerceAtLeast(.02f) } }
+                        if (vol) dials.volume = v else dials.light = v
                         gauge = Triple(vol, v, System.nanoTime()) }
                 }
             })
@@ -141,7 +110,7 @@ import es.macxado.viniptv.ui.*
                 if ((p.channel?.a ?: 0) > 0) RoundIcon(Icons.Rounded.EventRepeat, "Programas anteriores", tint = white) { m.showArchive(p.channel!!) }
                 if (p.channel != null) RoundIcon(Icons.AutoMirrored.Rounded.ViewList, "Lista de canales", tint = white) { openList() }
                 if (!pb.cast.on) RoundIcon(Icons.Rounded.GraphicEq, "Audio", tint = white) { tracks(m, AUDIO) }
-                if (!pb.cast.on) RoundIcon(if (pb.subsOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", tint = white) { tracks(m, TEXT) }
+                if (!pb.cast.on) RoundIcon(if (pb.subsOn || m.subOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", tint = white) { tracks(m, TEXT) }
                 if (live) RoundIcon(Icons.Rounded.SwapHoriz, "Emisiones alternativas", tint = white) { m.chooseCopy() }
                 CastButton(m, white)
                 if (!pb.cast.on) RoundIcon(Icons.Rounded.AspectRatio, "Imagen", tint = white) { picture(m) }

@@ -68,7 +68,7 @@ fun unent(s0: String): String {
         val e = m.groupValues[1]
         if (e[0] == '#') {
             val c = if (e[1] == 'x' || e[1] == 'X') e.drop(2).toIntOrNull(16) else e.drop(1).toIntOrNull()
-            if (c != null && c > 0 && Character.isValidCodePoint(c)) String(Character.toChars(c)) else ""
+            if (c != null && c > 0 && Character.isValidCodePoint(c)) Character.toChars(c).concatToString() else ""
         } else when (e) { "amp" -> "&"; "lt" -> "<"; "gt" -> ">"; "quot" -> "\""; "apos" -> "'"; "nbsp" -> " "; else -> m.value }
     }
 }
@@ -91,16 +91,16 @@ fun langName(c: String?): String { val x = c.orEmpty().lowercase().substringBefo
 object Log {
     private val lines = ArrayDeque<String>()
     private val HIDE = listOf(
-        Regex("(username|password)=[^&\\s]*", RegexOption.IGNORE_CASE) to "$1=…",
+        Regex("(username|password|api_key|apikey)=[^&\\s]*", RegexOption.IGNORE_CASE) to "$1=…",
         Regex("/(live|movie|series|timeshift)/[^/\\s]+/[^/\\s]+/") to "/$1/…/…/",
         Regex("(https?://[^/\\s]+)/[^/\\s]+/[^/\\s]+/(\\d+)") to "$1/…/…/$2",
     )
     fun clean(s: String) = HIDE.fold(s) { a, (r, w) -> r.replace(a, w) }
-    @Synchronized fun add(what: String, e: Throwable? = null) {
+    fun add(what: String, e: Throwable? = null) = synchronized(this) {
         val s = clean(what + (e?.let { " — " + (it.message ?: it.javaClass.simpleName) } ?: ""))
         lines.addFirst(time(System.currentTimeMillis()) + "  " + s)
         while (lines.size > 60) lines.removeLast()
         android.util.Log.i("viniptv", s)
     }
-    @Synchronized fun all() = lines.toList()
+    fun all() = synchronized(this) { lines.toList() }
 }

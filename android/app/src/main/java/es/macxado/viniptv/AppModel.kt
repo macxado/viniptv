@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import es.macxado.viniptv.data.*
 import es.macxado.viniptv.sys.Host
+import es.macxado.viniptv.sys.IOS
 import es.macxado.viniptv.sys.PC
 import androidx.compose.ui.unit.IntRect
 import kotlinx.coroutines.CancellationException
@@ -30,8 +31,12 @@ sealed interface Page {
     data class Pair(val list: Playlist?) : Page
     /** Conectar este aparato a la cuenta. */
     data object Link : Page
-    /** Ocultar, ordenar y renombrar grupos. */
-    data class Groups(val kind: String) : Page
+    /** Ocultar, ordenar y renombrar grupos. Con [who], los que puede ver ese perfil infantil; con [lock], los bloqueados con PIN. */
+    data class Groups(val kind: String, val who: String = "", val lock: Boolean = false) : Page
+    /** Claves de TMDB, OMDb y OpenSubtitles. */
+    data object Keys : Page
+    /** Lo que hay en la lista de un actor o director. */
+    class Cast(val who: Person) : Page { var hits by mutableStateOf<List<Fav>?>(null); var last = "" }
     /** TV a la carta: canales con programas anteriores, por grupos. [back]: se vuelve de un canal y hay que dejar el foco en él. */
     class Carta : Page { var cat by mutableStateOf(Source.ALL); var last by mutableStateOf(""); var back = false; val grid = androidx.compose.foundation.lazy.grid.LazyGridState() }
     /** Programas anteriores de un canal. [back]: cuántos días atrás. Recuerda dónde estaba al volver del reproductor ([play]). */
@@ -43,16 +48,24 @@ data class Option(val label: String, val value: String = "", val on: Boolean = f
 /** Hoja inferior con opciones. Una sola pieza para elegir, confirmar y ver detalles. */
 data class Sheet(val title: String, val options: List<Option> = emptyList(), val sub: String = "", val body: String = "", val facts: List<Pair<String, String>> = emptyList())
 
+/** El PIN que se está pidiendo o, con [fresh], creando. */
+class PinAsk(val key: String, val why: String, val fresh: Boolean, val then: () -> Unit)
+/** Subtítulos bajados de internet para lo que se está viendo ([vid]). [shift]: milisegundos que se retrasan. */
+class NetSub(val vid: String, val hit: SubHit, val lines: List<SubLine>) { var shift by mutableStateOf(0L); fun at(ms: Long): String { val t = ms - shift; val i = lines.binarySearchBy(t) { it.from }.let { if (it < 0) -it - 2 else it }; return (i downTo maxOf(0, i - 2)).mapNotNull { lines.getOrNull(it)?.takeIf { l -> t < l.to } }.reversed().joinToString("\n") { it.text } } }
+
 class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet(http), val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
-    val store = Store(dir, scope); val src = Source(store, net); val epg = Epg(store, src, net, scope)
+    val store = Store(dir, scope); val guard = Parental(store, scope); val src = Source(store, net, guard); val extra = Extra(store, src, net); val epg = Epg(store, src, net, scope)
     val pb = Playback(host, store, http, scope)
     val dl = Downloads(host, store, src, http, scope, File(dir, "descargas"))
 
     val sync = Sync(store, src, http, scope, device = host.device) { did -> if (did.open) reopen() else if (did.epg && src.playlist != null) scope.launch { epg.restart() } }
-    val update = Update(host, http, scope, { if (PC) "Windows" else if (tv) "Android TV" else "Android" })
+    val update = Update(host, http, scope, { if (PC) "Windows" else if (IOS) "iPhone" else if (tv) "Android TV" else "Android" })
     /** «¿Quién está viendo?» a la vista. */
     var choosing by mutableStateOf(false)
-    var tab by mutableStateOf(Tab.LIVE); val pages = mutableStateListOf<Page>()
+    private var tabNow by mutableStateOf(Tab.LIVE)
+    /** Al cambiar de sección se cierra lo abierto con el PIN. */
+    var tab: Tab get() = tabNow; set(v) { if (v == tabNow) return; if (kid && tabNow == Tab.SETTINGS) guard.lock() else guard.leave(); tabNow = v; if (src.closed(gidNow)) gidNow = Source.ALL }
+    val pages = mutableStateListOf<Page>()
     var full by mutableStateOf(false); var pipMode by mutableStateOf(false)
     /** Dónde está el vídeo en la ventana: de ahí sale la ventana flotante. */
     var videoAt by mutableStateOf<IntRect?>(null)
@@ -68,7 +81,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val tv get() = when (store.settings.tv) { "on" -> true; "off" -> false; else -> tvDevice }
 
     /* Grupo sobre el que se cambia de canal; lo comparten la guía y el reproductor. */
-    var gid by mutableStateOf(Source.ALL)
+    private var gidNow by mutableStateOf(Source.ALL)
+    var gid: String get() = gidNow; set(v) { if (v != gidNow) { guard.leave("g/$v"); gidNow = v } }
     val zap get() = src.channels(gid)
 
     init {
@@ -84,17 +98,61 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     }
 
     fun say(t: String) { toast = t }
+
+    /* ---- Control parental ---- */
+    val kid get() = src.kid
+    var ask by mutableStateOf<PinAsk?>(null)
+    /** Hace [then] ya o, si [key] está cerrado, cuando se escriba el PIN. */
+    fun asPin(key: String = "", why: String = "", then: () -> Unit) { if (!guard.on || guard.free(key)) then() else ask = PinAsk(key, why, false, then) }
+    fun newPin(then: () -> Unit = {}) { ask = PinAsk("", "", true, then) }
+    /** Ajustes está cerrado: en un perfil infantil siempre; en los demás, si se ha elegido. */
+    val settingsShut get() = guard.on && (kid || store.settings.pinSet) && !guard.free(AJUSTES)
+    fun openSettings() = asPin(AJUSTES, "Ajustes está protegido.") {}
+    /** Elige un grupo de canales; si está bloqueado, con el PIN. */
+    fun pickGid(id: String, then: () -> Unit = {}) { if (!src.locked(id)) { gid = id; then() } else asPin("g/$id", "Este grupo está bloqueado.") { gid = id; then() } }
+    /** Lo mismo con una categoría de películas o series. */
+    fun openCat(key: String, then: () -> Unit) { guard.leave("g/$key"); if (src.locked(key)) asPin("g/$key", "Este grupo está bloqueado.", then) else then() }
+    fun openInfo(kind: String, x: VodItem) { scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { val g = src.place(kind, x); val k = "$kind/$g"; if (kid && !src.seesItem(kind, x)) return@launch say("Este perfil no puede ver «${titleOf(x.n)}»")
+        if (src.locked(k)) asPin("g/$k", "«${titleOf(x.n)}» está en un grupo bloqueado.") { pages += Page.Info(kind, x) } else pages += Page.Info(kind, x) } }
+    private fun pass(c: Channel, then: () -> Unit) { if (kid && !src.sees(c.g)) return; val k = src.lockOf(c); if (k == null || pb.play?.channel?.k == c.k) then() else asPin(k, "«${c.n}» está bloqueado.", then) }
+    fun lockChannel(c: Channel) { val id = src.playlist?.id ?: return; val on = guard.on && "c/${c.k}" in store.settings.locks[id].orEmpty(); setLock(listOf("c/${c.k}"), !on, if (on) "Canal desbloqueado" else "Canal bloqueado") }
+    fun lockGroup(key: String) { val id = src.playlist?.id ?: return; val on = src.locked(key); setLock(listOf("g/$key"), !on, if (on) "Grupo desbloqueado" else "Grupo bloqueado") }
+    /** Cambiar algo del control parental: fuera de Ajustes, el PIN vale para esa vez. */
+    private fun adult(why: String = "", then: () -> Unit) = asPin(if (tab == Tab.SETTINGS) AJUSTES else "", why, then)
+    /** Bloquear también pide el PIN; si aún no hay, se crea. */
+    private fun setLock(keys: List<String>, on: Boolean, done: String) { val id = src.playlist?.id ?: return; val go = { store.update { it.locking(id, keys, on) }; if (src.closed(gidNow)) gidNow = Source.ALL; say(done) }; if (!guard.on) newPin(go) else adult("", go) }
+    fun makeKid(id: String, on: Boolean) { val go = { store.update { it.copy(kids = if (on) it.kids + id else it.kids - id, shut = if (on) it.shut - id else it.shut) }; if (on) pages += Page.Groups(LIVE, id) }
+        if (on && !guard.on) newPin(go) else asPin(AJUSTES, "", go) }
+    fun shutProfile(id: String, on: Boolean) { val go = { store.update { it.copy(shut = if (on) it.shut + id else it.shut - id) } }; if (on && !guard.on) newPin(go) else asPin(AJUSTES, "", go) }
+    /** Desactiva los perfiles en este dispositivo. Si el abierto es infantil, se pasa al primero que no lo sea. */
+    fun useProfiles(on: Boolean) { store.update { it.copy(useProfs = on) }; val s = store.settings; if (!on && kid) s.profs.firstOrNull { it.id !in s.kids }?.let { p -> guard.lock(); store.useProfile(p.id); reopen() } }
+
+    /* ---- Subtítulos de internet ---- */
+    fun later(f: suspend () -> Unit) { scope.launch { f() } }
+    var netSub by mutableStateOf<NetSub?>(null)
+    val subOn get() = netSub.let { it != null && it.vid == pb.play?.vod?.id }
+    fun findSubs() { val v = pb.play?.vod ?: return; say("Buscando subtítulos…"); scope.launch {
+        val l = try { extra.subs(v.kind, v.item, v.ep?.s ?: 0, v.ep?.e ?: 0) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Subtítulos", e); return@launch say(if ((e as? NetError)?.status in setOf(401, 403)) "OpenSubtitles no acepta la clave" else e.message ?: "No se pudo buscar") }
+        if (pb.play?.vod?.id != v.id) return@launch; toast = null; if (l.isEmpty()) return@launch say("No hay subtítulos para este título")
+        sheet = Sheet("Subtítulos de internet", l.map { h -> Option(langName(h.lang).ifEmpty { h.lang } + if (h.deaf) " (para sordos)" else "", h.name, netSub?.takeIf { subOn }?.hit?.id == h.id) { getSub(v.id, h) } }, body = "Elige el que más se parezca al nombre del archivo.") } }
+    private fun getSub(vid: String, h: SubHit) { say("Descargando subtítulos…"); scope.launch {
+        try { val l = extra.sub(h); if (pb.play?.vod?.id == vid) { pb.subsOff(); netSub = NetSub(vid, h, l); toast = null } } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Subtítulos", e); say(e.message ?: "No se pudieron descargar") } } }
     /** El código que ya se estaba confirmando en la web, si no ha caducado. */
     fun linkWait() = store.load("enlace", LinkWait.serializer())?.takeIf { System.currentTimeMillis() - it.at in 0..840_000 }?.code
     fun keepLink(c: LinkCode?) = store.save("enlace", LinkWait.serializer(), LinkWait(c, if (c == null) 0 else System.currentTimeMillis()))
     /** La app vuelve a estar a la vista: se pregunta ya, sin esperar al siguiente turno. */
     val seen = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
-    fun boot() { if (!sync.on && linkWait() != null) pages += Page.Link; if (store.active != null && store.settings.askWho && store.settings.profs.size > 1) choosing = true else start() }
+    fun boot() { if (!sync.on && linkWait() != null) pages += Page.Link; val s = store.settings; if (store.active != null && s.many && (s.askWho || guard.on && s.pid in s.shut)) choosing = true else start() }
     /** La lista o el perfil cambiaron: se vuelve a abrir desde cero. */
     fun reopen() { calm(); pb.stop(); full = false; job?.cancel(); busy = null; src.close(); epg.reset(); if (!choosing) start() }
-    fun profile(id: String) { choosing = false; pages.clear(); store.useProfile(id); tab = Tab.LIVE; reopen() }
+    /** El perfil en uso ya se abrió esta vez, con su PIN si lo pide. */
+    private var entered = false
+    /** Pide el PIN para salir de un perfil infantil y para entrar en los que lo tienen. */
+    fun profile(id: String) { val s = store.settings; val go = { guard.lock(); choosing = false; pages.clear(); store.useProfile(id); tab = Tab.LIVE; entered = true; reopen() }
+        if (id != s.pid && kid || id in s.shut && !(id == s.pid && entered)) { guard.lock(); asPin("", if (id != s.pid && kid) "Para salir de un perfil infantil." else "Este perfil está protegido.", go) } else go() }
+    fun addProfile(n: String) { val go = { profile(store.addProfile(n).id) }; if (kid) adult("Para añadir un perfil.", go) else go() }
     fun dropProfile(id: String) { val on = store.settings.pid == id; store.dropProfile(id); if (on) reopen() }
-    fun joined(mail: String) { say("Conectado como $mail"); pages.clear(); tab = Tab.LIVE; choosing = store.active != null && store.settings.profs.size > 1; reopen() }
+    fun joined(mail: String) { say("Conectado como $mail"); pages.clear(); tab = Tab.LIVE; choosing = store.active != null && store.settings.many; entered = false; reopen() }
     fun start() {
         val p = store.active ?: return; job?.cancel(); problem = ""; busy = "Abriendo «${p.name}»…"
         job = scope.launch {
@@ -106,7 +164,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     }
     private fun opened() {
         epg.reset(); gid = Source.ALL; val p = src.playlist ?: return
-        val c = store.settings.lastCh[ukey(p.id, store.settings.pid)]?.let { src.byKey[it] }
+        val c = store.settings.lastCh[ukey(p.id, store.settings.pid)]?.let { src.byKey[it] }?.takeIf(src::free)
         if (c != null && store.settings.resumeLast && pb.play == null) tune(c)
     }
     /** Se llama cada pocos minutos con la app abierta. A pantalla completa no se descarga nada. */
@@ -120,8 +178,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     private var asked = 0L
     /** Versión nueva por ofrecer. Espera a que no haya nada delante ni un vídeo a pantalla completa (lo mira `Root`). */
     var fresh by mutableStateOf<Release?>(null)
-    val free get() = sheet == null && !full && !pipMode && pages.isEmpty() && !choosing
-    fun offer(r: Release) { sheet = Sheet("Versión ${r.v} disponible", listOf(Option("Descargar e instalar", main = true) { update.install() }, Option("Más tarde") { store.update { it.copy(upSeen = r.v, upAt = System.currentTimeMillis()) } }),
+    val free get() = sheet == null && ask == null && !full && !pipMode && pages.isEmpty() && !choosing
+    fun offer(r: Release) { sheet = Sheet("Versión ${r.v} disponible", listOf(Option(if (IOS) "Descargar" else "Descargar e instalar", main = true) { update.install() }, Option("Más tarde") { store.update { it.copy(upSeen = r.v, upAt = System.currentTimeMillis()) } }),
         "Versión instalada: ${BuildConfig.VERSION_NAME}" + if (r.size > 0) " · ${(r.size + 524_288) / 1_048_576} MB" else "", r.notes) }
     private suspend fun quietRefresh() {
         val p = src.playlist ?: return; updating = true; tried = System.currentTimeMillis()
@@ -153,7 +211,9 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     /** Abre el reproductor. Si una descarga ocupa la única conexión, primero se suelta. */
     private fun begin(p: Play) { val net = p.urls[0].url.startsWith("http", true); val was = opening?.isActive == true; opening?.cancel(); opening = null
         if (net && (dl.hold(true) || was)) { say("Descarga en pausa durante la reproducción"); opening = scope.launch { delay(1200); opening = null; pb.start(p) } } else pb.start(p) }
-    fun tune(c: Channel) {
+    /** [big]: además, a pantalla completa. */
+    fun tune(c: Channel, big: Boolean = false) = pass(c) { put(c); if (big) full = true }
+    private fun put(c: Channel) {
         val p = src.playlist ?: return; if (pb.play?.mode == Mode.LIVE && pb.play?.channel?.k == c.k && pb.play?.via == null && pb.state != PState.ERROR && pb.state != PState.IDLE) return
         begin(Play(Mode.LIVE, p, c.n, c.l, src.liveUrls(p, c), c.ua.ifEmpty { src.ua(p) }, c.ck, c))
         store.updateUser { u -> u.copy(recent = (listOf(c.k) + (u.recent - c.k)).take(40)) }
@@ -179,13 +239,15 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         val c = pb.play?.channel ?: return; var l = zap; var i = l.indexOfFirst { it.k == c.k }
         // En «Recientes» el orden cambia con cada canal: se recorre la lista completa.
         if (i < 0 || gid == Source.RECENT) { l = src.channels(Source.ALL); i = l.indexOfFirst { it.k == c.k } }
-        if (l.isNotEmpty()) tune(l[(i + d + l.size) % l.size])
+        nextFree(l, i, d)?.let { tune(it) }
     }
-    fun playArchive(c: Channel, pr: Programme, start: Long = 0) { val p = src.playlist ?: return
-        begin(Play(Mode.ARCHIVE, p, c.n, c.l, src.archiveUrls(p, c, pr), c.ua.ifEmpty { src.ua(p) }, c.ck, c, pr, start = start)); full = true }
+    /** El canal siguiente que se puede poner sin PIN: al cambiar de canal no se para en los bloqueados. */
+    fun nextFree(l: List<Channel>, i: Int, d: Int): Channel? { if (l.isEmpty()) return null; var k = i; repeat(l.size) { k = (k + d).mod(l.size); if (src.free(l[k])) return l[k] }; return null }
+    fun playArchive(c: Channel, pr: Programme, start: Long = 0) = pass(c) { src.playlist?.let { p ->
+        begin(Play(Mode.ARCHIVE, p, c.n, c.l, src.archiveUrls(p, c, pr), c.ua.ifEmpty { src.ua(p) }, c.ck, c, pr, start = start)); full = true } }
     /** El programa que sigue al que se está viendo. Al llegar al presente se pasa al directo. */
     fun nextProgramme(): Boolean { val p = pb.play ?: return false; val c = p.channel ?: return false; val pr = p.prog ?: return false; val now = System.currentTimeMillis()
-        if (pr.end > now - 60_000) { tune(c); full = true; return true }
+        if (pr.end > now - 60_000) { tune(c, true); return true }
         // Lo pedido lleva unos minutos de más por si el programa se retrasó: el siguiente empieza donde quedó este.
         val over = (pb.position - (pr.end - pr.start)).takeIf { pb.state == PState.ENDED && it in 1..600_000 } ?: 0
         playArchive(c, epg.after(c, pr), over); return true }
@@ -195,7 +257,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     fun showProgramme(c: Channel, p: Programme) {
         val now = System.currentTimeMillis(); val live = p.start <= now && p.end > now
         sheet = Sheet(p.title, buildList {
-            if (live) add(Option("Ver ahora", main = true) { tune(c); full = true })
+            if (live) add(Option("Ver ahora", main = true) { tune(c, true) })
             if (src.canArchive(c, p)) add(Option(if (live) "Ver desde el principio" else "Ver programa", main = !live) { playArchive(c, p) })
             if (c.a > 0 && (pages.lastOrNull() as? Page.Past)?.ch?.k != c.k) add(Option("Programas anteriores", daysText(c)) { showArchive(c) })
         }, "${c.n} · ${dayName(p.start)}, ${time(p.start)}–${time(p.end)}", p.desc)
@@ -217,7 +279,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         epg.at(c, System.currentTimeMillis())?.let { p -> add(Option("Detalles del programa", p.title) { showProgramme(c, p) }) }
         if (c.a > 0) add(Option("Programas anteriores", daysText(c)) { showArchive(c) })
         add(Option("Cambiar la vista", CH_VIEWS.first { it.first == chView(tv) }.second) { chooseChView(tv) })
-        src.groups.firstOrNull { it.id == c.g }?.let { g -> add(Option("Ocultar el grupo", g.n) { store.updateUser { it.copy(hidden = it.hidden + g.id) }; if (gid == g.id) gid = Source.ALL; say("Grupo oculto. Puedes mostrarlo en Ajustes") }) }
+        if (!kid) add(Option(if (guard.on && "c/${c.k}" in store.settings.locks[src.playlist?.id].orEmpty()) "Desbloquear el canal" else "Bloquear con PIN") { lockChannel(c) })
+        if (!kid) src.groups.firstOrNull { it.id == c.g }?.let { g -> add(Option("Ocultar el grupo", g.n) { store.updateUser { it.copy(hidden = it.hidden + g.id) }; if (gid == g.id) gid = Source.ALL; say("Grupo oculto. Puedes mostrarlo en Ajustes") }) }
     }) }
     /** Programas anteriores, por días. En la tele el directo se corta: detrás de la página no se vería. */
     fun showArchive(c: Channel) { if (tv) pb.stop(); full = false; pages.removeAll { it is Page.Past }; pages += Page.Past(c) }
@@ -228,7 +291,9 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     fun isFav(kind: String, x: VodItem) = store.user.vfav.any { it.kind == kind && it.it.id == x.id }
     fun toggleFav(kind: String, x: VodItem) { val on = isFav(kind, x)
         store.updateUser { u -> u.copy(vfav = if (on) u.vfav.filterNot { it.kind == kind && it.it.id == x.id } else listOf(Fav(kind, x.copy(eps = emptyList()))) + u.vfav) }; say(if (on) "Quitado de favoritos" else "Añadido a favoritos") }
-    fun goingOn(kind: String) = store.user.prog.values.filter { it.kind == kind && !it.done }.sortedByDescending { it.at }.distinctBy { it.it.id }
+    fun goingOn(kind: String) = store.user.prog.values.filter { it.kind == kind && !it.done && src.seesItem(kind, it.it) }
+    /** Las descargas que puede ver este perfil. */
+    val downloads get() = if (!kid) dl.all else dl.all.filter { d -> d.list == store.active?.id && "${d.kind}/${d.it.g}" in store.settings.allowed(store.settings.pid, d.list) }.sortedByDescending { it.at }.distinctBy { it.it.id }
     fun forget(kind: String, x: VodItem) = store.updateUser { u -> u.copy(prog = u.prog.filterValues { !(it.kind == kind && it.it.id == x.id) }) }
 
     /** Abre el tráiler en YouTube; si el servidor no lo indica, lo busca. */
@@ -239,7 +304,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     fun hide(keys: Collection<String>, on: Boolean) = store.updateUser { it.copy(hidden = if (on) it.hidden + keys else it.hidden - keys.toSet()) }
     fun nameGroup(key: String, n: String) = store.updateUser { it.copy(names = if (n.isEmpty()) it.names - key else it.names + (key to n)) }
     /** Lista completa de grupos, para saltar a uno. */
-    fun pickGroup(kind: String, l: List<Group>, now: String, go: (String) -> Unit) { sheet = Sheet("Grupos", listOf(Option("Gestionar grupos", main = true) { pages += Page.Groups(kind) }) + l.map { g -> Option(g.n, if (g.c > 0) num(g.c) else "", g.id == now) { go(g.id) } }) }
+    fun pickGroup(kind: String, l: List<Group>, now: String, go: (String) -> Unit) { sheet = Sheet("Grupos", (if (kid) emptyList() else listOf(Option("Gestionar grupos", main = true) { pages += Page.Groups(kind) })) + l.map { g -> Option(g.n, if (g.c > 0) num(g.c) else "", g.id == now) { go(g.id) } }) }
     fun res(x: VodItem) = titleRes(x.n).ifEmpty { src.tech[x.id]?.res.orEmpty() }
     suspend fun probe(x: VodItem, d: Detail?, e: Episode?) { val p = src.playlist ?: return
         if (e != null) src.probe(e.id, e.u, e.ua.ifEmpty { src.ua(p) }, x.id) else src.probe(x.id, src.movieUrl(p, x, d?.x.orEmpty()), x.ua.ifEmpty { src.ua(p) }) }
@@ -256,7 +321,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
 
     /* ---- Descargas ---- */
     /** Lo que se puede ver aunque la lista no abra. */
-    fun offline(): Pair<String, () -> Unit>? = if (dl.all.isEmpty()) store.active?.let { p -> "Editar la lista" to { pages += Page.Form(p, false) } } else "Ver las descargas" to { pages += Page.Downloads }
+    fun offline(): Pair<String, () -> Unit>? = if (downloads.isEmpty()) store.active?.takeIf { !kid }?.let { p -> "Editar la lista" to { adult { pages += Page.Form(p, false) } } } else "Ver las descargas" to { pages += Page.Downloads }
     private fun download(l: List<Download>) { val n = dl.add(l); say(if (n == 0) "Ya está en Descargas" else if (l.size == 1) "Descarga añadida" else many(n, "episodio añadido", "episodios añadidos")) }
     fun downloadMovie(x: VodItem, d: Detail?) { val p = src.playlist ?: return; val u = src.movieUrl(p, x, d?.x.orEmpty())
         download(listOf(Download(p.id, x.id, MOVIE, x.copy(l = x.l.ifEmpty { d?.l.orEmpty() }), plot = d?.plot.orEmpty(), dur = d?.dur ?: 0, y = d?.y?.ifEmpty { null } ?: x.y, genre = d?.genre.orEmpty(), from = if (p.xtream) "movie/" + u.substringAfterLast('/') else u, ua = x.ua, ck = x.ck))) }
@@ -273,7 +338,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         }, titleOf(x.n)) }
     /** Progreso de una descarga en su propia lista, que quizá no sea la abierta. */
     fun progOf(d: Download): Progress? = if (d.list == src.playlist?.id) store.user.prog[d.vid] else if (store.playlist(d.list) != null) store.userOf(d.list, store.settings.pid).prog[d.vid] else if (d.pos > 0) Progress(d.pos, d.dur, 0, kind = d.kind, it = d.it) else null
-    fun playDownload(d: Download, again: Boolean = false) { if (dl.path(d) == null) return say("El archivo ya no está en el dispositivo"); val p = store.playlist(d.list) ?: Playlist(d.list, "m3u", "Descargas"); val at = progOf(d)?.takeIf { !it.done && !again }?.t ?: 0; val x = d.it
+    fun playDownload(d: Download, again: Boolean = false) { val k = "g/${d.kind}/${d.it.g}"; if (k in store.settings.locks[d.list].orEmpty()) asPin(k, "«${d.title}» está en un grupo bloqueado.") { openDownload(d, again) } else openDownload(d, again) }
+    private fun openDownload(d: Download, again: Boolean) { if (dl.path(d) == null) return say("El archivo ya no está en el dispositivo"); val p = store.playlist(d.list) ?: Playlist(d.list, "m3u", "Descargas"); val at = progOf(d)?.takeIf { !it.done && !again }?.t ?: 0; val x = d.it
         if (d.kind == MOVIE) playMovie(x, dl.detail(d.list, MOVIE, d.vid), at, p) else { val q = dl.episodes(d.list, d.it.id).filter { it.done }; playEpisode(x, q.map(dl::episode), q.indexOfFirst { it.vid == d.vid }.coerceAtLeast(0), at, p) } }
     fun dlText(d: Download): String { val r = dl.run?.takeIf { it.id == d.id }; val part = if (d.size > 0 && d.got > 0) "${d.got * 100 / d.size} %" else ""; return when {
         d.done -> bytes(d.size)
@@ -285,7 +351,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     fun showDownload(d: Download) { val g = progOf(d)?.takeIf { !it.done && it.t > 0 }; val page = pages.lastOrNull(); sheet = Sheet(if (d.kind == SERIES) d.n.ifEmpty { d.title } else d.title, buildList {
         if (d.done) { add(Option(if (g != null) "Continuar en ${clock(g.t)}" else "Reproducir", main = true) { playDownload(d) }); if (g != null) add(Option("Reproducir desde el principio") { playDownload(d, true) }) }
         else if (d.state == DlState.QUEUED) add(Option("Pausar la descarga") { dl.pause(listOf(d.id)) }) else add(Option(if (d.state == DlState.ERROR) "Reintentar" else "Reanudar la descarga", main = true) { dl.resume(listOf(d.id)) })
-        if (d.list == src.playlist?.id && !(page is Page.Info && page.item.id == d.it.id)) add(Option("Ver la ficha") { pages += Page.Info(d.kind, d.it) })
+        if (d.list == src.playlist?.id && !(page is Page.Info && page.item.id == d.it.id)) add(Option("Ver la ficha") { openInfo(d.kind, d.it) })
         if (page != Page.Downloads) add(Option("Ver todas las descargas") { pages += Page.Downloads })
         add(Option(if (d.done) "Eliminar del dispositivo" else "Cancelar y eliminar", danger = true) { removeDownloads(listOf(d)) })
     }, listOf(if (d.kind == SERIES) dlName(d) else d.y, dlText(d)).filter { it.isNotEmpty() }.joinToString("  ·  "), d.plot) }
@@ -320,5 +386,5 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     fun exitFull() { calm(); full = false; if (!pb.cast.on && (pb.play?.mode != Mode.LIVE || tv && tab != Tab.LIVE)) pb.stop() }
     fun go(t: Tab) { calm(); pages.clear(); if (tv && t != tab) { if (t != Tab.LIVE) pb.stop() else if (pb.play == null) resume() }; tab = t }
     /** En la tele el directo se corta al ir a otra sección, porque allí no se ve; al volver se retoma. */
-    private fun resume() { val c = store.settings.lastCh[ukey(src.playlist?.id.orEmpty(), store.settings.pid)]?.let { src.byKey[it] }; if (c != null && store.settings.resumeLast) tune(c) }
+    private fun resume() { val c = store.settings.lastCh[ukey(src.playlist?.id.orEmpty(), store.settings.pid)]?.let { src.byKey[it] }?.takeIf(src::free); if (c != null && store.settings.resumeLast) tune(c) }
 }

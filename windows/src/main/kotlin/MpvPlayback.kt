@@ -14,6 +14,7 @@ import es.macxado.viniptv.data.Log
 import es.macxado.viniptv.data.Playlist
 import es.macxado.viniptv.data.Store
 import es.macxado.viniptv.data.langName
+import es.macxado.viniptv.sys.GPU
 import es.macxado.viniptv.sys.Host
 import es.macxado.viniptv.sys.Mpv
 import es.macxado.viniptv.sys.MpvEvents
@@ -30,7 +31,7 @@ data class VideoSize(val width: Int, val height: Int) { val pixelWidthHeightRati
 data class Track(val label: String, val info: String, val on: Boolean, val type: Int, val id: String)
 
 /**
- * El reproductor de Windows: mpv con la lógica de VINIPTV. Formatos alternativos, reintentos, copias del canal y avance guardado siguen las mismas
+ * El reproductor de Windows y iPhone: mpv con la lógica de VINIPTV. Formatos alternativos, reintentos, copias del canal y avance guardado siguen las mismas
  * reglas que Playback.kt de Android y app/js/player.js: si cambia una, revisa las otras.
  */
 class Playback(private val host: Host, private val store: Store, http: OkHttpClient, private val scope: CoroutineScope) {
@@ -216,6 +217,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
             Track(langName(g("lang")).ifEmpty { g("title") }, if (t == TEXT) "" else listOf(codec(g("codec")), if (ch > 2) "$ch canales" else "").filter { it.isNotEmpty() }.joinToString(", "), g("selected") == "yes", t, g("id")) } }
     fun list(type: Int) = tracks.filter { it.type == type }.mapIndexed { i, t -> if (t.label.isEmpty()) t.copy(label = "Pista ${i + 1}") else t }
     fun select(t: Track) { if (t.type == TEXT) { subsOn = true; mpv?.set("sid", t.id) } else mpv?.set("aid", t.id) }
+    fun exact(): Long = if (cast.on) position else mpv?.get("time-pos")?.toDoubleOrNull()?.let { (it * 1000).toLong() } ?: position
     fun subsOff() { subsOn = false; mpv?.set("sid", "no") }
 
     private fun rateText() = if (fps > 0) fpsText(fps) else if (state == PState.PLAYING) "midiendo fps…" else ""
@@ -229,7 +231,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
         return listOf(
             "Vídeo" to if (size.height > 0) "${size.width} × ${size.height}, ${codec(mpv?.get("video-format").orEmpty())}" else "",
             "Fotogramas" to rateText(), "Audio" to a?.let { listOf(it.info, it.label).filter { s -> s.isNotEmpty() }.joinToString(", ") }.orEmpty(),
-            "Decodificación" to if (size.height <= 0) "" else if (hw.isEmpty() || hw == "no") "Por software" else "Tarjeta gráfica (${hw.removeSuffix("-copy")})",
+            "Decodificación" to if (size.height <= 0) "" else if (hw.isEmpty() || hw == "no") "Por software" else "$GPU (${hw.removeSuffix("-copy")})",
             "Formato" to if (u.hls) "HLS" else u.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5),
             "Velocidad" to if (speed > 0) String.format(java.util.Locale.GERMANY, "%.1f Mb/s", speed * 8 / 1e6) else "",
             "Emisión alternativa" to p.via?.let { it.ch.n + if (it.list.id != p.list.id) " (${it.list.name})" else "" }.orEmpty(),

@@ -10,7 +10,7 @@
   };
   /* Notas de una versión (CHANGELOG.md) sin lo que es solo de otras apps ni apartados vacíos. Mismas cuentas que notesFor() en Update.kt. */
   N.text = function (body) {
-    var out = [], APPS = ['Samsung', 'Android', 'Android TV', 'Windows', 'TV'];
+    var out = [], APPS = ['Samsung', 'Android', 'Android TV', 'Windows', 'iPhone', 'TV'];
     function head() { if (out.length && out[out.length - 1].charAt(0) !== '•') out.pop(); }
     String(body || '').split('\n').forEach(function (l) {
       l = l.trim().replace(/\*\*/g, ''); if (!l || l.indexOf('Full Changelog') >= 0) return;

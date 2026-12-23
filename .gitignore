@@ -6,3 +6,4 @@ windows/.gradle/
 windows/.kotlin/
 node_modules/
 .impeccable/
+*.ipa

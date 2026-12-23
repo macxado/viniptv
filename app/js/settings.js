@@ -2,7 +2,7 @@
 (function (F) {
   'use strict';
   /* Resumen de servidor/cuenta.py (p_privacidad). El mismo texto que PRIVACY en SettingsUi.kt. */
-  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos y tu progreso. Todo viaja cifrado, y tus listas, perfiles y progreso se guardan cifrados.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
+  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso y, si los pones, tus claves de API y tu PIN. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
   var el = F.el, add = F.add, ui = F.ui;
   var UAS = [
     ['Predeterminado', ''],
@@ -90,21 +90,25 @@
 
   /* ---- Grupos del proveedor: los marcados se ven en la app ---- */
   F.screens.groups = function () {
-    var s = {}, e = s.el = el('div', 'screen set gset bg'), kind = 'live', q = '', all = null, zone = 'list', req = 0, draft = null, info = el('div', 'dim ginf'), none = el('div', 'empty'), G = F.grp;
+    var s = {}, e = s.el = el('div', 'screen set gset bg'), kind = 'live', q = '', all = null, zone = 'list', req = 0, draft = null, who = '', lock = false, h1 = el('h1', null, 'Grupos'), info = el('div', 'dim ginf'), none = el('div', 'empty'), G = F.grp;
     var KN = [['live', 'Canales'], ['movie', 'Películas'], ['series', 'Series']];
     var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x.n; F.toggle(n, 'on', x.k === kind); } });
     var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.n = el('div', 'n cut'); n.p = el('div', 'mvh dim'); n.p.appendChild(ui.icon('grip')); n.m = el('div', 'mvh'); n.m.appendChild(ui.icon('updown')); n.k = el('div', 'k dim'); add(n, n.ck, n.n, n.p, n.m, n.k); },
-      fill: function (n, g) { var k = G.key(kind, g), u = F.store.user(F.src.pl.id); F.toggle(n, 'off', !!u.hidden[k]); n.n.textContent = g.n; F.show(n.p, !q && !(draft && g === draft[vl.i])); F.show(n.m, !!draft && g === draft[vl.i]); n.k.textContent = g.c ? F.num(g.c) : ''; } });
-    none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, el('h1', null, 'Grupos'), info, sl.el, vl.el, none);
+      fill: function (n, g) { F.toggle(n, 'off', !on(G.key(kind, g))); n.n.textContent = g.n; F.show(n.p, own() && !q && !(draft && g === draft[vl.i])); F.show(n.m, !!draft && g === draft[vl.i]); n.k.textContent = g.c ? F.num(g.c) : ''; } });
+    none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, h1, info, sl.el, vl.el, none);
+    /* «who»: lo que puede ver un perfil infantil; «lock»: lo que pide PIN. Ahí no se ordena ni se cambia el nombre */
+    function own() { return !who && !lock; }
+    function on(k) { var id = F.src.pl.id, S = F.store.set(); return own() ? !F.store.user(id).hidden[k] : lock ? !!(S.locks[id] || {})['g/' + k] : !!(S.allow[who + '/' + id] || {})[k]; }
+    function mark(ks, yes) { var id = F.src.pl.id; if (own()) G.hide(ks, !yes); else if (lock) F.pin.block(id, ks.map(function (k) { return 'g/' + k; }), yes); else F.pin.allow(who, id, ks, yes); }
     function side() {
       var l = KN.filter(function (x) { return x[0] === 'live' || F.src.kinds[x[0]]; }).map(function (x) { return { k: x[0], n: x[1] }; });
-      l.push({ k: 'find', n: q ? 'Buscar: ' + q : 'Buscar un grupo' }, { k: 'all', n: 'Mostrar todos' }, { k: 'none', n: 'Ocultar todos' }); sl.sync(l, sl.i);
+      l.push({ k: 'find', n: q ? 'Buscar: ' + q : 'Buscar un grupo' }, { k: 'all', n: own() ? 'Mostrar todos' : 'Marcar todos' }, { k: 'none', n: own() ? 'Ocultar todos' : 'Desmarcar todos' }); sl.sync(l, sl.i);
     }
     function draw(at) {
       draft = null; F.toggle(vl.el, 'mvg', false);
-      var ws = F.norm(q).split(/\s+/).filter(Boolean), h = F.store.user(F.src.pl.id).hidden, l = G.dress(kind, all || []).filter(function (g) { var n = F.norm(g.n); return ws.every(function (w) { return n.indexOf(w) >= 0; }); });
+      var ws = F.norm(q).split(/\s+/).filter(Boolean), l = G.dress(kind, all || []).filter(function (g) { var n = F.norm(g.n); return ws.every(function (w) { return n.indexOf(w) >= 0; }); });
       if (at === undefined) vl.sync(l, vl.i); else vl.set(l, at);
-      info.textContent = all ? F.num(l.filter(function (g) { return !h[G.key(kind, g)]; }).length) + ' de ' + F.num(l.length) + ' visibles. OK: mostrar u ocultar.' + (q ? '' : ' OK pulsado: mover.') + ' Derecha: opciones.' : '';
+      info.textContent = all ? F.num(l.filter(function (g) { return on(G.key(kind, g)); }).length) + ' de ' + F.num(l.length) + (own() ? ' visibles. OK: mostrar u ocultar.' + (q ? '' : ' OK pulsado: mover.') + ' Derecha: opciones.' : lock ? ' bloqueados. Los marcados piden el PIN.' : ' permitidos. Solo verá los marcados.') : '';
       none.textContent = !all ? 'Cargando…' : l.length ? '' : q ? 'Ningún grupo contiene «' + q + '».' : 'La lista no tiene grupos de este tipo.'; F.show(none, !!none.textContent); side();
     }
     function load(k, fresh) {
@@ -113,7 +117,7 @@
     }
     function toSide() { zone = 'side'; vl.focus(false); sl.focus(true); }
     function toList() { if (vl.items.length) { zone = 'list'; sl.focus(false); vl.focus(true); } }
-    function bulk(on) { G.hide(vl.items.map(function (g) { return G.key(kind, g); }), on); draw(); }
+    function bulk(yes) { mark(vl.items.map(function (g) { return G.key(kind, g); }), yes); draw(); }
     /* Mover un grupo: OK pulsado lo coge, las flechas lo llevan y OK lo suelta. Se guarda al soltar */
     function keep(l, at) { if (!G.sort(kind, l, all)) ui.toast('No se puede guardar el orden de tantos grupos'); draw(); vl.go(at); }
     function put(g, to) { var l = vl.items.filter(function (x) { return x !== g; }); l.splice(to, 0, g); keep(l, to); }
@@ -139,7 +143,7 @@
       var x;
       if (zone === 'side') {
         if (k === 'up') sl.move(-1); else if (k === 'down') sl.move(1); else if (k === 'back') F.app.back(); else if (k === 'right') toList();
-        else if (k === 'ok') { x = sl.cur().k; if (x === 'find') ui.prompt('Buscar un grupo', q, '', function (v) { q = v; draw(0); }); else if (x === 'all') bulk(false); else if (x === 'none') bulk(true); else load(x); }
+        else if (k === 'ok') { x = sl.cur().k; if (x === 'find') ui.prompt('Buscar un grupo', q, '', function (v) { q = v; draw(0); }); else if (x === 'all') bulk(true); else if (x === 'none') bulk(false); else load(x); }
         return;
       }
       if (draft) {
@@ -149,22 +153,30 @@
       }
       if (k === 'back') return F.app.back(); if (k === 'left') return toSide();
       if (k === 'up') vl.move(-1); else if (k === 'down') vl.move(1); else if (k === 'chup') vl.page(-1); else if (k === 'chdn') vl.page(1);
-      else if (k === 'ok' && (x = vl.cur())) { x = G.key(kind, x); G.hide([x], !F.store.user(F.src.pl.id).hidden[x]); draw(); }
-      else if (k === 'hold' && vl.cur()) grab(); else if ((k === 'right' || k === 'yellow') && vl.cur()) menu(vl.cur());
+      else if (k === 'ok' && (x = vl.cur())) { x = G.key(kind, x); mark([x], !on(x)); draw(); }
+      else if (!own()) return; else if (k === 'hold' && vl.cur()) grab(); else if ((k === 'right' || k === 'yellow') && vl.cur()) menu(vl.cur());
     };
-    s.enter = function (a) { q = ''; sl.i = Math.max(0, KN.map(function (x) { return x[0]; }).indexOf(a.kind || kind)); load(a.kind || kind, true); if (vl.items.length) toList(); else toSide(); };
+    s.guard = function () { if (F.pin.shutSettings()) F.app.go('tv'); };
+    s.enter = function (a) {
+      if (!F.src.pl) return F.app.go('settings'); who = a.who || ''; lock = !!a.lock; var p = F.store.set().profs.filter(function (x) { return x.id === who; })[0];
+      F.toggle(e, 'far', !own()); h1.textContent = lock ? 'Grupos bloqueados' : p ? 'Qué puede ver ' + p.n : 'Grupos'; q = ''; sl.i = Math.max(0, KN.map(function (x) { return x[0]; }).indexOf(a.kind || kind)); load(a.kind || kind, true); if (vl.items.length) toList(); else toSide(); };
     return s;
   };
 
   F.screens.settings = function () {
     var s = { rail: 'settings' }, e = s.el = el('div', 'screen set bg'), pane = el('div', 'pane'), fa = new ui.Focus(pane, pane), zone = 'sec', S = F.store.set, counting = false;
-    var SEC = [['lists', 'Listas'], ['prof', 'Perfiles'], ['acc', 'Cuenta'], ['ua', 'User-Agent'], ['play', 'Reproducción'], ['epg', 'Guía'], ['look', 'Aspecto'], ['about', 'Acerca de']];
-    var sl = new ui.VList({ x: 130, y: 130, w: 420, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x[1]; } });
+    var SEC = [['lists', 'Listas'], ['prof', 'Perfiles'], ['kids', 'Control parental'], ['data', 'Películas y series'], ['acc', 'Cuenta'], ['ua', 'User-Agent'], ['play', 'Reproducción'], ['epg', 'Guía'], ['look', 'Aspecto'], ['about', 'Acerca de']];
+    var sl = new ui.VList({ x: 130, y: 130, w: 420, h: 858, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x[1]; } });
     add(e, el('h1', null, 'Ajustes'), sl.el, pane);
     function opt(t, v, small, act) { var o = el('div', 'opt f'); if (v) o.appendChild(el('span', 'v cut', v)); o.appendChild(document.createTextNode(t)); if (small) o.appendChild(el('small', null, small)); o.act = act; pane.appendChild(o); }
     function note(t) { pane.appendChild(el('div', 'note', t)); }
     function pick(t, k, l, small, after) { opt(t, lab(l, S()[k]), small, function () { ui.choose(t, l.map(function (x) { return { n: x[1], cur: x[0] === S()[k], act: function () { var o = {}; o[k] = x[0]; S(o); draw(true); if (after) after(); } }; }), small); }); }
-    var YN = [[true, 'Sí'], [false, 'No']];
+    var YN = [[true, 'Sí'], [false, 'No']], PIN_FOR = [[0, 'Cada vez'], [15, '15 minutos después'], [60, 'Una hora después'], [-1, 'Al cerrar la app']];
+    /* Sin perfiles se sigue con uno que no sea infantil */
+    function use(v) {
+      function go() { S({ useProfs: v }); if (!v && F.src.kid()) { var p = S().profs.filter(function (x) { return !S().kids[x.id]; })[0]; if (p) { F.store.useProfile(p.id); ui.fx(); ui.rail.refresh(); return F.app.start(); } } ui.rail.refresh(); draw(true); }
+      go();
+    }
     var B = {
       lists: function () {
         S().playlists.forEach(function (p) {
@@ -189,11 +201,18 @@
       prof: function () {
         var s = S();
         note('Cada perfil guarda sus favoritos, progreso, grupos, vistas y aspecto. Las listas y los ajustes técnicos son comunes.' + (F.sync.on() ? ' La foto se pone en viniptv.macxado.wtf.' : ''));
+        opt('Usar perfiles', s.useProfs ? 'Sí' : 'No', 'Se elige en cada dispositivo.', function () { ui.choose('Usar perfiles', YN.map(function (x) { return { n: x[1], cur: x[0] === s.useProfs, act: function () { use(x[0]); } }; })); });
+        if (!s.useProfs) return;
         s.profs.forEach(function (p) {
-          opt(p.n, p.id === s.pid ? 'En uso' : '', '', function () {
+          var child = !!s.kids[p.id];
+          opt(p.n, p.id === s.pid ? 'En uso' : '', child ? 'Infantil' : s.shut[p.id] ? 'Pide el PIN para entrar' : '', function () {
             var o = [{ n: 'Cambiar el nombre', act: function () { ui.prompt('Nombre del perfil', p.n, '', function (v) { if (v) { p.n = v.slice(0, 24); S({}); ui.rail.refresh(); draw(true); } }); } },
               { n: 'Cambiar el color', act: function () { ui.choose('Color', ui.TINTS.map(function (t, i) { return { n: t[0], cur: i === p.c, act: function () { p.c = i; S({}); ui.rail.refresh(); draw(true); } }; })); } }];
             if (F.store.photo(p.id)) o.push({ n: 'Quitar la foto', act: function () { F.store.savePhoto(p.id, ''); ui.rail.refresh(); draw(true); } });
+            if (child && F.src.pl) o.push({ n: 'Elegir lo que puede ver', act: function () { F.app.go('groups', { kind: 'live', who: p.id }); } });
+            if (child) o.push({ n: 'Quitar el modo infantil', act: function () { F.pin.ask(F.pin.SET, '', function () { delete s.kids[p.id]; S({}); draw(true); }); } });
+            else o.push({ n: 'Convertir en perfil infantil', act: function () { ui.choose('¿Convertir «' + p.n + '» en perfil infantil?', [{ n: 'Convertir', act: function () { F.pin.adult(function () { s.kids[p.id] = 1; delete s.shut[p.id]; S({}); if (F.src.pl) F.app.go('groups', { kind: 'live', who: p.id }); else draw(true); }, true); } }, { n: 'Cancelar' }], 'Solo verá los grupos que elijas. Para salir de él hará falta el PIN.'); } },
+              { n: s.shut[p.id] ? 'Entrar sin PIN' : 'Pedir el PIN para entrar', act: function () { F.pin.adult(function () { if (s.shut[p.id]) delete s.shut[p.id]; else s.shut[p.id] = 1; S({}); draw(true); }, true); } });
             if (p.id !== s.pid) o.unshift({ n: 'Usar este perfil', act: function () { F.app.profile(p.id); } });
             if (s.profs.length > 1) o.push({ n: 'Eliminar', bad: true, act: function () { ui.choose('¿Eliminar el perfil «' + p.n + '»?', [{ n: 'Cancelar' }, { n: 'Eliminar', bad: true, act: function () { var on = p.id === s.pid; F.store.dropProfile(p.id); ui.rail.refresh(); if (on) { ui.fx(); F.app.start(); } else draw(true); } }], 'Se eliminarán sus favoritos y su progreso' + (F.sync.on() ? ', en todos los dispositivos de la cuenta.' : '.')); } });
             ui.choose(p.n, o);
@@ -201,6 +220,33 @@
         });
         if (s.profs.length < 8) { var a = el('div'); a.style.margin = '24px 0'; add(a, ui.btn('Añadir perfil', function () { F.newProfile(function () { draw(true); }); })); pane.appendChild(a); }
         if (s.profs.length > 1) pick('Elegir perfil al abrir', 'askWho', YN);
+      },
+      kids: function () {
+        var s = S(), id = F.src.pl && F.src.pl.id, L = id && s.locks[id] || {}, ks = Object.keys(L), gs, cs;
+        function adult(f) { return function () { F.pin.ask(F.pin.SET, '', f); }; }
+        function dr() { draw(true); }
+        if (!F.pin.on()) { note('Bloquea grupos y canales, y protege los perfiles infantiles.'); opt('Crear un PIN', '', F.sync.on() ? 'Lo tendrán todos los dispositivos de tu cuenta.' : '', function () { F.pin.create(dr); }); return; }
+        gs = ks.filter(function (k) { return k.charAt(0) === 'g'; }).length; cs = ks.filter(function (k) { return k.charAt(0) === 'c'; }).map(function (k) { return F.src.byKey[k.slice(2)]; }).filter(Boolean);
+        if (id) {
+          opt('Grupos bloqueados', gs ? F.num(gs) : 'Ninguno', 'Piden el PIN y no salen en las búsquedas.', adult(function () { F.app.go('groups', { kind: 'live', lock: true }); }));
+          opt('Canales bloqueados', cs.length ? F.num(cs.length) : 'Ninguno', 'En Directo, mantén pulsado OK sobre un canal para bloquearlo.', function () { if (cs.length) adult(function () { ui.choose('Canales bloqueados', cs.map(function (c) { return { n: c.n, v: 'Desbloquear', act: function () { F.pin.block(id, ['c/' + c.k], false); dr(); } }; })); })(); });
+        }
+        opt('Volver a pedir el PIN', lab(PIN_FOR, s.pinFor), 'Cuánto tiempo queda abierto después de escribirlo.', adult(function () { ui.choose('Volver a pedir el PIN', PIN_FOR.map(function (x) { return { n: x[1], cur: x[0] === s.pinFor, act: function () { S({ pinFor: x[0] }); dr(); } }; })); }));
+        opt('Pedir el PIN en Ajustes', s.pinSet ? 'Sí' : 'No', 'En un perfil infantil se pide siempre.', adult(function () { S({ pinSet: !s.pinSet }); dr(); }));
+        opt('Cambiar el PIN', '', '', adult(function () { F.pin.create(dr); }));
+        opt('Palabra de recuperación', s.pinWord ? 'Guardada' : 'Sin palabra', 'Sirve para quitar el PIN si lo olvidas.', adult(function () { F.pin.askWord(dr); }));
+        opt('Quitar el PIN', '', '', adult(function () { ui.choose('¿Quitar el PIN?', [{ n: 'Cancelar' }, { n: 'Quitar', bad: true, act: function () { F.pin.drop(); ui.toast('PIN quitado'); dr(); } }], 'Los grupos y canales bloqueados se podrán abrir, y se podrá salir de los perfiles infantiles' + (F.sync.on() ? ', en todos los dispositivos de la cuenta.' : '.')); }));
+      },
+      data: function () {
+        note('Opcional. Con tus propias claves de API, las películas y series ganan imágenes, reparto, notas, recomendaciones y subtítulos.');
+        [['tmdb', 'TMDB', 'Imágenes, reparto, Top 10 y recomendaciones.'], ['omdb', 'OMDb', 'Notas de IMDb y Rotten Tomatoes. Necesita también la de TMDB.'], ['osub', 'OpenSubtitles', 'Subtítulos de internet para películas y series.']].forEach(function (x) {
+          function put(v) { var o = {}; o[x[0]] = v; S(o); draw(true); }
+          function ask() { ui.prompt('Clave de ' + x[1], '', '', function (v) { v = v.replace(/\s+/g, ''); if (!v) return; ui.toast('Comprobando…'); F.extra.check(x[0], v).then(function (e) { if (e) return ui.toast(e); put(v); ui.toast('La clave de ' + x[1] + ' funciona'); }); }); }
+          opt('Clave de ' + x[1], S()[x[0]] ? 'Guardada' : 'Sin clave', x[2], function () { if (!S()[x[0]]) return ask(); ui.choose('Clave de ' + x[1], [{ n: 'Cambiar', act: ask }, { n: 'Quitar', bad: true, act: function () { put(''); } }]); });
+        });
+        opt('Cómo conseguir las claves', '', 'Son gratuitas y personales.', function () { var q = ui.choose('Cómo conseguir las claves', [{ n: 'Cerrar' }], 'Son gratuitas y personales.\n\nTMDB: crea una cuenta en themoviedb.org y pide la clave en Ajustes › API.\n\nOMDb: pídela en omdbapi.com. Llega por correo y se activa con su enlace.\n\nOpenSubtitles: crea una cuenta en opensubtitles.com y añade una aplicación en API consumers.\n\nMás cómodo: escríbelas en viniptv.macxado.wtf con tu cuenta y llegan solas a esta TV.').el.firstChild; q.classList.add('read', 'news'); q.style.top = (1080 - q.offsetHeight) / 2 + 'px'; });
+        note((F.sync.on() ? 'Se guardan cifradas en tu cuenta y sirven en todos tus dispositivos. ' : 'Se guardan solo en este dispositivo. ') + 'A estos servicios se les envía el título de lo que abres, nunca tu lista.');
+        note(F.extra.CREDIT);
       },
       acc: function () {
         if (!F.sync.on()) {
@@ -285,8 +331,10 @@
       if (!fa.key(k) && k === 'left') toSec();
     };
     s.railBack = function () { sl.focus(zone === 'sec'); };
+    /* El PIN o el perfil infantil han llegado de otro dispositivo */
+    s.guard = function () { if (F.pin.shutSettings()) F.app.go('tv'); else if (!ui.modal()) draw(true); };
     s.enter = function (a) { if (a.rail || !sl.items.length) { sl.set(SEC, a.rail ? 0 : sl.i); toSec(); } setTimeout(function () { draw(true); }, 0); };
-    F.on('sync', function () { if (F.app.screen === s && sl.cur() && /^(acc|prof|lists)$/.test(sl.cur()[0]) && !ui.modal()) draw(true); });
+    F.on('sync', function () { if (F.app.screen === s && sl.cur() && /^(acc|prof|lists|kids|data)$/.test(sl.cur()[0]) && !ui.modal()) draw(true); });
     F.on('epg', function () { if (F.app.screen === s && sl.cur() && sl.cur()[0] === 'epg' && !ui.modal()) draw(true); });
     return s;
   };

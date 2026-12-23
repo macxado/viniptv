@@ -64,7 +64,7 @@ class GuideState {
  */
 @Composable fun TvGuide(m: AppModel, s: TvState, preview: Boolean, menu: () -> Unit) {
     val g = s.guide; val u = m.store.user; val data = m.src.live; val now = rememberNow(); m.epg.version; var foc by remember { mutableStateOf(false) }
-    val list = remember(data, m.gid, u.hidden, if (m.gid == Source.FAV) u.fav else null, if (m.gid == Source.RECENT) g.groups else null) { m.zap }
+    val list = remember(data, m.gid, m.src.view, if (m.gid == Source.FAV) u.fav else null, if (m.gid == Source.RECENT) g.groups else null) { m.zap }
     val playing = m.pb.play?.takeIf { it.mode == Mode.LIVE }?.channel?.k
     val view = m.chView(true); val hours = view == "guide"; g.cols = if (view == "grid") 5 else 1; g.vis = if (view == "grid") 3 else ROWS; if (!hours) g.home()
     // Al llegar, o al cambiar de grupo, el foco se pone en el canal que suena.
@@ -80,7 +80,7 @@ class GuideState {
         if (g.groups) { when (e.k) {
             K.UP -> g.gi = (g.gi - 1).coerceAtLeast(0); K.DOWN -> g.gi = (g.gi + 1).coerceAtMost(rows.size - 1); K.CHUP -> g.gi = (g.gi - 7).coerceAtLeast(0); K.CHDN -> g.gi = (g.gi + 7).coerceAtMost(rows.size - 1)
             K.OK, K.RIGHT -> pickGroup(m, g, rows); K.LEFT -> toMenu()
-            K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT, Source.PAST)) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos") { g.groups = false; m.pages += Page.Groups(LIVE) }, Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar"))) }
+            K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT, Source.PAST)) if (!m.kid) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos") { g.groups = false; m.pages += Page.Groups(LIVE) }, lockOption(m, r.id), Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar"))) }
             else -> return false }; return true }
         val l = c?.let { m.epg.of(it) }.orEmpty()
         when (e.k) {
@@ -111,7 +111,7 @@ class GuideState {
     }
 }
 private val PreviewLeft = 80.dp
-private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.groups = false; rows.getOrNull(g.gi)?.let { if (it.id == Source.PAST) m.openCarta() else m.gid = it.id } }
+private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.groups = false; rows.getOrNull(g.gi)?.let { if (it.id == Source.PAST) m.openCarta() else m.pickGid(it.id) } }
 
 /** Contenido del panel de grupos: mismas medidas que el menú principal y tan alto como haga falta, hasta seis filas. */
 @Composable fun GroupsMenu(m: AppModel, g: GuideState, modifier: Modifier) { val rows = groupRows(m); GroupsMenu(m.src.playlist?.name.orEmpty(), rows, g.gi, m.gid, modifier) { g.gi = it; pickGroup(m, g, rows) } }
@@ -166,11 +166,11 @@ private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.grou
 @Composable private fun Card(m: AppModel, c: Channel, on: Boolean, foc: Boolean, sounding: Boolean, now: Long, grid: Boolean, modifier: Modifier, click: () -> Unit) {
     LaunchedEffect(c.k) { m.epg.want(c) }
     m.epg.version; val b = brand; val lit = on && foc; val p = m.epg.at(c, now); val rest = if (on) color.surfaceContainerHighest else b.cell
-    @Composable fun mark() { if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (sounding) Box(Modifier.size(7.dp).background(brand.now, CircleShape)) }
+    @Composable fun mark() { LockMark(m, c, 13.dp); if (m.isFav(c)) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (sounding) Box(Modifier.size(7.dp).background(brand.now, CircleShape)) }
     @Composable fun title() = Line(p?.title ?: if (m.epg.state.busy) "Cargando guía…" else "Sin guía", type.bodyMedium, if (p == null) brand.past else color.secondary)
     @Composable fun bar(top: androidx.compose.ui.unit.Dp) { if (p != null) Meter((now - p.start).toFloat() / (p.end - p.start), Modifier.padding(top = top).fillMaxWidth(), if (sounding) brand.now else color.onSurfaceVariant, 2.dp) }
     Lit(lit) { Box(modifier.padding(if (grid) 3.dp else 0.dp, if (grid) 3.dp else 2.dp).picked(lit, RoundedCornerShape(if (grid) 14.dp else 10.dp), rest).tap(click)) {
-        if (grid) ChannelFace(c, m.isFav(c), Modifier.fillMaxSize(), p?.title ?: if (m.epg.state.busy) "Cargando guía…" else "Sin guía", p == null, p?.let { (now - it.start).toFloat() / (it.end - it.start) }, sounding, c.a > 0)
+        if (grid) ChannelFace(c, m.isFav(c), Modifier.fillMaxSize(), p?.title ?: if (m.epg.state.busy) "Cargando guía…" else "Sin guía", p == null, p?.let { (now - it.start).toFloat() / (it.end - it.start) }, sounding, c.a > 0, lock = m.src.lockOf(c) != null)
         else Row(Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             ChannelLogo(c.l, c.n, Modifier.size(36.dp)); Line(c.n, type.bodyLargeEmphasized, modifier = Modifier.width(190.dp))
             Column(Modifier.width(280.dp)) { title(); bar(4.dp) }

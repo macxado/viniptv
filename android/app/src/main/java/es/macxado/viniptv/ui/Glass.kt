@@ -24,11 +24,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.max
 
 /* Tema Cristal, con la misma receta que Media Hub: brillos suaves de fondo, tarjetas translúcidas que los dejan pasar y,
@@ -36,7 +32,7 @@ import kotlin.math.max
    sin eso, las mismas piezas llevan un tinte denso. Nunca desenfoca el vídeo a pantalla completa: va en otro plano. */
 
 val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
-@Composable fun rememberHaze(): HazeState = rememberHazeState(blurEnabled = canBlur())
+@Composable fun rememberHaze(): HazeState = hazeState(canBlur())
 /** Marca lo que se verá desenfocado bajo las piezas flotantes. Debe incluir el fondo ([page]): si no, los brillos se pierden y la pieza sale casi negra. */
 @Composable fun Modifier.behind(h: HazeState): Modifier = if (brand.glass && !PC) hazeSource(h) else this
 
@@ -57,7 +53,7 @@ fun DrawScope.backdropAt(x: Float, y: Float, w: Float, h: Float, base: Color, gl
     val b = brand; if (!b.glass) return clip(shape).background(rest).border(1.dp, color.outlineVariant.copy(alpha = .6f), shape)
     val s = b.sheet; val a = if (dense) .78f else if (clear) (if (b.dark) .29f else .38f) else if (b.dark) .56f else .66f
     val m = clip(shape); return (if (state == null || PC) m.background(s.copy(alpha = if (dense) .84f else .94f))
-        else m.hazeEffect(state, HazeStyle(color.background, listOf(HazeTint(s.copy(alpha = a))), if (clear) 20.dp else 32.dp, .04f, HazeTint(s.copy(alpha = .94f))))).border(edge(), shape)
+        else m.frosted(state, color.background, s.copy(alpha = a), if (clear) 20.dp else 32.dp, s.copy(alpha = .94f))).border(edge(), shape)
 }
 /** Panel de un menú de la tele. En los temas translúcidos, cristal: [a] es su opacidad, menor si detrás hay un fondo ya desenfocado por [FrostLayer]. En los lisos, opaco. */
 @Composable fun Modifier.pane(shape: Shape, a: () -> Float): Modifier {

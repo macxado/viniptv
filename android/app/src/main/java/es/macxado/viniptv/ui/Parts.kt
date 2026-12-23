@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
@@ -122,7 +123,7 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
  * Canal en cuadrícula, igual en todas las pantallas: el logo manda, grande y centrado, y debajo van el nombre y [note], lo que echan.
  * El logo ocupa el alto que sobra: [modifier] fija el de la tarjeta. [f]: cuánto lleva el programa. [on]: es el canal que suena.
  */
-@Composable fun ChannelFace(c: Channel, fav: Boolean, modifier: Modifier, note: String? = null, dim: Boolean = false, f: Float? = null, on: Boolean = false, past: Boolean = false, lines: Int = 1) {
+@Composable fun ChannelFace(c: Channel, fav: Boolean, modifier: Modifier, note: String? = null, dim: Boolean = false, f: Float? = null, on: Boolean = false, past: Boolean = false, lines: Int = 1, lock: Boolean = false) {
     val tv = LocalTv.current; val mid = TextAlign.Center; val gap = if (tv) 7.dp else 9.dp
     Box(modifier.padding(horizontal = gap)) {
         Column(Modifier.fillMaxSize().padding(top = gap, bottom = gap + 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -131,7 +132,7 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
             if (note != null) Text(note, Modifier.padding(top = 1.dp), if (dim) brand.past else color.secondary, style = type.bodySmall.copy(lineHeight = 15.sp), minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = mid)
         }
         if (on) Box(Modifier.padding(top = gap + 2.dp).size(7.dp).background(brand.now, CircleShape))
-        Row(Modifier.align(Alignment.TopEnd).padding(top = gap - 1.dp), Arrangement.spacedBy(3.dp)) { if (past) Icon(Icons.Rounded.Replay, "TV a la carta", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant) }
+        Row(Modifier.align(Alignment.TopEnd).padding(top = gap - 1.dp), Arrangement.spacedBy(3.dp)) { if (lock) Icon(Icons.Rounded.Lock, "Bloqueado", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (past) Icon(Icons.Rounded.Replay, "TV a la carta", Modifier.size(13.dp), tint = color.onSurfaceVariant); if (fav) Icon(Icons.Rounded.Star, "Favorito", Modifier.size(13.dp), tint = color.onSurfaceVariant) }
         if (f != null) Meter(f, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).padding(horizontal = 4.dp).fillMaxWidth(), if (on) brand.now else color.onSurfaceVariant, 2.dp)
     }
 }
@@ -144,11 +145,11 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
 @Composable fun ResMark(t: String, modifier: Modifier = Modifier) = Text(t, modifier.background(Color.Black.copy(alpha = .72f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp), Color.White, style = type.labelSmallEmphasized, maxLines = 1)
 
 /** Carátula 2:3. Sin imagen, el título hace de carátula. */
-@Composable fun Poster(url: String, name: String, modifier: Modifier = Modifier, shape: Shape = MaterialTheme.shapes.medium) {
+@Composable fun Poster(url: String, name: String, modifier: Modifier = Modifier, shape: Shape = MaterialTheme.shapes.medium, dead: () -> Unit = {}) {
     var ok by remember(url) { mutableStateOf(false) }
     Box(modifier.aspectRatio(2 / 3f).clip(shape).background(color.surfaceContainerHigh)) {
         if (!ok) Text(name, Modifier.padding(12.dp).align(Alignment.BottomStart).clearAndSetSemantics {}, style = type.titleSmall, color = color.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
-        if (url.isNotEmpty()) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onState = { ok = it is AsyncImagePainter.State.Success })
+        if (url.isNotEmpty()) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onState = { ok = it is AsyncImagePainter.State.Success; if (it is AsyncImagePainter.State.Error) dead() })
     }
 }
 

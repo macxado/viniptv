@@ -3,11 +3,11 @@
 var http = require('http'), fs = require('fs'), path = require('path'), D = require('./datos.js');
 var PORT = +process.env.PORT || 5180, HOST = process.env.HOST || '127.0.0.1', APP = path.join(__dirname, '..', 'app');
 var MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
-var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta', 'gestion', 'conectada', 'carta', 'anteriores', 'archivo'];
+var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta', 'gestion', 'conectada', 'carta', 'anteriores', 'archivo', 'parati', 'claves', 'parental', 'pin', 'infantil'];
 
 // Se inyecta antes de la app: TV simulada, servicio del QR simulado y salto directo a una pantalla.
 var ANTES = "<script>(function(){var c=/[?&]cuenta=([^&]+)/.exec(location.search);window.FARO_CUENTA=c?decodeURIComponent(c[1]):location.origin;try{if(!/seguir/.test(location.search))localStorage.clear(),indexedDB.deleteDatabase('faro');if(/ver=conectada/.test(location.search))localStorage.setItem('faro.cuenta','{\"token\":\"x\",\"mail\":\"ana@ejemplo.es\"}')}catch(e){}window.__ua=window.__svc=function(){};window.__dl=function(u,h,cb){cb(null,'sin descargas')};" +
-  "var op=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=String(u).replace(/^http:\\/\\/127\\.0\\.0\\.1:874(\\d)/,'/_tv$1');return op.apply(this,arguments)}})()</script>\n<script src=\"/dev/tv-simulada.js\"></script>\n";
+  "var op=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=String(u).replace(/^http:\\/\\/127\\.0\\.0\\.1:874(\\d)/,'/_tv$1').replace(/^https:\\/\\/(api\\.themoviedb\\.org|www\\.omdbapi\\.com|api\\.opensubtitles\\.com)\\//,'/_$1/');return op.apply(this,arguments)}})()</script>\n<script src=\"/dev/tv-simulada.js\"></script>\n";
 function despues() {
   var ver = (/[?&]ver=(\w+)/.exec(location.search) || [0, 'guia'])[1], K = F.ui.send;
   function wait(c, f) { if (c()) f(); else setTimeout(function () { wait(c, f); }, 60); }
@@ -19,6 +19,8 @@ function despues() {
   if (ver === 'cuenta') return later(300, function () { F.app.go('link'); });
   var p = { id: 'demo', type: 'xtream', name: 'Salón', server: location.origin, user: 'demo', pass: 'demo' };
   F.src.refresh(p).then(function () { F.store.set({ active: 'demo' }); return F.app.start(); }).then(function () {
+    function keys() { F.store.set({ tmdb: 'a', omdb: 'b', osub: 'c' }); }
+    function section(n) { F.app.go('settings'); later(200, function () { while (n--) K('down'); K('right'); }); }
     function play(f) { F.player.live(F.src.pl, F.src.live[2]); if (f) later(400, f); }
     var A = {
       guia: function () { K('down'); K('down'); play(); }, grupos: function () { play(function () { K('left'); }); }, menu: function () { play(function () { K('left'); K('left'); }); },
@@ -28,6 +30,9 @@ function despues() {
       series: function () { F.app.go('series'); later(900, function () { K('right'); }); }, serie: function () { F.src.vodItems('series', '50').then(function (l) { F.app.go('series'); F.app.go('detail', { kind: 'series', it: l[0] }); }); },
       carta: function () { F.openCarta(); later(500, function () { K('down'); K('down'); later(400, function () { K('right'); K('right'); }); }); },
       anteriores: function () { F.showArchive(F.src.live[4]); }, archivo: function () { F.showArchive(F.src.live[4]); later(900, function () { K('down'); K('down'); K('ok'); }); },
+      parati: function () { keys(); F.app.go('movie'); later(1200, function () { K('right'); }); }, claves: function () { keys(); section(3); }, parental: function () { F.store.set({ pin: F.pin.seal('1234') }); F.pin.block('demo', ['g/11'], true); section(2); },
+      pin: function () { F.store.set({ pin: F.pin.seal('1234') }); F.pin.block('demo', ['g/11'], true); play(function () { K('left'); later(300, function () { while (document.querySelector('.groups.pn .c.sel .n').textContent !== 'Deportes') K('down'); K('ok'); }); }); },
+      infantil: function () { var p = F.store.addProfile('Peques', 3), s = F.store.set(); s.kids[p.id] = 1; F.pin.allow(p.id, 'demo', ['13', 'movie/32'], true); F.store.set({ pin: F.pin.seal('1234') }); F.app.profile(p.id); },
       gestion: function () { F.app.go('groups', { kind: 'live' }); },
       buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, perfiles: function () { F.store.addProfile('Uxía', 1); F.store.addProfile('Peques', 3); F.ui.rail.refresh(); F.app.go('who'); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
     };
@@ -53,6 +58,18 @@ http.createServer(function (q, r) {
   if (p === '/dev/tv-simulada.js') return file(path.join(__dirname, 'tv-simulada.js'));
   if ((m = /^\/logo\/(\d+)/.exec(p))) return send(m[1] % 3 === 1 ? svg(300, 200, '<path d="M30 160V40l60 80 60-80v120M180 100h90M225 55v90" fill="none" stroke="' + (m[1] % 2 ? '#fff' : '#000') + '" stroke-width="26"/>') : svg(300, 200, '<circle cx="150" cy="100" r="84" fill="hsl(' + m[1] * 30 + ',62%,52%)"/><path d="M118 60l76 40-76 40z" fill="' + (m[1] % 4 ? '#fff' : '#000') + '"/>' + (m[1] % 4 ? '' : '<rect y="186" width="300" height="14"/>')), 'image/svg+xml');
   if ((m = /^\/poster\/(\d+)/.exec(p))) { var n = +m[1]; return send(svg(300, 440, '<rect width="300" height="440" fill="hsl(' + n * 47 % 360 + ',40%,24%)"/><path d="M0 ' + (260 + n * 13 % 80) + 'L150 ' + (150 + n * 29 % 90) + ' 300 ' + (280 + n * 7 % 60) + 'V440H0z" fill="hsl(' + (n * 47 + 40) % 360 + ',45%,42%)"/><circle cx="' + (60 + n * 37 % 180) + '" cy="90" r="34" fill="#fff" opacity=".7"/>'), 'image/svg+xml'); }
+
+  /* TMDB, OMDb y OpenSubtitles inventados, con los títulos de la lista de prueba */
+  if ((m = /^\/_(api\.themoviedb\.org|www\.omdbapi\.com|api\.opensubtitles\.com)\/(.*)$/.exec(p))) {
+    if (/omdb/.test(m[1])) return json({ Response: 'True', imdbRating: '8.1', Ratings: [{ Source: 'Rotten Tomatoes', Value: '91%' }] });
+    if (/opensub/.test(m[1])) return /download/.test(m[2]) ? json({ link: 'https://api.opensubtitles.com/srt' }) : /srt/.test(m[2]) ? send(Array(200).join('x').split('').map(function (x, i) { return (i + 1) + '\n00:' + ('0' + Math.floor(i / 20)).slice(-2) + ':' + ('0' + i % 20 * 3).slice(-2) + ',000 --> 00:' + ('0' + Math.floor(i / 20)).slice(-2) + ':' + ('0' + (i % 20 * 3 + 2)).slice(-2) + ',500\n<i>¿Quién anda ahí?</i>\nLínea ' + (i + 1) + '\n'; }).join('\n'), 'text/plain') : json({ data: ['es', 'es', 'en'].map(function (l, i) { return { attributes: { language: l, release: 'Titulo.1080p.' + 'ABC'[i], download_count: 90 - i, files: [{ file_id: i + 1 }] } }; }) });
+    var T = m[2].slice(2), tv = /^(tv|search\/tv|trending\/tv)/.test(T), all = tv ? D.series : D.movies, tm = function (x, i) { return tv ? { id: i + 1, name: x.name, media_type: 'tv', popularity: 50 - i } : { id: i + 1, title: x.name, media_type: 'movie', popularity: 50 - i }; };
+    if (/^search/.test(T)) return json({ results: all.map(tm).filter(function (x) { return (x.title || x.name).toLowerCase().indexOf(String(u.searchParams.get('query')).toLowerCase()) >= 0; }) });
+    if (/^trending/.test(T)) return json({ results: all.map(tm) });
+    if (/^person/.test(T)) return json({ cast: D.movies.slice(0, 7).map(tm), crew: [] });
+    if (/^(movie|tv)/.test(T)) return json({ id: 1, overview: 'Sinopsis de TMDB.', genres: [{ name: 'Drama' }], backdrop_path: '/fondo.jpg', poster_path: '/cartel.jpg', vote_average: 7.4, external_ids: { imdb_id: 'tt1' }, credits: { cast: ['Marta Souto', 'Xoel Vidal', 'Antía Rey', 'Paco Lema', 'Nerea Castro', 'Breixo Pena', 'Sabela Ríos', 'Tomás Neira', 'Iria Lago', 'Uxío Mera'].map(function (n, i) { return { id: i + 1, name: n, character: ['Marta', 'Inspector Rey', 'Brais', 'La jueza'][i % 4], profile_path: i % 3 === 2 ? null : '/cara' + i + '.jpg' }; }), crew: [{ job: 'Director', name: 'Iria Lago' }] }, videos: { results: [] }, recommendations: { results: all.slice(1, 8).map(tm) } });
+    return json({ images: {} });
+  }
 
   if (p === '/player_api.php') {
     var a = u.searchParams.get('action'), c = u.searchParams.get('category_id'), now = Math.floor(Date.now() / 1000);

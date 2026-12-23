@@ -22,6 +22,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
@@ -75,7 +77,7 @@ import kotlinx.coroutines.launch
 enum class K { UP, DOWN, LEFT, RIGHT, OK, HOLD, CHUP, CHDN, TOGGLE, PLAY, PAUSE, STOP, RW, FF, NEXT, PREV, INFO, GUIDE, MENU, LAST, DIGIT }
 data class Press(val k: K, val rep: Boolean = false, val digit: Int = 0)
 
-private val OKS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA, Key.Spacebar)
+internal val OKS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA, Key.Spacebar)
 private fun K(e: KeyEvent): Press? {
     val rep = e.repeats; e.digit?.let { return Press(K.DIGIT, rep, it) }
     return when (e.key) {
@@ -145,14 +147,14 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
             full -> OnVideo { TvPlayer(m, s) }
             m.choosing -> { OnBack { if (!m.back()) askExit(m) { quit() } }; TvPane { WhoScreen(m) } }
             m.store.settings.playlists.isEmpty() && m.pages.isEmpty() -> { TvPane { Welcome(m, true) } }
-            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
+            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
             else -> TvMain(m, s, preview)
         }
         DialView(s.dial, Modifier.align(Alignment.TopEnd))
         if (m.choosing) Unit else if (m.pages.isNotEmpty() || full) OnBack(!full) { m.back() } else if (m.store.settings.playlists.isEmpty()) OnBack { askExit(m) { quit() } }
         FrostLayer(frost)
     }
-    TvSheet(m.sheet, veil, paneOver(frost)) { m.sheet = null }
+    TvSheet(m.sheet, veil, paneOver(frost)) { m.sheet = null }; PinHost(m)
 }
 /** «¿Salir?» Al aceptar se corta el vídeo y la app se cierra del todo: no queda en segundo plano. */
 fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV?", listOf(Option("Salir", main = true) { m.full = false; m.pb.release(); exit() }, Option("Cancelar"))) }
@@ -178,7 +180,7 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
         Box(Modifier.fillMaxSize().padding(start = if (m.tab == Tab.LIVE && ready) 0.dp else RAIL).focusRequester(body).onFocusChanged { onBody = it.hasFocus }.focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Left) { if (lib != null) openCats() else rail.requestFocus() } } }.focusGroup()) {
             when {
                 m.busy != null -> Loading(Modifier.fillMaxSize(), m.busy, true)
-                m.tab == Tab.SETTINGS -> TvSettings(m)
+                m.tab == Tab.SETTINGS -> if (m.settingsShut) ShutPane(m) else TvSettings(m)
                 m.problem.isNotEmpty() && kinds == null -> Blank("No se pudo abrir la lista", m.problem + ".", action = "Reintentar", other = m.offline()) { m.start() }
                 kinds == null -> Loading(Modifier.fillMaxSize(), logo = true)
                 m.tab == Tab.LIVE -> TvGuide(m, s, preview) { rail.requestFocus() }
@@ -197,7 +199,7 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
         fun place(alpha: () -> Float) = Modifier.align(Alignment.CenterStart).padding(start = 28.dp).graphicsLayer { this.alpha = alpha(); val z = .95f + .05f * go; scaleX = z; scaleY = z; translationX = (go - 1f) * 28.dp.toPx(); transformOrigin = TransformOrigin(0f, .5f) }
         FrostLayer(frost)
         if (open || show > .01f) with(LocalDensity.current) { Box(place { show }.size(box.width.toDp(), box.height.toDp()).pane(RoundedCornerShape(26.dp), paneOver(frost))) }
-        if (list || inList > .02f) InPane { val at = place { late(inList) }.onSizeChanged { side.list = it }; if (lib == null) GroupsMenu(m, s.guide, at) else { val rows = libRows(m, kind, lib); GroupsMenu(if (kind == MOVIE) "Películas" else "Series", rows, lib.mi, lib.cat, at) { lib.pick(m, rows[it]) } } }
+        if (list || inList > .02f) InPane { val at = place { late(inList) }.onSizeChanged { side.list = it }; if (lib == null) GroupsMenu(m, s.guide, at) else { val rows = libRows(m, kind, lib); GroupsMenu(if (kind == MOVIE) "Películas" else "Series", rows, lib.mi, lib.cat, at) { lib.pick(m, kind, rows[it]) } } }
         val wide = onRail || inRail > .02f
         Rail(m, tabs, rail, { if (lib?.back == true) nest else body }, body, wide, list, if (wide) place { late(inRail) }.width(232.dp).onSizeChanged { if (it.height > 0) side.rail = it } else Modifier) { onRail = it }
     }
@@ -210,8 +212,8 @@ fun askExit(m: AppModel, exit: () -> Unit) { m.sheet = Sheet("¿Salir de VINIPTV
         if (!l.menu) { when (e.k) { K.LEFT -> open(); K.RIGHT, K.UP, K.DOWN, K.OK -> body(); else -> return false }; return true }
         when (e.k) {
             K.UP -> l.mi = (l.mi - 1).coerceAtLeast(0); K.DOWN -> l.mi = (l.mi + 1).coerceAtMost(rows.size - 1); K.CHUP -> l.mi = (l.mi - 7).coerceAtLeast(0); K.CHDN -> l.mi = (l.mi + 7).coerceAtMost(rows.size - 1)
-            K.OK, K.RIGHT -> if (r != null) l.pick(m, r); K.LEFT -> rail()
-            K.HOLD -> l.cats?.firstOrNull { it.id == r?.id }?.let { g -> m.sheet = Sheet(r!!.n, listOf(Option("Gestionar grupos") { l.menu = false; l.jump = true; m.pages += Page.Groups(kind) }, Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + m.src.gkey(kind, g)) }; l.mi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar"))) }
+            K.OK, K.RIGHT -> if (r != null) l.pick(m, kind, r); K.LEFT -> rail()
+            K.HOLD -> l.cats?.firstOrNull { it.id == r?.id && !m.kid }?.let { g -> m.sheet = Sheet(r!!.n, listOf(Option("Gestionar grupos") { l.menu = false; l.jump = true; m.pages += Page.Groups(kind) }, lockOption(m, m.src.gkey(kind, g)), Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + m.src.gkey(kind, g)) }; l.mi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar"))) }
             else -> return false
         }
         return true
@@ -227,7 +229,7 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
 /** Menú: iconos en reposo; al entrar con el mando se abre un panel centrado en vertical, con la pantalla desenfocada (temas translúcidos) u oscurecida. */
 @Composable private fun BoxScope.Rail(m: AppModel, tabs: List<Tab>, fr: FocusRequester, right: () -> FocusRequester, body: FocusRequester, open: Boolean, covered: Boolean, place: Modifier, on: (Boolean) -> Unit) {
     // Al salir sigue abierto hasta que se desvanece; entonces vuelven los iconos, también con un fundido. Los grupos ocupan su sitio.
-    val back by animateFloatAsState(if (open || covered) 0f else 1f, motion.fastEffectsSpec(), label = "iconos"); val cur = remember { FocusRequester() }; val who = m.store.settings.profile; val many = m.store.settings.profs.size > 1
+    val back by animateFloatAsState(if (open || covered) 0f else 1f, motion.fastEffectsSpec(), label = "iconos"); val cur = remember { FocusRequester() }; val who = m.store.settings.profile; val many = m.store.settings.many
     val item = RoundedCornerShape(if (open) 16.dp else 22.dp); val high = if (open) 46.dp else 44.dp
     CompositionLocalProvider(LocalPane provides (open && brand.glass)) { Column((if (open) place else Modifier.fillMaxHeight().width(RAIL).graphicsLayer { alpha = back }).focusRequester(fr).onFocusChanged { on(it.hasFocus) }
         .focusProperties { onEnter = { cur.requestFocus() } }.focusGroup().padding(vertical = if (open) 12.dp else 27.dp, horizontal = if (open) 12.dp else 10.dp)) {
@@ -304,9 +306,11 @@ val MENU_ROW = 50.dp; const val MENU_ROWS = 6
 @Composable fun PickRow(on: Boolean, modifier: Modifier, click: () -> Unit, menu: Boolean = false, content: @Composable RowScope.() -> Unit) = Lit(on) {
     Row((if (menu) modifier.height(MENU_ROW).padding(vertical = 2.dp) else modifier.heightIn(min = 52.dp).padding(vertical = 1.dp)).glow(on, RoundedCornerShape(if (menu) 16.dp else 12.dp)).focusProperties { canFocus = false }.clickable(remember { MutableInteractionSource() }, null, onClick = click).semantics { selected = on }.padding(horizontal = if (menu) 14.dp else 12.dp, vertical = if (menu) 0.dp else 6.dp), Arrangement.spacedBy(if (menu) 18.dp else 12.dp), Alignment.CenterVertically, content)
 }
-data class GroupRow(val id: String, val n: String, val c: Int?)
-private fun GroupRow.icon() = when (id) { Source.ALL -> Icons.Rounded.LiveTv; Source.FAV, CATS_FAV -> Icons.Rounded.Star; CATS_DL -> Icons.Rounded.Download; Source.RECENT -> Icons.Rounded.History; Source.PAST -> Icons.Rounded.Replay; else -> null }
-fun groupRows(m: AppModel): List<GroupRow> = listOf(GroupRow(Source.ALL, "Todos los canales", m.src.live?.chans?.size), GroupRow(Source.FAV, "Favoritos", m.store.user.fav.size), GroupRow(Source.RECENT, "Recientes", null)) + (if (m.src.hasPast) listOf(GroupRow(Source.PAST, "TV a la carta", m.src.channels(Source.PAST).size)) else emptyList()) + m.src.groups.filter { it.id !in m.store.user.hidden }.map { GroupRow(it.id, it.n, it.c) }
+data class GroupRow(val id: String, val n: String, val c: Int?, val lock: Boolean = false)
+/** Bloquear un grupo desde su menú. */
+internal fun lockOption(m: AppModel, key: String) = Option(if (m.src.locked(key)) "Desbloquear el grupo" else "Bloquear con PIN") { m.lockGroup(key) }
+private fun GroupRow.icon() = if (lock) Icons.Rounded.Lock else when (id) { CATS_TOP -> Icons.Rounded.AutoAwesome; Source.ALL -> Icons.Rounded.LiveTv; Source.FAV, CATS_FAV -> Icons.Rounded.Star; CATS_DL -> Icons.Rounded.Download; Source.RECENT -> Icons.Rounded.History; Source.PAST -> Icons.Rounded.Replay; else -> null }
+fun groupRows(m: AppModel): List<GroupRow> = listOf(GroupRow(Source.ALL, "Todos los canales", m.src.channels(Source.ALL).size), GroupRow(Source.FAV, "Favoritos", if (m.kid) m.src.channels(Source.FAV).size else m.store.user.fav.size), GroupRow(Source.RECENT, "Recientes", null)) + (if (m.src.hasPast) listOf(GroupRow(Source.PAST, "TV a la carta", m.src.channels(Source.PAST).size)) else emptyList()) + m.src.shown(LIVE, m.src.groups).map { GroupRow(it.id, it.n, it.c, m.src.locked(it.id)) }
 fun groupName(m: AppModel) = when (m.gid) { Source.ALL -> "Todos los canales"; Source.FAV -> "Favoritos"; Source.RECENT -> "Recientes"; else -> m.src.groups.firstOrNull { it.id == m.gid }?.n.orEmpty() }
 /** En el ordenador, los grupos siempre a la vista a la izquierda, con los mismos nombres y orden que el menú de la tele. */
 @Composable fun SideGroups(rows: List<GroupRow>, now: String, title: String, modifier: Modifier = Modifier, tool: @Composable () -> Unit, pick: (GroupRow) -> Unit) {

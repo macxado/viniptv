@@ -48,15 +48,19 @@ import kotlinx.coroutines.CancellationException
 
 /** Grupos del proveedor: marcados, se ven en la app. «Ocultar todos» y «Mostrar todos» actúan sobre lo que deja el buscador. */
 @Composable fun GroupsScreen(m: AppModel, pg: Page.Groups) {
+    /** Con [Page.Groups.who] se elige lo que ve un perfil infantil y con [Page.Groups.lock] lo que pide PIN: ahí no se ordena ni se cambia el nombre. */
+    val who = pg.who; val lock = pg.lock; val own = who.isEmpty() && !lock; val id = m.src.playlist?.id.orEmpty(); val cfg = m.store.settings; val set = if (lock) cfg.locks[id].orEmpty() else cfg.allowed(who, id)
     var kind by remember { mutableStateOf(pg.kind) }; var q by remember { mutableStateOf("") }; var ask by remember { mutableStateOf<Pair<String, Group>?>(null) }; val tv = LocalTv.current; val u = m.store.user; val live = m.src.live
     var cats by remember { mutableStateOf<List<Group>?>(null) }; var err by remember { mutableStateOf("") }; var again by remember { mutableIntStateOf(0) }
     LaunchedEffect(kind, live, again) { err = ""; if (kind == LIVE) return@LaunchedEffect; cats = null; try { cats = m.src.vodCats(kind) } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e.message ?: "No se pudo cargar" } }
     val all = if (kind == LIVE) m.src.groups else remember(cats, u.names, u.pins) { cats?.let { m.src.dress(kind, it) } }
     val list = remember(all, q) { val w = norm(q.trim()).split(' ').filter { it.isNotEmpty() }; all?.filter { g -> val n = norm(g.n); w.all { it in n } } }
     fun key(g: Group) = m.src.gkey(kind, g)
+    fun on(k: String) = if (own) k !in m.store.user.hidden else if (lock) "g/$k" in set else k in set
+    fun put(l: List<String>, yes: Boolean) = if (own) m.hide(l, !yes) else m.store.update { if (lock) it.locking(id, l.map { k -> "g/$k" }, yes) else it.allowing(who, id, l, yes) }
     val ls = rememberLazyListState(); val so = remember(kind) { Sorter(ls) }; val scope = rememberCoroutineScope(); val glide = motion.fastSpatialSpec<Float>()
     // El orden es el de la lista entera: con una búsqueda a medias no se sabría dónde queda cada grupo.
-    val free = q.isBlank() && all != null && all.size > 1
+    val free = own && q.isBlank() && all != null && all.size > 1
     fun keep(l: List<Group>) { if (!m.src.sort(kind, l, if (kind == LIVE) m.src.rawGroups else cats.orEmpty())) m.say("No se puede guardar el orden de tantos grupos") }
     fun put(g: Group, to: Int) { val l = all.orEmpty().filter { it.id != g.id }.toMutableList(); l.add(to.coerceIn(0, l.size), g); keep(l) }
     fun menu(g: Group) { val k = key(g); val at = all.orEmpty().indexOfFirst { it.id == g.id }; val mine = all.orEmpty().map(::key).toSet(); m.sheet = Sheet(g.n, buildList {
@@ -68,7 +72,8 @@ import kotlinx.coroutines.CancellationException
     if (so.draft != null) DisposableEffect(so) { m.drop = so::cancel; onDispose { m.drop = null } }
     if (!tv && so.draft != null) LaunchedEffect(so) { while (true) { withFrameNanos { }; so.edge() } }
     Column(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.page()).topPadding().padding(top = if (tv) 14.dp else 0.dp).padding(horizontal = if (tv) 28.dp else 0.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.padding(start = 8.dp)) { m.back() }; Head("Grupos", Modifier.weight(1f)) }
+        Row(verticalAlignment = Alignment.CenterVertically) { if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.padding(start = 8.dp)) { m.back() }; Head(if (own) "Grupos" else if (lock) "Grupos bloqueados" else "Qué puede ver " + cfg.profs.firstOrNull { it.id == who }?.n.orEmpty(), Modifier.weight(1f)) }
+        if (!own) Text(if (lock) "Los marcados piden el PIN y no salen en las búsquedas." else "Solo verá los grupos que marques de esta lista.", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), color.onSurfaceVariant, style = type.bodyLarge)
         Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
             Pill("Canales", kind == LIVE) { kind = LIVE }
             if (live?.movie != false) Pill("Películas", kind == MOVIE) { kind = MOVIE }
@@ -77,25 +82,25 @@ import kotlinx.coroutines.CancellationException
         SearchBox(q, "Buscar un grupo") { q = it }
         if (err.isNotEmpty()) return@Column Blank("No se pudieron cargar los grupos", err, action = "Reintentar") { again++ }
         if (list == null || all == null) return@Column Loading(Modifier.fillMaxWidth().height(260.dp))
-        val on = list.count { key(it) !in u.hidden }
+        val count = list.count { on(key(it)) }
         Row(Modifier.fillMaxWidth().padding(20.dp, 12.dp, 20.dp, 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Text("${num(on)} de ${num(list.size)} visibles", Modifier.weight(1f), color.onSurfaceVariant, style = type.bodyMedium)
-            Act("Ocultar todos", soft = true, enabled = on > 0) { m.hide(list.map(::key), true) }
-            Act("Mostrar todos", soft = true, enabled = on < list.size) { m.hide(list.map(::key), false) }
+            Text("${num(count)} de ${num(list.size)} " + if (own) "visibles" else if (lock) "bloqueados" else "permitidos", Modifier.weight(1f), color.onSurfaceVariant, style = type.bodyMedium)
+            Act(if (own) "Ocultar todos" else "Ninguno", soft = true, enabled = count > 0) { put(list.map(::key), false) }
+            Act(if (own) "Mostrar todos" else "Todos", soft = true, enabled = count < list.size) { put(list.map(::key), true) }
         }
-        if (tv && list.isNotEmpty()) Text(if (so.held != null) "Arriba y abajo: mover. OK: soltar. Atrás: cancelar." else if (free) "OK: mostrar u ocultar. OK pulsado: mover. Derecha: más opciones." else "OK: mostrar u ocultar. Derecha: más opciones.", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp), color.onSurfaceVariant, style = type.bodySmall)
+        if (tv && own && list.isNotEmpty()) Text(if (so.held != null) "Arriba y abajo: mover. OK: soltar. Atrás: cancelar." else if (free) "OK: mostrar u ocultar. OK pulsado: mover. Derecha: más opciones." else "OK: mostrar u ocultar. Derecha: más opciones.", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp), color.onSurfaceVariant, style = type.bodySmall)
         if (list.isEmpty()) return@Column Blank("Sin resultados", if (q.isEmpty()) "La lista no tiene grupos de este tipo." else "Ningún grupo contiene «${q.trim()}».")
         LazyColumn(Modifier.fillMaxSize().imePadding().bar(ls), ls, contentPadding = PaddingValues(if (tv) 20.dp else 0.dp, 4.dp, if (tv) 20.dp else 0.dp, 32.dp)) {
-            items(so.draft ?: list, { it.id }) { g -> val k = key(g); val see = k !in u.hidden; val up = so.held == g.id
+            items(so.draft ?: list, { it.id }) { g -> val k = key(g); val see = on(k); val up = so.held == g.id
                 val lift by animateFloatAsState(if (up) 1f else 0f, motion.fastSpatialSpec(), label = "coger"); val rest by animateFloatAsState(if (tv && so.held != null && !up) .5f else 1f, motion.defaultEffectsSpec(), label = "resto")
-                val move = if (tv) Modifier.onPreviewKeyEvent { so.key(it, g.id, { menu(g) }, ::drop) } else if (free) Modifier.grip(so, g.id, { all.orEmpty() }, ::drop) else Modifier
+                val move = if (!own) Modifier else if (tv) Modifier.onPreviewKeyEvent { so.key(it, g.id, { menu(g) }, ::drop) } else if (free) Modifier.grip(so, g.id, { all.orEmpty() }, ::drop) else Modifier
                 ItemRow(Modifier.animateItem(null, if (up && !tv) null else motion.defaultSpatialSpec(), null).zIndex(if (up) 1f else 0f).graphicsLayer { alpha = rest; val z = 1f + .02f * lift; scaleX = z; scaleY = z; if (up && !tv) translationY = so.shift() }.then(move).semantics { toggleableState = ToggleableState(see); role = Role.Checkbox
                     if (free) { val at = all.orEmpty().indexOfFirst { it.id == g.id }; customActions = listOf(CustomAccessibilityAction("Subir un puesto") { put(g, at - 1); true }, CustomAccessibilityAction("Bajar un puesto") { put(g, at + 1); true }) } },
-                    on = up && !tv, hold = if (tv && free) ({ so.grab(g.id, all.orEmpty()) }) else null, holdLabel = "Mover", click = { m.hide(listOf(k), see) }) {
+                    on = up && !tv, hold = if (tv && free) ({ so.grab(g.id, all.orEmpty()) }) else null, holdLabel = "Mover", click = { put(listOf(k), !see) }) {
                     Checkbox(see, null)
-                    Line(g.n, type.titleMedium, if (see) androidx.compose.ui.graphics.Color.Unspecified else color.onSurfaceVariant, Modifier.weight(1f), 2)
+                    Line(g.n, type.titleMedium, if (see || lock) androidx.compose.ui.graphics.Color.Unspecified else color.onSurfaceVariant, Modifier.weight(1f), 2)
                     if (g.c > 0) Text(num(g.c), color = color.onSurfaceVariant, style = type.labelMedium)
-                    if (!tv) RoundIcon(Icons.Rounded.MoreVert, "Opciones de ${g.n}") { menu(g) }
+                    if (!tv && own) RoundIcon(Icons.Rounded.MoreVert, "Opciones de ${g.n}") { menu(g) }
                     if (free) Icon(if (tv && up) Icons.Rounded.UnfoldMore else Icons.Rounded.DragHandle, null, Modifier.size(24.dp), tint = if (up) LocalContentColor.current else color.onSurfaceVariant)
                 }
             }

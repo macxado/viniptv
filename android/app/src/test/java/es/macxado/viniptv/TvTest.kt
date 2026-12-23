@@ -84,7 +84,7 @@ class TvLibraryTest : TvBase() {
         keys(L, U, U, U, U, OK); idle(12); keys(L); idle(); snap("49-tv-categorias-favoritos"); assertTrue(m.pages.isEmpty()); back(); idle(); back(); idle(); assertNotNull("en el menú, Atrás pregunta si salir", m.sheet) }
     @Test fun categoriasSeries() { open { tab = Tab.SERIES }; idle(12); keys(L); idle()
         val n = m.src.shown(SERIES, runBlocking { m.src.vodCats(SERIES) }).size; rule.onAllNodes(isRoot())[0].performKeyInput { keyDown(Key(OK)); advanceEventTime(900); keyUp(Key(OK)) }; idle(); assertNotNull(m.sheet); assertEquals("Gestionar grupos", m.sheet!!.options[0].label)
-        m.sheet!!.options[1].act(); m.sheet = null; idle(12); assertEquals(n - 1, m.src.shown(SERIES, runBlocking { m.src.vodCats(SERIES) }).size) }
+        m.sheet!!.options.first { it.label.startsWith("Ocultar") }.act(); m.sheet = null; idle(12); assertEquals(n - 1, m.src.shown(SERIES, runBlocking { m.src.vodCats(SERIES) }).size) }
     /** Una sinopsis larga se corta en la ficha y se abre entera con el mando. */
     @Test fun sinopsisLarga() { open { pages += Page.Info(MOVIE, runBlocking { src.vodItems(MOVIE, null) }.first { it.id.endsWith("5006") }) }; idle(10); snap("59-tv-sinopsis"); keys(D, OK); idle(); assertTrue(m.sheet!!.body.length > 500); snap("59-tv-sinopsis-abierta") }
     @Test fun serie() { open { halfway(); pages += Page.Info(SERIES, runBlocking { src.vodItems(SERIES, "50") }[0]) }; keys(R, D, D); snap("53-tv-serie") }

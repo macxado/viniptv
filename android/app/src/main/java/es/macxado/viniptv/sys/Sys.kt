@@ -94,6 +94,7 @@ class Host(val app: Application) {
 }
 /** App de escritorio, con ratón y teclado. */
 const val PC = false
+const val IOS = false
 const val ENGINE = "Audio por software con FFmpeg, del proyecto Jellyfin (GPL-3.0)."
 /** El desenfoque en tiempo real pide Android 12, igual que el color sacado del fondo de pantalla. */
 val BLURS = Build.VERSION.SDK_INT >= 31

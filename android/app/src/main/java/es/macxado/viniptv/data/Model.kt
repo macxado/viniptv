@@ -63,8 +63,8 @@ data class Season(val s: Int, val eps: List<Episode>) { val n get() = if (s > 0)
 data class Detail(
     val plot: String = "", val genre: String = "", val cast: String = "", val dir: String = "", val y: String = "", val dur: Long = 0,
     val backdrop: String = "", val l: String = "", val x: String = "", val r: Float = 0f, val seasons: List<Season> = emptyList(), val tech: Tech? = null,
-    /** Identificador del tráiler en YouTube. */
-    val yt: String = "",
+    /** Identificador del tráiler en YouTube y el de la ficha en TMDB. */
+    val yt: String = "", val tmdb: String = "",
 )
 
 const val MOVIE = "movie"
@@ -113,4 +113,14 @@ data class Settings(
     val dlWifi: Boolean = true,
     /** Los ajustes del perfil abierto van arriba; los de los demás, en [perf]. */
     val pid: String = "p1", val profs: List<Profile> = listOf(Profile("p1", "Principal")), val perf: Map<String, Map<String, JsonPrimitive>> = emptyMap(), val askWho: Boolean = true,
+    /** Sin perfiles, este dispositivo no pregunta quién está viendo ni deja cambiar. De este dispositivo. */
+    val useProfs: Boolean = true,
+    /** Claves propias de TMDB, OMDb y OpenSubtitles (`data/Extra.kt`). De toda la casa. */
+    val tmdb: String = "", val omdb: String = "", val osub: String = "",
+    /** Control parental (`data/Parental.kt`). [pin] y [pinWord], solo su huella. [pinFor]: minutos sin volver a pedirlo; 0, se pide siempre; -1, hasta cerrar la app. [pinSet]: también para entrar en Ajustes. */
+    val pin: String = "", val pinWord: String = "", val pinFor: Int = 0, val pinSet: Boolean = false,
+    /** Fallos seguidos y cuándo fue el último. De este dispositivo. */
+    val pinBad: Int = 0, val pinAt: Long = 0,
+    /** Perfiles infantiles, perfiles que piden el PIN para entrar, grupos permitidos en los infantiles («perfil/lista») y bloqueos de cada lista («g/…» y «c/…»). Mismas claves de grupo que [UserData.hidden]. */
+    val kids: Set<String> = emptySet(), val shut: Set<String> = emptySet(), val allow: Map<String, Set<String>> = emptyMap(), val locks: Map<String, Set<String>> = emptyMap(),
 )

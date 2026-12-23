@@ -153,7 +153,7 @@ def leer(c, u, desde):
 def listas(c, u): return [{**x['v'], 'id': x['k'][6:]} for x in leer(c, u, 0)[1] if x['k'].startswith('lista/') and isinstance(x['v'], dict)]
 def quitar_lista(c, u, i):
     """La borra con sus favoritos, grupos y progreso de todos los perfiles, como hacen las apps. Los dispositivos la eliminan al sincronizar."""
-    k = [x['k'] for x in leer(c, u, 0)[1] if x['v'] is not None and (x['k'] == 'lista/' + i or x['k'].startswith('d/') and x['k'].split('/')[2:3] == [i])]
+    k = [x['k'] for x in leer(c, u, 0)[1] if x['v'] is not None and (x['k'] == 'lista/' + i or x['k'].startswith(('d/', 'k/')) and x['k'].split('/')[2:3] == [i] or x['k'].startswith(f'b/{i}/'))]
     aplicar(c, u, [{'k': x, 'v': None, 't': int(time.time() * 1000)} for x in k], None)
 # ---- Perfiles y su foto. La foto llega recortada por el navegador; se comprueba y se guarda cifrada como un dato más: «foto/<perfil>», JPEG en base64.
 TONOS = (('Arcilla', '#8f5a48'), ('Salvia', '#5f7360'), ('Pizarra', '#4d6475'), ('Arena', '#8a744e'), ('Vino', '#7a434c'), ('Ceniza', '#625d56')); MAX_PERF = 8; MAX_FOTO = 45000      # los mismos tonos que ui.TINTS
@@ -161,8 +161,11 @@ def perfiles(c, u):
     d = {x['k']: x['v'] for x in leer(c, u, 0)[1] if x['k'].startswith(('perfil/', 'foto/'))}
     return sorted(({'id': k[7:], 'n': str(v.get('n') or 'Perfil'), 'c': v['c'] if v.get('c') in range(len(TONOS)) else 0, 'foto': d.get('foto/' + k[7:])} for k, v in d.items() if k.startswith('perfil/') and isinstance(v, dict)), key=lambda p: (p['id'] != 'p1', len(p['id']), p['id']))
 def quitar_perfil(c, u, i):
-    k = [x['k'] for x in leer(c, u, 0)[1] if x['v'] is not None and (x['k'] in ('perfil/' + i, 'foto/' + i) or x['k'].startswith((f'd/{i}/', f'aj/{i}/')))]
+    k = [x['k'] for x in leer(c, u, 0)[1] if x['v'] is not None and (x['k'] in ('perfil/' + i, 'foto/' + i, 'kid/' + i, 'pide/' + i) or x['k'].startswith((f'd/{i}/', f'aj/{i}/', f'k/{i}/')))]
     aplicar(c, u, [{'k': x, 'v': None, 't': int(time.time() * 1000)} for x in k], None)
+# ---- Claves de API y PIN del control parental: ajustes comunes, «aj/<clave>». La web nunca enseña una clave guardada ni conoce el PIN; solo puede quitarlos.
+APIS = (('tmdb', 'TMDB', 'Imágenes, reparto, Top 10 y recomendaciones.', 'https://www.themoviedb.org/settings/api'), ('omdb', 'OMDb', 'Notas de IMDb y Rotten Tomatoes. Necesita también la de TMDB.', 'https://www.omdbapi.com/apikey.aspx'), ('osub', 'OpenSubtitles', 'Subtítulos de internet para películas y series.', 'https://www.opensubtitles.com/consumers'))
+def comunes(c, u): return {x['k'][3:] for x in leer(c, u, 0)[1] if x['k'] in ('aj/tmdb', 'aj/omdb', 'aj/osub', 'aj/pin') and x['v']}
 def limpia_foto(s):
     """Comprueba que es un JPEG pequeño y le quita lo que no es imagen (ubicación, cámara, comentarios)."""
     mal = ValueError('La foto no es válida. Prueba con otra.')
@@ -298,7 +301,7 @@ def p_lista(f=None, e='', app=False, nueva=False):
     datos = campo('url', 'Dirección de la lista', 'http://…/lista.m3u') if m else campo('servidor', 'Servidor', 'http://servidor:puerto') + campo('usuario', 'Usuario') + campo('clave', 'Contraseña')
     return pagina('Añadir lista', f'<h1>{"Añade tu lista" if nueva else "Añadir una lista"}</h1><p>{"El dispositivo ya está conectado, pero tu cuenta aún no tiene listas. " if nueva else ""}Escribe los datos de tu proveedor. La verás en todos tus dispositivos.</p>{aviso(e)}<nav class="t"><a href="/lista?t=xtream{ap}"{"" if m else " aria-current=page"}>Xtream Codes</a><a href="/lista?t=m3u{ap}"{" aria-current=page" if m else ""}>Lista M3U</a></nav><form method="post" action="/lista" style="margin-top:8px"><input type="hidden" name="t" value="{"m3u" if m else "xtream"}">{VUELVE if app else ""}{datos}{campo("nombre", "Nombre (opcional)", "Mi lista", req=False)}{agente}<button>Añadir lista</button></form>' + (f'<a class="b s" href="viniptv://abrir" style="margin-top:10px">Ahora no, volver a VINIPTV</a>' if app else '<a class="b s" href="/" style="margin-top:10px">Ahora no</a>'))
 VUELVE = '<input type="hidden" name="a" value="1">'   # se ha abierto desde la app del móvil: al terminar se ofrece volver a ella
-TIPOS = {'androidtv': 'Android TV', 'android': 'Android', 'tizen': 'Samsung TV', 'windows': 'Windows'}
+TIPOS = {'androidtv': 'Android TV', 'android': 'Android', 'tizen': 'Samsung TV', 'windows': 'Windows', 'ios': 'iPhone'}
 def hace(t): d = now() - t; return 'ahora' if d < 300 else f'hace {d // 60} min' if d < 3600 else f'hace {d // 3600} h' if d < DIA else f'hace {d // DIA} días'
 X = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
 def persona(u, x):
@@ -319,25 +322,32 @@ def p_perfil(p, e='', solo=False):
     qu = '<label style="display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px;color:#efe9df"><input id="quitar" type="checkbox" name="quitar" value="1" style="width:22px;height:22px;accent-color:#efe9df">Quitar la foto</label>' if p.get('foto') else ''
     bo = '' if nuevo or solo else f'<a class="b s" href="/quitar-perfil?id={urllib.parse.quote(p["id"], safe="")}" style="margin-top:10px">Eliminar el perfil</a>'
     return pagina(t, f'<h1>{t}</h1>{aviso(e)}{cara(p, " g", "<canvas id=foto-v hidden></canvas>")}<form method="post" action="/perfil" style="margin-top:0"><input type="hidden" name="id" value="{esc(p.get("id") or "")}"><input type="hidden" id="foto" name="foto"><div id="foto-b" hidden><div class="b s fi" style="margin-top:18px">{"Cambiar la foto" if p.get("foto") else "Subir una foto"}<input id="foto-f" type="file" accept="image/*" aria-label="Foto del perfil"></div><p class="y">Se ve en las apps desde la versión 2.8.0.</p></div><div id="foto-e" class="e" role="alert" hidden>No se ha podido abrir la imagen. Prueba con otra en JPG o PNG.</div>{qu}<label for="nombre">Nombre</label><input id="nombre" name="nombre" maxlength="24" autocomplete="off" required value="{esc(p["n"])}"><fieldset><legend>Color</legend><div class="co">{co}</div></fieldset><button>{"Crear perfil" if nuevo else "Guardar"}</button></form>{bo}<a class="b s" href="/" style="margin-top:10px">Cancelar</a><script>{JSP}</script>')
+def p_claves(hay, e=''):
+    def campo(k, n, d, w): return f'<label for="{k}">{n}</label><input id="{k}" name="{k}" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="600" placeholder="{"Guardada. Escribe otra para cambiarla" if k in hay else ""}"><p class="y">{d} <a href="{w}" target="_blank" rel="noopener noreferrer">Conseguir la clave</a></p>' + (f'<label style="display:flex;align-items:center;gap:12px;min-height:44px;margin:0;font-size:16px;color:#efe9df"><input type="checkbox" name="quitar-{k}" value="1" style="width:22px;height:22px;accent-color:#efe9df">Quitar la clave de {n}</label>' if k in hay else '')
+    return pagina('Claves de API', f'<h1>Claves de API</h1><p>Opcionales, gratuitas y personales. Llegan solas a tus dispositivos.</p>{aviso(e)}<form method="post" action="/claves" style="margin-top:8px">{"".join(campo(*x) for x in APIS)}<button>Guardar</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
+def p_quitar_pin():
+    return pagina('Quitar el PIN', '<h1>¿Quitar el PIN?</h1><p>Lo bloqueado quedará abierto en todos tus dispositivos hasta que crees otro PIN en la app.</p><form method="post" action="/quitar-pin"><button>Quitar el PIN</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
 def p_quitar_perfil(p):
     return pagina('Eliminar perfil', f'<h1>¿Eliminar el perfil?</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(p["n"])}</p><p>Se borrarán sus favoritos, su progreso y su foto en todos tus dispositivos. No se puede deshacer.</p><form method="post" action="/quitar-perfil"><button name="id" value="{esc(p["id"])}">Eliminar el perfil</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
-def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=(), ps=()):
+def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=(), ps=(), hay=()):
+    cla = ' y '.join(', '.join(n for k, n, *_ in APIS if k in hay).rsplit(', ', 1)); cla = f'<h2>Claves de API</h2><p>{"Guardadas: " + cla + "." if cla else "Opcionales. Añaden imágenes, reparto, notas y subtítulos a las películas y series."}</p><a class="b s" href="/claves">{"Cambiar las claves" if cla else "Añadir claves"}</a>'
+    pin = '<section class="z"><h2>Control parental</h2><p>Hay un PIN puesto. Si lo has olvidado, quítalo aquí.</p><a class="b s" href="/quitar-pin">Quitar el PIN</a></section>' if 'pin' in hay else ''
     per = '<h2>Perfiles</h2>' + ('<ul class="pf">' + ''.join(f'<li><a class="p" href="/perfil?id={urllib.parse.quote(p["id"], safe="")}">{cara(p)}<span>{esc(p["n"])}</span></a></li>' for p in ps) + '</ul>' + ('<a class="b s" href="/perfil">Añadir un perfil</a>' if len(ps) < MAX_PERF else '') if ps else '<p>Conecta un dispositivo y aquí verás los perfiles de la app.</p>')
     lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><div>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}</small></div><a class="b s x" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" aria-label="Quitar la lista {esc(x.get("name") or "")}">{X}</a></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añade la de tu proveedor y la verás en todos tus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
     l = ''.join(f'<li><div>{esc(a["nombre"])}<small>{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></div><form method="post" action="/quitar"><button class="s" name="id" value="{a["id"]}">Quitar</button></form></li>' for a in ap)
     adm = '' if not u['admin'] else '<div class="col"><section class="z"><h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(persona(u, x) for x in us) + '</ul></section></div>'
     sal = '<form class="sal" method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form>'      # arriba en el ordenador, al final en el móvil: el CSS enseña uno
-    return pagina('Cuenta', f'<div class="tit"><div><h1>Cuenta</h1><p>{esc(u["correo"])}</p></div>{sal}</div>{aviso(e, k)}{inv}<div class="re"><div class="col"><section class="z">{lis}</section><section class="z">{per}</section></div><div class="col"><section class="z"><h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctalos en la app, en Ajustes, Cuenta.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a></section></div>{adm}<div class="col">{sal}<section class="z"><h2>Eliminar la cuenta</h2><p>Borra del servidor tus listas, perfiles, favoritos y progreso. En tus dispositivos no se borra nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Escribe tu correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form></section></div></div>', True, cl='an')
+    return pagina('Cuenta', f'<div class="tit"><div><h1>Cuenta</h1><p>{esc(u["correo"])}</p></div>{sal}</div>{aviso(e, k)}{inv}<div class="re"><div class="col"><section class="z">{lis}</section><section class="z">{per}</section>{pin}<section class="z">{cla}</section></div><div class="col"><section class="z"><h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctalos en la app, en Ajustes, Cuenta.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a></section></div>{adm}<div class="col">{sal}<section class="z"><h2>Eliminar la cuenta</h2><p>Borra del servidor tus listas, perfiles, favoritos y progreso. En tus dispositivos no se borra nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Escribe tu correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form></section></div></div>', True, cl='an')
 
 # ---- Privacidad (RGPD, artículos 12 a 14). Dice lo que hace este código: si cambia qué se guarda, cuánto tiempo o con quién se habla, cambia también esto y el resumen de las apps (F.PRIV en settings.js y PRIVACY en SettingsUi.kt).
-ACTUALIZADO = '22 de diciembre de 2026'
+ACTUALIZADO = '23 de diciembre de 2026'
 def p_privacidad(yo):
     escribe = f'escribe a <a href="mailto:{esc(CONT)}">{esc(CONT)}</a>' if CONT else 'escribe a quien te invitó'
     return pagina('Privacidad', '<h1>Privacidad</h1><p>Solo se guarda lo necesario para sincronizar tus dispositivos. Sin cuenta, todo se queda en el tuyo.</p><div class="tx">' + ''.join(f'<section><h2>{t}</h2><p>{x}</p></section>' for t, x in (
-        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos y tu progreso. Por seguridad, también la dirección IP de las visitas recientes.'),
+        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos y tu progreso. Si los pones, también tus claves de API y el PIN del control parental. Por seguridad, también la dirección IP de las visitas recientes.'),
         ('Para qué', 'Para darte el servicio y proteger el servidor (artículos 6.1.b y 6.1.f del RGPD). Sin publicidad, sin seguimiento y sin vender nada.'),
-        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos y progreso se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
-        ('Quién más interviene', 'Tu proveedor de IPTV y GitHub, para las actualizaciones, reciben tu dirección IP. ' + ('Google, solo si entras con tu cuenta de Google, y YouTube, si abres un tráiler. ' if GID else 'YouTube, solo si abres un tráiler. ') + (f'Las copias de seguridad se guardan {esc(COPIAS)}. ' if COPIAS else '') + 'Algunos pueden tratar datos fuera de la Unión Europea.'),
+        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos, progreso, claves de API y PIN se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
+        ('Quién más interviene', 'Tu proveedor de IPTV y GitHub, para las actualizaciones, reciben tu dirección IP. ' + ('Google, solo si entras con tu cuenta de Google, y YouTube, si abres un tráiler. ' if GID else 'YouTube, solo si abres un tráiler. ') + 'TMDB, OMDb y OpenSubtitles, solo si pones sus claves: reciben tu dirección IP y el título de lo que abres, nunca tu lista. ' + (f'Las copias de seguridad se guardan {esc(COPIAS)}. ' if COPIAS else '') + 'Algunos pueden tratar datos fuera de la Unión Europea.'),
         ('Cuánto tiempo', 'Hasta que elimines tu cuenta. Las copias de seguridad tardan algo más en caducar. Solo se usan cookies para iniciar sesión.'),
         ('Tus derechos', f'Puedes ver, corregir, borrar o llevarte tus datos, y limitar su uso u oponerte: {escribe}. La cuenta la eliminas tú en <a href="/">Cuenta</a>. También puedes reclamar ante la <a href="https://www.aepd.es" rel="noopener">Agencia Española de Protección de Datos</a>.'),
         ('Responsable', f'{esc(RESP)}, que administra este servidor.' if RESP else 'La persona que administra este servidor, la misma que te invitó.')))
@@ -412,7 +422,7 @@ class W(BaseHTTPRequestHandler):
             if p == '/acceso' and yo and yo['admin']:
                 m = q.get('correo', ''); x = self.otro(c, yo, m)
                 return self.out(200, p_acceso(m, x)) if x is not None else self.ir('/')
-            if p not in ('/', '/enlazar', '/lista', '/quitar-lista', '/perfil', '/quitar-perfil', '/foto'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
+            if p not in ('/', '/enlazar', '/lista', '/quitar-lista', '/perfil', '/quitar-perfil', '/foto', '/claves', '/quitar-pin'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
             if not yo: return self.out(200, p_entrar(sano(self.path)))
             if p in ('/perfil', '/quitar-perfil', '/foto'):
                 ps = perfiles(c, yo['id']); x = next((x for x in ps if x['id'] == q.get('id')), None)
@@ -420,6 +430,8 @@ class W(BaseHTTPRequestHandler):
                 if p == '/quitar-perfil': return self.out(200, p_quitar_perfil(x)) if x and len(ps) > 1 else self.ir('/')
                 if not x and (q.get('id') or not ps or len(ps) >= MAX_PERF): return self.ir('/')
                 return self.perfil(200, x or {'n': '', 'c': next((i for i in range(len(TONOS)) if i not in [z['c'] for z in ps]), len(TONOS) - 1)}, len(ps) == 1)
+            if p == '/claves': return self.out(200, p_claves(comunes(c, yo['id'])))
+            if p == '/quitar-pin': return self.out(200, p_quitar_pin()) if 'pin' in comunes(c, yo['id']) else self.ir('/')
             if p == '/': return self.out(200, self.cuenta(c, yo))
             if p == '/quitar-lista': x = next((x for x in listas(c, yo['id']) if x['id'] == q.get('id')), None); return self.out(200, p_quitar_lista(x)) if x else self.ir('/')
             if p == '/lista': return self.out(200, p_lista({'t': q.get('t')}, app=q.get('a') == '1', nueva=q.get('n') == '1'))
@@ -433,7 +445,7 @@ class W(BaseHTTPRequestHandler):
         x = c.execute('select id from usuario where correo=?', (m,)).fetchone()
         if x: return x['id'] if x['id'] != yo['id'] else None
         return 0 if c.execute('select 1 from invitacion where correo=?', (m,)).fetchone() else None
-    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']), perfiles(c, yo['id']))
+    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']), perfiles(c, yo['id']), comunes(c, yo['id']))
 
     def post(self, u):
         p = u.path; raw = self.cuerpo()
@@ -479,6 +491,15 @@ class W(BaseHTTPRequestHandler):
                 x = next((x for x in listas(c, yo['id']) if x['id'] == f.get('id')), None)
                 if not x: return self.ir('/')
                 quitar_lista(c, yo['id'], x['id']); pag = self.cuenta(c, yo, k=f'Lista «{x.get("name") or "Lista"}» quitada.')
+            if p == '/claves':
+                hay = comunes(c, yo['id']); v = {k: re.sub(r'\s', '', f.get(k, '')) for k, *_ in APIS}; mal = [n for k, n, *_ in APIS if v[k] and not re.fullmatch(r'[\w.\-]{6,600}', v[k], re.A)]
+                if mal: return self.out(400, p_claves(hay, f'La clave de {mal[0]} no es válida. Cópiala entera.'))
+                ch = [{'k': 'aj/' + k, 'v': v[k] or None, 't': int(time.time() * 1000)} for k, *_ in APIS if v[k] or k in hay and f.get('quitar-' + k)]
+                if ch: aplicar(c, yo['id'], ch, None)
+                pag = self.cuenta(c, yo, k='Claves guardadas.' if ch else '')
+            if p == '/quitar-pin':
+                if 'pin' not in comunes(c, yo['id']): return self.ir('/')
+                aplicar(c, yo['id'], [{'k': 'aj/' + k, 'v': None, 't': int(time.time() * 1000)} for k in ('pin', 'pinWord', 'pinSet')], None); pag = self.cuenta(c, yo, k='PIN quitado.')
             if p == '/perfil':
                 ps = perfiles(c, yo['id']); i = f.get('id', ''); x = next((x for x in ps if x['id'] == i), None); nom = re.sub(r'[\x00-\x1f\x7f]', '', f.get('nombre', '')).strip()[:24]; tono = int(f.get('c') or 0)
                 if not x and (i or not ps or len(ps) >= MAX_PERF) or tono not in range(len(TONOS)): return self.ir('/')
@@ -507,7 +528,7 @@ class W(BaseHTTPRequestHandler):
                 falta = si and not en['listas'] and not listas(c, yo['id'])
                 if falta and en['listas'] == 0: return self.ir('/lista?n=1' + ('&a=1' if f.get('a') == '1' else ''))
                 return self.out(200, pagina('Conectado', f'<h1>{"Listo" if si else "No se ha conectado"}</h1><p>{"«" + esc(en["nombre"]) + "» se ha conectado. " + ("Vuelve a la app para continuar." if f.get("a") == "1" else "Ya puedes cerrar esta página.") if si else "El código ha caducado."}</p>{VOLVER if si and f.get("a") == "1" else ""}' + ('<p>Si aún no tienes ninguna lista, añádela aquí.</p><a class="b s" href="/lista">Añadir una lista</a>' if falta else '') + '<a class="b s" href="/">Ver la cuenta</a>'))
-        if p in ('/quitar-lista', '/perfil', '/quitar-perfil'):
+        if p in ('/quitar-lista', '/perfil', '/quitar-perfil', '/claves', '/quitar-pin'):
             with bd.news: bd.news.notify_all()
             return self.out(200, pag)
         if p == '/lista' and nueva:
@@ -614,7 +635,7 @@ class W(BaseHTTPRequestHandler):
             t = sesion(c, uid)
         self.out(303, '', h=(('Location', sano(sig)), self.galleta(COOKIE, t, 30 * DIA), self.galleta('google', '', 0)))
 
-def sano(s): return s if s and re.fullmatch(r'/(enlazar(\?c=[A-Za-z-]{0,9}(&a=1)?)?|lista(\?t=(m3u|xtream)(&a=1)?)?)?', s) else '/'
+def sano(s): return s if s and re.fullmatch(r'/(claves|enlazar(\?c=[A-Za-z-]{0,9}(&a=1)?)?|lista(\?t=(m3u|xtream)(&a=1)?)?)?', s) else '/'
 def codigo(s): s = re.sub(r'[^A-Z]', '', (s or '').upper()); return s[:4] + '-' + s[4:] if len(s) == 8 else ''
 
 if __name__ == '__main__':
