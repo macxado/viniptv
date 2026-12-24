@@ -21,12 +21,12 @@ import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
 
-enum class Tab(val label: String) { LIVE("Directo"), MOVIES("Películas"), SERIES("Series"), SEARCH("Buscar"), SETTINGS("Ajustes") }
+enum class Tab(val label: String) { LIVE("Directo"), MOVIES("Películas"), SERIES("Series"), FOOTBALL("Fútbol"), SEARCH("Buscar"), SETTINGS("Ajustes") }
 
 /** Pantallas que se apilan sobre las pestañas. */
 /** Apartados de Ajustes, en el orden en que se ven. */
 enum class Part(val label: String, val about: String) {
-    LISTS("Listas", "Añadir, actualizar, grupos y User-Agent"), LIVE("Directo y guía", "Vistas, días de guía y horario"), VOD("Películas y series", "Vista, episodios y claves de API"), DOWNLOADS("Descargas", "Lo guardado en este dispositivo"),
+    LISTS("Listas", "Añadir, actualizar, grupos y User-Agent"), LIVE("Directo y guía", "Vistas, días de guía y horario"), VOD("Películas y series", "Vista, episodios y claves de API"), FOOTBALL("Fútbol", "Tus equipos, ligas y avisos de partidos"), DOWNLOADS("Descargas", "Lo guardado en este dispositivo"),
     PROFILES("Perfiles", "Favoritos y progreso de cada persona"), PARENTAL("Control parental", "PIN, grupos y canales bloqueados"), ACCOUNT("Cuenta", "Lo mismo en todos tus dispositivos"),
     PLAYBACK("Reproducción", "Imagen, audio y conexión"), LOOK("Aspecto", "Tema, color, animaciones y reloj"), ABOUT("Acerca de", "Versión, privacidad y errores") }
 
@@ -50,6 +50,11 @@ sealed interface Page {
     /** Programas anteriores de un canal. [back]: cuántos días atrás. Recuerda dónde estaba al volver del reproductor ([play]). */
     class Past(val ch: Channel) : Page { var back by mutableStateOf(0); var list by mutableStateOf<List<Programme>?>(null); var last by mutableStateOf(0L); var play = false }
     data object Downloads : Page
+    /** Clasificación de una competición de fútbol. */
+    data class Table(val comp: Comp) : Page
+    /** Fútbol: equipos que se siguen y ligas que se enseñan. */
+    data object Teams : Page
+    data object Comps : Page
 }
 val CH_VIEWS = listOf("guide" to "Guía por horas", "list" to "Lista", "grid" to "Cuadrícula"); val CA_VIEWS = listOf("" to "Como en directo", "list" to "Lista", "grid" to "Cuadrícula"); val VOD_VIEWS = listOf("posters" to "Carátulas", "small" to "Carátulas pequeñas", "list" to "Lista")
 data class Option(val label: String, val value: String = "", val on: Boolean = false, val danger: Boolean = false, val main: Boolean = false, val act: () -> Unit = {})
@@ -61,8 +66,11 @@ class PinAsk(val key: String, val why: String, val fresh: Boolean, val then: () 
 /** Subtítulos bajados de internet para lo que se está viendo ([vid]). [shift]: milisegundos que se retrasan. */
 class NetSub(val vid: String, val hit: SubHit, val lines: List<SubLine>) { var shift by mutableStateOf(0L); fun at(ms: Long): String { val t = ms - shift; val i = lines.binarySearchBy(t) { it.from }.let { if (it < 0) -it - 2 else it }; return (i downTo maxOf(0, i - 2)).mapNotNull { lines.getOrNull(it)?.takeIf { l -> t < l.to } }.reversed().joinToString("\n") { it.text } } }
 
-class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet(http), val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
+class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet(http), val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), val bell: Bell = Bell(dir, net, host.ringer, scope)) {
     val store = Store(dir, scope); val guard = Parental(store, scope); val src = Source(store, net, guard); val extra = Extra(store, src, net); val epg = Epg(store, src, net, scope)
+    val foot = Football(store, src, epg, net, bell)
+    /** La app no está a la vista: nada de pedir datos. */
+    var away by mutableStateOf(false)
     val pb = Playback(host, store, http, scope)
     val dl = Downloads(host, store, src, http, scope, File(dir, "descargas"))
 
@@ -73,6 +81,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     private var tabNow by mutableStateOf(Tab.LIVE)
     /** Al cambiar de sección se cierra lo abierto con el PIN. */
     var tab: Tab get() = tabNow; set(v) { if (v == tabNow) return; if (kid && tabNow == Tab.SETTINGS) guard.lock() else guard.leave(); tabNow = v; if (src.closed(gidNow)) gidNow = Source.ALL }
+    /** Secciones de la lista en uso. */
+    val tabs: List<Tab> get() { val k = src.live; return Tab.entries.filter { (it != Tab.MOVIES || k?.movie != false) && (it != Tab.SERIES || k?.series != false) && (it != Tab.FOOTBALL || store.settings.football) } }
     /** Apartado de Ajustes a la vista cuando el menú va al lado. */
     var part by mutableStateOf(Part.LISTS)
     val pages = mutableStateListOf<Page>()
@@ -105,6 +115,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         // Se espera un poco antes de seguir descargando: el servidor tarda en dar por libre la conexión.
         scope.launch { snapshotFlow { watchingOnline }.collectLatest { on -> if (!on) delay(3000); dl.hold(on) } }
         scope.launch { delay(5000); dl.start() }
+        scope.launch { snapshotFlow { store.settings.let { s -> listOf(s.football, s.kick, s.kickMin, s.teams, s.noComps) } }.collect { bell.follow(store.settings) } }
     }
 
     fun say(t: String) { toast = t }
@@ -175,7 +186,9 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     private fun opened() {
         epg.reset(); gid = Source.ALL; val p = src.playlist ?: return
         val c = store.settings.lastCh[ukey(p.id, store.settings.pid)]?.let { src.byKey[it] }?.takeIf(src::free)
-        if (c != null && store.settings.resumeLast && pb.play == null) tune(c)
+        if (tab !in tabs) tab = Tab.LIVE
+        // Fuera de Directo no se empieza a reproducir: se ha cambiado de lista desde otra sección.
+        if (c != null && store.settings.resumeLast && pb.play == null && tab == Tab.LIVE) tune(c)
     }
     /** Vuelve a haber red. Al encender la TV, la app puede abrirse antes de que la haya. */
     fun online() { pb.online(); dl.online(); if (problem.isNotEmpty() && busy == null) start() }
@@ -200,6 +213,14 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     fun refresh(p: Playlist) { if (updating) return; updating = true; scope.launch {
         try { val d = src.refresh(p); if (src.playlist?.id == p.id) epg.reset(); say("Lista actualizada: " + many(d.chans.size, "canal", "canales")) } catch (e: CancellationException) { throw e } catch (e: Exception) { say(e.message ?: "No se pudo actualizar") } finally { updating = false }
     } }
+    /** Con una sola lista no hay nada que cambiar: el logo queda como adorno. */
+    val lists get() = store.settings.playlists.size > 1
+    /** Panel para cambiar de lista, desde el logo o el título de una sección. Se sigue en la misma sección. */
+    fun pickList() { val go = { sheet = Sheet("Cambiar de lista", store.settings.playlists.map { p -> val on = p.id == src.playlist?.id; Option(p.name, on = on) { if (!on) use(p) } } + Option("Gestionar listas") { openPart(Part.LISTS) }) }
+        if (kid) adult("Para cambiar de lista.", go) else go() }
+    /** Apartado de Ajustes por abrir: en el móvil es una página, y hay que esperar a que Ajustes esté a la vista. */
+    var wantPart by mutableStateOf<Part?>(null)
+    fun openPart(p: Part) { go(Tab.SETTINGS); part = p; wantPart = p }
     fun use(p: Playlist) { pb.stop(); full = false; store.update { it.copy(active = p.id) }; start() }
     fun remove(p: Playlist) { scope.launch {
         val on = src.playlist?.id == p.id; if (on) { pb.stop(); src.close(); epg.reset() }
@@ -292,6 +313,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         if (c.a > 0) add(Option("Programas anteriores", daysText(c)) { showArchive(c) })
         add(Option("Cambiar la vista", CH_VIEWS.first { it.first == chView(tv) }.second) { chooseChView(tv) })
         if (!kid) add(Option(if (guard.on && "c/${c.k}" in store.settings.locks[src.playlist?.id].orEmpty()) "Desbloquear el canal" else "Bloquear con PIN") { lockChannel(c) })
+        if (lists && !tv && pb.play?.channel?.k == c.k) add(Option("Cambiar de lista", src.playlist?.name.orEmpty()) { pickList() })
         if (!kid) src.groups.firstOrNull { it.id == c.g }?.let { g -> add(Option("Ocultar el grupo", g.n) { store.updateUser { it.copy(hidden = it.hidden + g.id) }; if (gid == g.id) gid = Source.ALL; say("Grupo oculto. Puedes mostrarlo en Ajustes") }) }
     }) }
     /** Programas anteriores, por días. En la tele el directo se corta: detrás de la página no se vería. */
@@ -395,8 +417,15 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         tab != Tab.LIVE && src.playlist != null -> { tab = Tab.LIVE; true }
         else -> false
     }
+    /** Partido que hay que abrir en cuanto se carguen los de su día: se ha tocado su aviso. */
+    var wantMatch by mutableStateOf<String?>(null)
+    fun openMatch(id: String, at: Long) { if (!store.settings.football) return; sheet = null; if (full) exitFull(); if (choosing) tab = Tab.FOOTBALL else go(Tab.FOOTBALL)
+        foot.comp = ""; (-1..Football.DAYS).firstOrNull { at in foot.lo(it) until foot.lo(it + 1) }?.let { foot.day = it; wantMatch = id } }
+    /** Empieza un partido y la app está a la vista. Si hay algo abierto, solo se dice. */
+    fun kickoff(l: List<Kick>) { val no = Option("Ahora no"); if (sheet != null || choosing || ask != null || drop != null) return say("${l[0].names}: ${Bell.text(l[0]).replaceFirstChar { it.lowercase() }}")
+        sheet = if (l.size == 1) l[0].let { k -> Sheet(k.names, listOf(Option("Ver el partido", main = true) { openMatch(k.id, k.at) }, no), Bell.text(k)) } else Sheet("Tus partidos", l.map { k -> Option(k.names, Bell.text(k)) { openMatch(k.id, k.at) } } + no) }
     fun exitFull() { calm(); full = false; if (!pb.cast.on && (pb.play?.mode != Mode.LIVE || tv && tab != Tab.LIVE)) pb.stop() }
-    fun go(t: Tab) { calm(); pages.clear(); if (tv && t != tab) { if (t != Tab.LIVE) pb.stop() else if (pb.play == null) resume() }; tab = t }
+    fun go(t: Tab) { calm(); pages.clear(); wantPart = null; if (tv && t != tab) { if (t != Tab.LIVE) pb.stop() else if (pb.play == null) resume() }; tab = t }
     /** En la tele el directo se corta al ir a otra sección, porque allí no se ve; al volver se retoma. */
     private fun resume() { val c = store.settings.lastCh[ukey(src.playlist?.id.orEmpty(), store.settings.pid)]?.let { src.byKey[it] }?.takeIf(src::free); if (c != null && store.settings.resumeLast) tune(c) }
 }

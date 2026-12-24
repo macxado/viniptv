@@ -61,7 +61,7 @@ val SIDE = 860.dp
         AnimatedVisibility(live != null, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
             Column(Modifier.background(color.surfaceContainerLowest)) { Spacer(Modifier.topPadding()); if (live != null) { Preview(m, Modifier); NowBlock(m, now) } }
         }
-        if (live == null) Row(Modifier.topPadding().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { ViniPtvLogo(LogoVariant.Full, height = 30.dp) }; ViewIcon(m) }
+        if (live == null) Row(Modifier.topPadding().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { HomeLogo(m) }; ViewIcon(m) }
         Filters(m, false); Channels(m, now, bottom)
     }
 }

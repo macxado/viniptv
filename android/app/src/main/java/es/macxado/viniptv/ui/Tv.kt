@@ -150,7 +150,7 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
             full -> OnVideo { TvPlayer(m, s) }
             m.choosing -> { OnBack { if (!m.back()) askExit(m) { quit() } }; TvPane { WhoScreen(m) } }
             m.store.settings.playlists.isEmpty() && m.pages.isEmpty() -> { TvPane { Welcome(m, true) } }
-            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
+            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Table -> TableScreen(m, p.comp); Page.Teams -> TeamsScreen(m); Page.Comps -> CompsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
             else -> TvMain(m, s, preview)
         }
         DialView(s.dial, Modifier.align(Alignment.TopEnd))
@@ -188,7 +188,7 @@ val TV_INFO = TvScroll(.62f, .06f)
 
 @Composable private fun TvMain(m: AppModel, s: TvState, preview: Boolean) {
     val quit = rememberQuit(); val rail = remember { FocusRequester() }; val body = remember { FocusRequester() }; var onRail by remember { mutableStateOf(false) }; var onBody by remember { mutableStateOf(false) }
-    val kinds = m.src.live; val tabs = Tab.entries.filter { (it != Tab.MOVIES || kinds?.movie != false) && (it != Tab.SERIES || kinds?.series != false) }; val ready = kinds != null && m.busy == null
+    val kinds = m.src.live; val tabs = m.tabs; val ready = kinds != null && m.busy == null
     val kind = when (m.tab) { Tab.MOVIES -> MOVIE; Tab.SERIES -> SERIES; else -> "" }; val lib = s.libs[kind]?.takeIf { ready }; val nest = remember { FocusRequester() }
     // Al cambiar de sección el foco pasa a ella en cuanto tenga algo que enfocar. Una videoteca que aún carga lo guarda en «nest» y lo suelta en el primer título.
     LaunchedEffect(m.tab) { s.libs.values.forEach { it.back = false; it.menu = false } }
@@ -206,6 +206,7 @@ val TV_INFO = TvScroll(.62f, .06f)
                 m.tab == Tab.LIVE -> TvGuide(m, s, preview) { rail.requestFocus() }
                 m.tab == Tab.MOVIES -> LibraryScreen(m, MOVIE, s.libs[MOVIE]!!, 0.dp)
                 m.tab == Tab.SERIES -> LibraryScreen(m, SERIES, s.libs[SERIES]!!, 0.dp)
+                m.tab == Tab.FOOTBALL -> FootballScreen(m, 0.dp)
                 else -> SearchScreen(m, s.search, 0.dp)
             }
         }
@@ -253,12 +254,15 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
     val item = RoundedCornerShape(if (open) 16.dp else 22.dp); val high = if (open) 46.dp else 44.dp
     CompositionLocalProvider(LocalPane provides (open && brand.glass)) { Column((if (open) place else Modifier.fillMaxHeight().width(RAIL).graphicsLayer { alpha = back }).focusRequester(fr).onFocusChanged { on(it.hasFocus) }
         .focusProperties { onEnter = { cur.requestFocus() } }.focusGroup().padding(vertical = if (open) 12.dp else 27.dp, horizontal = if (open) 12.dp else 10.dp)) {
-        Box(if (open) Modifier.padding(start = 13.dp, top = 16.dp, bottom = 24.dp) else Modifier.height(44.dp).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) { if (open) ViniPtvLogo(LogoVariant.Full, height = 28.dp) else ViniPtvLogo(LogoVariant.Icon, height = 26.dp) }
+        val pick = open && m.lists; val ls = remember { MutableInteractionSource() }; val lf by ls.collectIsFocusedAsState()
+        // Con varias listas, el logo también se elige: abre el panel para cambiar de lista.
+        if (pick) Row(Modifier.padding(top = 2.dp, bottom = 10.dp).fillMaxWidth().height(58.dp).glow(lf, RoundedCornerShape(18.dp)).focusProperties { this.right = right(); up = FocusRequester.Cancel }.clickable(ls, null, onClickLabel = "Cambiar de lista", role = Role.Button) { m.pickList() }.padding(start = 13.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { if (m.store.settings.listName) NameLogo(m, 34.dp, lf) else ViniPtvLogo(LogoVariant.Full, height = 28.dp) }
+        else Box(if (open) Modifier.padding(start = 13.dp, top = 16.dp, bottom = 24.dp) else Modifier.height(44.dp).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) { if (open) ViniPtvLogo(LogoVariant.Full, height = 28.dp) else ViniPtvLogo(LogoVariant.Icon, height = 26.dp) }
         if (!open) Spacer(Modifier.weight(1f))
         tabs.forEach { t ->
             val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState(); val sel = t == m.tab
             Row(Modifier.padding(vertical = if (open) 2.dp else 3.dp).fillMaxWidth().height(high).glow(f, item, if (sel) color.onSurface.copy(alpha = .09f) else Color.Transparent).then(if (sel) Modifier.focusRequester(cur) else Modifier)
-                .focusProperties { this.right = right(); up = if (t == tabs.first()) FocusRequester.Cancel else FocusRequester.Default; down = if (t == tabs.last() && !many) FocusRequester.Cancel else FocusRequester.Default }
+                .focusProperties { this.right = right(); up = if (t == tabs.first() && !pick) FocusRequester.Cancel else FocusRequester.Default; down = if (t == tabs.last() && !many) FocusRequester.Cancel else FocusRequester.Default }
                 .semantics { selected = sel }.clickable(src, null, role = Role.Tab) { m.go(t); runCatching { body.requestFocus() } }.padding(horizontal = if (open) 14.dp else 11.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                 Icon(t.icon(), t.label, Modifier.size(22.dp), tint = if (f || sel) color.onSurface else if (open) color.secondary else color.onSurfaceVariant)
                 if (open) Text(t.label, color = if (f || sel) color.onSurface else color.secondary, style = if (sel || f) type.titleMediumEmphasized else type.titleMedium, maxLines = 1)

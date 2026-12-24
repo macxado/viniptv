@@ -4,7 +4,7 @@
    - 'xmltv': fichero completo, leído por flujo (admite .gz). */
 (function (F) {
   'use strict';
-  var epg = F.epg = {}, pl = null, map = {}, alias = {}, asked = {}, queue = [], busy = 0, gen = 0;
+  var epg = F.epg = {}, pl = null, map = {}, alias = {}, asked = {}, queue = [], wish = [], busy = 0, gen = 0;
   epg.state = { busy: false, t: 0, n: 0, err: '' };
   var changed = F.debounce(function () { F.emit('epg'); }, 120);
 
@@ -12,7 +12,7 @@
   epg.mode = mode;
 
   epg.reset = function (p) {
-    gen++; pl = p; map = {}; alias = {}; asked = {}; queue = []; epg.state = { busy: false, t: 0, n: 0, err: '' };
+    gen++; pl = p; map = {}; alias = {}; asked = {}; queue = []; wish = []; epg.state = { busy: false, t: 0, n: 0, err: '' };
     if (mode() === 'api') return;
     var g = gen;
     F.store.get(p.id + ':epg').then(function (d) {
@@ -44,6 +44,11 @@
     var e = ch.e && ch.e.toLowerCase();
     return (e && map[e]) || map[alias[F.chanKey(ch.n)]] || null;
   };
+  /* Lo que ya se sabe, sin pedir nada */
+  epg.peek = function (ch) { var e; if (!pl) return null; if (mode() === 'api') return map[ch.k] || null; e = ch.e && ch.e.toLowerCase(); return (e && map[e]) || map[alias[F.chanKey(ch.n)]] || null; };
+  /* Canales que hacen falta sin estar a la vista: van detrás de los que se están mirando */
+  epg.want = function (l) { wish = mode() !== 'api' ? [] : l.filter(function (c) { var a = asked[c.k]; return c.i && (!a || a.t && Date.now() - a.t > 2 * 36e5); }); pump(); };
+  epg.wanting = function () { return wish.length > 0; };
   epg.loading = function (ch) { return mode() === 'api' ? !!(asked[ch.k] && !asked[ch.k].t) : epg.state.busy && !epg.state.t; };
   epg.at = function (ch, ms) {
     var l = epg.of(ch), i;
@@ -58,6 +63,7 @@
 
   function pump() {
     while (busy < 3 && queue.length) one(queue.pop());
+    while (busy < 2 && wish.length) { var c = wish.shift(); if (asked[c.k] && !asked[c.k].t) continue; asked[c.k] = { t: 0 }; one(c); }
   }
   function one(ch) {
     var g = gen; busy++;

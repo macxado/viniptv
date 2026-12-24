@@ -484,7 +484,7 @@
       if (!keep) { focus = 'seek'; fa.off(); } if (panel !== 'osd') show('osd'); stay(); draw(); label();
       clearTimeout(seekT); seekT = setTimeout(function () { var t = target; pl.seek(t, function () { target = null; }); setTimeout(function () { target = null; }, 2500); }, 600);
     }
-    function exit() { save(); if (live && F.app.from() === 'search') { pl.stop(); F.app.back(); } else if (live) { F.app.back('tv'); } else { pl.stop(); F.app.back(); } }
+    function exit() { save(); if (live && /^(search|football)$/.test(F.app.from())) { pl.stop(); F.app.back(); } else if (live) { F.app.back('tv'); } else { pl.stop(); F.app.back(); } }
 
     s.key = function (k, rep) {
       if (panel === 'list' || panel === 'groups') {

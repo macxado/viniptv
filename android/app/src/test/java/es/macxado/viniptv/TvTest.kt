@@ -14,7 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
-private const val TV = "w960dp-h540dp-land-television-xhdpi"
+internal const val TV = "w960dp-h540dp-land-television-xhdpi"
 
 /** Interfaz de tele: capturas y recorridos con las flechas del mando. */
 abstract class TvBase : Shots() {
@@ -107,7 +107,7 @@ class TvSetupTest : TvBase() {
     @Test fun ajustes() { open { tab = Tab.SETTINGS }; snap("62-tv-ajustes"); assertEquals(Part.LISTS, m.part); keys(D); assertEquals("al recorrer el menú se ve cada apartado", Part.LIVE, m.part); keys(R, D, D); snap("63-tv-ajustes-foco"); keys(OK); assertEquals("Vista de los canales", m.sheet?.title); snap("64-tv-panel"); m.sheet = null; idle(12)
         keys(L); keys(D); assertEquals("izquierda vuelve al mismo apartado", Part.VOD, m.part); keys(R, D); back(); idle(); keys(U); assertEquals("Atrás, también", Part.LIVE, m.part); keys(D, D, D, D, D, D, D, D, D, D); assertEquals(Part.ABOUT, m.part); snap("63-tv-ajustes-acerca") }
     /** Al volver de una página abierta desde un apartado, el menú sigue en él. */
-    @Test fun ajustesVuelta() { open { tab = Tab.SETTINGS }; keys(D, D, R, D, D, OK); idle(); assertEquals(Page.Keys, m.pages.lastOrNull()); back(); idle(12); assertEquals(Part.VOD, m.part); keys(L); idle(); snap("63-tv-ajustes-menu"); keys(R); keys(D); assertEquals(Part.DOWNLOADS, m.part) }
+    @Test fun ajustesVuelta() { open { tab = Tab.SETTINGS }; keys(D, D, R, D, D, OK); idle(); assertEquals(Page.Keys, m.pages.lastOrNull()); back(); idle(12); assertEquals(Part.VOD, m.part); keys(L); idle(); snap("63-tv-ajustes-menu"); keys(R); keys(D); assertEquals(Part.FOOTBALL, m.part) }
     @Test fun ajustesCristal() { open { store.update { it.copy(theme = "glass") }; part = Part.LOOK; tab = Tab.SETTINGS }; keys(R); snap("65-tv-ajustes-cristal") }
     @Test fun privacidad() { open { sheet = Sheet("Privacidad", listOf(Option("Cerrar", main = true) {}), body = es.macxado.viniptv.ui.PRIVACY) }; snap("70-tv-privacidad"); keys(OK); assertNull(m.sheet) }
     @Test fun novedades() { open { offer(release("Android TV")) }; snap("69-tv-novedades") }

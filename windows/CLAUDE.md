@@ -14,6 +14,7 @@ La misma app que en Android: `build.gradle.kts` compila `../android/app/src/main
 - `RollHost` (`Sys.kt`): botón «Volver arriba» de la última lista que se ha movido, entre las que llevan `Modifier.bar`.
 - Haze no se usa aquí (`float`, `behind`): la 1.7.2 no va con Compose 1.13 y cierra la app.
 - `SheetHost` (`PlayerPc.kt`): con un panel abierto el teclado no sale de él y ninguna opción está elegida de entrada, para que Intro no actúe en lo de detrás (`SheetTest`).
+- `Ringer` (`Sys.kt`): avisos de partidos con la app abierta. Con la ventana delante lo dice ella; si no, sale un aviso de Windows que abre el partido. `FootballTest` usa los partidos inventados de Android (`DemoNet.kt`).
 - `src/shim`: las pocas clases de Android que usa el código común.
 - `src/main/resources/font`: Geist con un archivo por grosor, sacados de la variable de Android con fontTools (`wght=400…700`). Con la variable, Windows engordaba la letra a mano.
 - Datos en `%LOCALAPPDATA%\VINIPTV`; programa en `%LOCALAPPDATA%\Programs\VINIPTV`, sin permisos de administrador.

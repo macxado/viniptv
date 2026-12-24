@@ -38,6 +38,7 @@ class DemoNet(var fail: Int = 0) : Net {
         fun film(i: Int) = """{"id":${900 + i},"title":"${FILMS[i]}","original_title":"${FILMS[i]}","release_date":"${2010 + i % 15}-05-01","media_type":"movie","popularity":${50 - i}}"""
         fun show(n: String) = """{"id":950,"name":"$n","original_name":"$n","first_air_date":"","media_type":"tv","popularity":9}"""
         val q = Regex("query=([^&]*)").find(url)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }.orEmpty()
+        if ("espn.com" in url) return DemoFoot.reply(url)
         return when { "opensubtitles" in url && body != null -> """{"link":"https://x.invalid/s.srt","remaining":19}"""; "x.invalid" in url -> SRT
             "opensubtitles" in url -> """{"data":[{"attributes":{"language":"en","download_count":9000,"release":"El.relojero.1080p","files":[{"file_id":1}]}},{"attributes":{"language":"es","download_count":120,"release":"El.relojero.720p.WEB","files":[{"file_id":2}]}},{"attributes":{"language":"es","download_count":840,"release":"El.relojero.1080p.BluRay","hearing_impaired":true,"files":[{"file_id":3}]}}]}"""
             "omdbapi" in url -> """{"imdbRating":"8.1","Ratings":[{"Source":"Internet Movie Database","Value":"8.1/10"},{"Source":"Rotten Tomatoes","Value":"91%"}],"Response":"True"}"""
@@ -47,7 +48,10 @@ class DemoNet(var fail: Int = 0) : Net {
             "combined_credits" in url -> """{"cast":[${film(1)},${film(4)},${film(7)},{"id":7,"title":"No está en la lista","release_date":"1999-01-01","media_type":"movie","popularity":99}],"crew":[]}"""
             "/movie/" in url || "/tv/" in url -> """{"id":900,"title":"x","overview":"Sinopsis de TMDB.","release_date":"2012-05-01","runtime":112,"vote_average":7.4,"backdrop_path":"/fondo.jpg","poster_path":"/poster/4.jpg","genres":[{"name":"Drama"},{"name":"Misterio"}],"external_ids":{"imdb_id":"tt0000001"},"videos":{"results":[{"site":"YouTube","type":"Trailer","iso_639_1":"en","key":"enenenenene"},{"site":"YouTube","type":"Trailer","iso_639_1":"es","key":"eseseseseses"}]},"credits":{"cast":[${CAST.withIndex().joinToString(",") { (i, n) -> """{"id":${70 + i},"name":"$n","character":"${listOf("Marta", "Inspector Rey", "Brais", "La jueza")[i % 4]}","profile_path":${if (i % 3 == 2) "null" else "\"/poster/$i.jpg\""}}""" }}],"crew":[{"job":"Director","name":"Iria Lago"}]},"recommendations":{"results":[${(5..9).joinToString(",") { film(it) }}]}}"""
             else -> "{}" } }
+    /** Con partidos: los canales de deportes los llevan en la guía. */
+    var foot = false
     private fun epg(id: Int, past: Int = 0): String {
+        if (foot) DemoFoot.guide(id)?.let { l -> return l.joinToString(",", """{"epg_listings":[""", "]}") { (a, z, t) -> """{"start_timestamp":"${a / 1000}","stop_timestamp":"${z / 1000}","title":"${b(t)}","description":""}""" } }
         val h = 1800; val now = System.currentTimeMillis() / 1000; var t = now / h * h - h * 8 - id % 3 * 600 - past * 86_400
         return (0 until 40 + past * 28).joinToString(",", """{"epg_listings":[""", "]}") { i -> val d = listOf(h, 2 * h, 3 * h / 2, 3 * h)[(i * 7 + id) % 4]; val s = t; t += d
             """{"start_timestamp":"$s","stop_timestamp":"$t","title":"${b(PROGS[(i * 5 + id * 3) % PROGS.size])}","description":"${b("Un recorrido por la costa y sus oficios, con quienes siguen saliendo al mar cada madrugada. Hoy, los últimos carpinteros de ribera.")}"}""" }
@@ -77,4 +81,36 @@ object Mkv {
         if (gap == 0) return head + el(0x18538067, tracks)
         val ix = index(0).size; val pad = 0x1000000 - ix - 6                                        // las pistas, a 16 MB del principio
         return head + el(0x18538067, index(0), el(0xEC, ByteArray(pad)), tracks) }
+}
+
+/** Partidos inventados con el formato de ESPN. */
+object DemoFoot {
+    private val now = System.currentTimeMillis() / 300_000 * 300_000; private const val MIN = 60_000L
+    val TEAMS = listOf("Costa CF", "Ribeira", "Real Fisterra", "Atlético Marea", "Deportivo Bruma", "Unión Ría", "Faro FC", "Sporting Duna", "Galerna", "Racing Isla", "Puerto Norte", "Cabo Vela")
+    private val KIT = listOf("ffffff", "1D428A", "C8142F", "99c5ea", "0000fa", "FFCD00", "6C1D45", "007066", "f28800", "000000", "091453", "ED1A3B")
+    /** [who]: posición de los dos equipos; [min]: minutos que faltan (o que hace) para empezar. */
+    class G(val id: Int, val comp: String, val who: Pair<Int, Int>, val min: Int, val state: String, val name: String, val score: Pair<Int, Int> = 0 to 0, val clock: String = "", val det: String = "", val pens: Pair<Int, Int>? = null)
+    val list = listOf(
+        G(1, "740", 0 to 1, -70, "in", "SECOND_HALF", 2 to 1, "67'", listOf(goal(0, "I. Couto", 12), goal(1, "S. Rial", 41), goal(0, "B. Lema", 55, "penaltyKick"), goal(1, "T. Neira", 60, "redCard")).joinToString(",")),
+        G(2, "740", 2 to 3, 95, "pre", "SCHEDULED"), G(3, "775", 4 to 5, 95, "pre", "SCHEDULED"), G(4, "700", 6 to 7, -50, "in", "HALFTIME", 0 to 0, "45'"),
+        G(5, "3951", 8 to 9, -200, "post", "FINAL_PEN", 1 to 1, det = goal(8, "A. Rey", 30), pens = 4 to 2), G(6, "740", 10 to 11, -190, "post", "FULL_TIME", 0 to 3), G(7, "3921", 9 to 4, 155, "pre", "POSTPONED"), G(8, "730", 7 to 10, 1440, "pre", "SCHEDULED"), G(9, "99999", 1 to 2, 10, "pre", "SCHEDULED"))
+    private fun goal(t: Int, who: String, m: Int, k: String = "") = """{"clock":{"displayValue":"$m'"},"team":{"id":"${100 + t}"},"scoringPlay":${k != "redCard"},"redCard":${k == "redCard"},"penaltyKick":${k == "penaltyKick"},"athletesInvolved":[{"shortName":"$who"}]}"""
+    fun at(g: G) = now + g.min * MIN
+    private fun iso(ms: Long) = Espn.ymd(ms).let { d -> val m = ms / MIN % 1440; "${d.take(4)}-${d.substring(4, 6)}-${d.drop(6)}T${"${m / 60}".padStart(2, '0')}:${"${m % 60}".padStart(2, '0')}Z" }     // sin java.time: también se compila para el iPhone
+    private fun team(i: Int) = """{"id":"${100 + i}","displayName":"${TEAMS[i]}","shortDisplayName":"${TEAMS[i]}","logo":"http://x/logo/${i % 12}.png","color":"${KIT[i]}","alternateColor":"${KIT[(i + 5) % 12]}"}"""
+    private fun side(g: G, home: Boolean) = """{"homeAway":"${if (home) "home" else "away"}","score":"${if (home) g.score.first else g.score.second}",${g.pens?.let { "\"shootoutScore\":${if (home) it.first else it.second}," } ?: ""}"team":${team(if (home) g.who.first else g.who.second)}}"""
+    private val APART = COMPS.filter { it.apart }.associate { it.slug to it.id }
+    fun reply(u: String): String { val slug = u.substringAfter("/soccer/").substringBefore('/')
+        if ("/standings" in u) return """{"children":[{"name":"Liga","standings":{"entries":[${TEAMS.indices.joinToString(",") { i -> val r = TEAMS.size - i; """{"team":${team(i)},${if (r <= 3) "\"note\":{\"color\":\"#81D6AC\",\"description\":\"Champions League\"}," else if (r > 10) "\"note\":{\"color\":\"##FF7F84\",\"description\":\"Relegation\"}," else ""}"stats":[${listOf("rank" to r, "gamesPlayed" to 17, "wins" to 12 - r / 2, "ties" to 2, "losses" to 3 + r / 2, "pointDifferential" to 14 - r * 2, "points" to 38 - r * 2).joinToString(",") { (k, v) -> """{"name":"$k","value":$v}""" }}]}""" }}]}}]}"""
+        if ("/search?" in u) { val q = norm(java.net.URLDecoder.decode(u.substringAfter("query=").substringBefore('&'), "UTF-8")); return TEAMS.indices.filter { q in norm(TEAMS[it]) }.joinToString(",", """{"items":[""", "]}") { team(it).dropLast(1) + ""","sport":"soccer","defaultLeagueSlug":"${if (it < 6) "esp.1" else "eng.w.1"}"}""" } }
+        if ("/schedule" in u) { val i = u.substringAfter("/teams/").substringBefore('/').toInt() - 100; return list.filter { it.state == "pre" && (it.who.first == i || it.who.second == i) }.joinToString(",", """{"events":[""", "]}") { g -> event(g).replace("\"uid\":\"s:600~l:${g.comp}~e:${g.id}\"", "\"league\":{\"id\":\"${g.comp}\"}") } }
+        if (u.substringAfter("/teams", "").startsWith("?")) return TEAMS.indices.joinToString(",", """{"sports":[{"leagues":[{"teams":[""", "]}]}]}") { """{"team":${team(it)}}""" }
+        if ("/teams/" in u) return """{"team":${team(u.substringAfter("/teams/").substringBefore('?').toInt() - 100)}}"""
+        val d = u.substringAfter("dates=").take(8)
+        return list.filter { g -> Espn.ymd(at(g) - 300 * MIN) == d && (if (slug == "all") g.comp !in APART.values else APART[slug] == g.comp) }.joinToString(",", """{"events":[""", "]}") { event(it) } }
+    private fun event(g: G) =
+            """{"id":"${g.id}","uid":"s:600~l:${g.comp}~e:${g.id}","date":"${iso(at(g))}","competitions":[{"timeValid":true,"status":{"displayClock":"${g.clock}","type":{"state":"${g.state}","name":"STATUS_${g.name}"}},"competitors":[${side(g, true)},${side(g, false)}],"details":[${g.det}]}]}"""
+    /** «Costa Deportes» y sus copias, y un par del grupo «Deportes». */
+    fun guide(id: Int): List<Triple<Long, Long, String>>? { val (g, t) = when (id) { 2, 14 -> list[0] to "LaLiga: Costa - Ribeira"; 26 -> list[1] to "Fútbol: R. Fisterra vs At. Marea (Real Fisterra - Atlético Marea)"; 38 -> list[3] to "Premier: Faro - Sporting Duna"; else -> return null }
+        val k = at(g); return listOf(Triple(k - 190 * MIN, k - 10 * MIN, "Previa: ${TEAMS[g.who.first]} y ${TEAMS[g.who.second]}"), Triple(k - 10 * MIN, k + 115 * MIN, t), Triple(k + 115 * MIN, k + 200 * MIN, "Informativo de la tarde")) }
 }

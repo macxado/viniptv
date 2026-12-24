@@ -167,14 +167,14 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
 }
 
 /** Píldora de filtro: al elegirla se llena de marfil y sus esquinas se redondean del todo. */
-@Composable fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, count: Int? = null, click: () -> Unit) {
+@Composable fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, count: Int? = null, mark: (@Composable () -> Unit)? = null, click: () -> Unit) {
     val h = LocalHapticFeedback.current; val src = remember { MutableInteractionSource() }; val down by src.collectIsPressedAsState(); val tv = LocalTv.current; val foc by src.collectIsFocusedAsState(); val lit = tv && foc
     val corner by animateDpAsState(if (down) 8.dp else if (on) 22.dp else 12.dp, motion.fastSpatialSpec(), label = "esquina")
     val bg by animateColorAsState(if (lit || on && !tv) color.primary else if (on) color.surfaceBright else color.surfaceContainerHigh, motion.fastEffectsSpec(), label = "fondo")
     val fg by animateColorAsState(if (lit || on && !tv) color.onPrimary else if (on) color.onSurface else color.secondary, motion.fastEffectsSpec(), label = "texto")
     Box(modifier.heightIn(min = 48.dp).semantics(true) { selected = on; role = Role.Tab }.clickable(src, null) { h.performHapticFeedback(HapticFeedbackType.SegmentTick); click() }, contentAlignment = Alignment.Center) {
         Row(Modifier.height(40.dp).clip(RoundedCornerShape(corner.coerceAtLeast(0.dp))).background(bg).then(if (brand.glass && !on && !lit) Modifier.border(edge(), RoundedCornerShape(corner.coerceAtLeast(0.dp))) else Modifier).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
+            if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg); mark?.invoke()
             Line(label, type.labelLarge, fg)
             if (count != null) Text("$count", style = type.labelMedium.copy(fontFeatureSettings = TNUM), color = fg.copy(alpha = .72f))
         }

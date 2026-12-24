@@ -99,6 +99,12 @@ data class Settings(
     val seekStep: Int = 10, val aspect: String = "fit", val audioLang: String = "", val pip: Boolean = true,
     /** Ocultar la barra de estado del móvil. De cada perfil, sin sincronizar. */
     val noBar: Boolean = false,
+    /** El nombre de la lista en uso junto al logo. De cada perfil, sin sincronizar. */
+    val listName: Boolean = false,
+    /** Zona de fútbol: si se enseña y los equipos que se siguen, separados por comas. De cada perfil, sin sincronizar. */
+    val football: Boolean = false, val teams: String = "",
+    /** Ligas que no se enseñan, separadas por comas: así una nueva aparece sola. [kick]: avisar de los partidos de mis equipos; [kickMin], minutos antes. */
+    val noComps: String = "", val kick: Boolean = false, val kickMin: Int = 0,
     /** Aspecto: tema (night, glass), modo (dark, light, auto) y color ("" el del tema, "system" o #rrggbb). [seed] es el color del sistema del móvil, para las teles. */
     val theme: String = "night", val mode: String = "dark", val tint: String = "", val seed: String = "", val sysSeen: String = "", val motion: String = "auto", val blur: Boolean = true,
     val epgSource: String = "api", val epgOffset: Int = 0, val epgDays: Int = 1, val refreshHours: Int = 24, val epgHours: Int = 12, val backup: String = "all", val h12: Boolean = false,

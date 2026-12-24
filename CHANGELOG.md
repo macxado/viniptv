@@ -2,6 +2,17 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.13.0
+
+### Nuevo
+
+- Pulsa el logo para cambiar de lista. Si quieres ver el nombre de la que usas, actívalo en Ajustes › Aspecto.
+- Sección Fútbol, con los partidos del día, el marcador en directo y en qué canal de tu lista se ve cada uno. Se activa en Ajustes › Fútbol.
+- Elige tus equipos y las ligas que quieres ver, y consulta la clasificación de cada una.
+- Avisos de cuándo empieza un partido, de tus equipos o de uno suelto, con la antelación que quieras.
+- TV: los avisos de partidos salen con la app abierta.
+- Windows: los avisos de partidos salen con la app abierta.
+
 ## 2.12.0
 
 ### Nuevo

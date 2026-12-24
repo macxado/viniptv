@@ -106,6 +106,7 @@ class Host(val dir: File) {
     val metered get() = false
     /** Abrirse al encender el dispositivo: solo en Android TV. */
     val boot: Boot? = null
+    val ringer: Ringer? = Ringer()
     /** Cierra la app; lo pone Main. */
     var quit: () -> Unit = {}
     /** Lanza el instalador en silencio y cierra: él espera a que la app termine, cambia los archivos y la vuelve a abrir. */
@@ -228,3 +229,15 @@ fun Modifier.bar(st: ScrollableState) = composed { val sc = rememberCoroutineSco
         drawRoundRect(c, Offset(size.width - w - m, y), Size(w, h), CornerRadius(w / 2), alpha = k) } }
 /** Solo existe en Android. */
 class Boot { val on = false; fun turn(v: Boolean): String? = null }
+/** Avisos de partidos: con la app abierta. Si está delante lo dice ella; minimizada o detrás de otra, Windows. [ring] lo pone Main. */
+class Ringer {
+    val allowed = true; var ring: () -> Unit = {}; private var job: Job? = null; private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+    fun look() {}
+    /** Mira el reloj cada poco: si el ordenador se suspende, una espera larga se quedaría corta. */
+    @Synchronized fun wake(at: Long?, watch: Boolean, later: List<Pair<Long, es.macxado.viniptv.data.Kick>>) { job?.cancel(); job = if (at == null || !watch) null else scope.launch { while (true) { val left = at - System.currentTimeMillis(); if (left <= 0) break; kotlinx.coroutines.delay(left.coerceAtMost(20_000)) }; java.awt.EventQueue.invokeLater { ring() } } }
+    fun open() = false
+    /** Aviso de Windows. El icono junto al reloj solo está mientras dura. Falso si no se puede. */
+    fun show(title: String, text: String, open: () -> Unit): Boolean = runCatching { if (!java.awt.SystemTray.isSupported()) return false
+        val tray = java.awt.SystemTray.getSystemTray(); val i = java.awt.TrayIcon(javax.imageio.ImageIO.read(Host::class.java.getResourceAsStream("/icono.png")), "VINIPTV").apply { isImageAutoSize = true }; tray.add(i)
+        i.addActionListener { tray.remove(i); open() }; i.displayMessage(title, text, java.awt.TrayIcon.MessageType.NONE); scope.launch { kotlinx.coroutines.delay(120_000); java.awt.EventQueue.invokeLater { tray.remove(i) } } }.onFailure { Log.add("Avisos de fútbol", it) }.isSuccess
+}

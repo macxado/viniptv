@@ -2,7 +2,7 @@
 (function (F) {
   'use strict';
   /* Resumen de servidor/cuenta.py (p_privacidad). El mismo texto que PRIVACY en SettingsUi.kt. */
-  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso y, si los pones, tus claves de API y tu PIN. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
+  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso y, si los pones, tus claves de API y tu PIN. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos que sigues y lo que buscas, nunca tu lista.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
   var el = F.el, add = F.add, ui = F.ui;
   var UAS = [
     ['Predeterminado', ''],
@@ -165,7 +165,7 @@
 
   F.screens.settings = function () {
     var s = { rail: 'settings' }, e = s.el = el('div', 'screen set bg'), pane = el('div', 'pane'), fa = new ui.Focus(pane, pane), zone = 'sec', S = F.store.set, counting = false;
-    var SEC = [['lists', 'Listas'], ['prof', 'Perfiles'], ['kids', 'Control parental'], ['data', 'Películas y series'], ['acc', 'Cuenta'], ['ua', 'User-Agent'], ['play', 'Reproducción'], ['epg', 'Guía'], ['look', 'Aspecto'], ['about', 'Acerca de']];
+    var SEC = [['lists', 'Listas'], ['prof', 'Perfiles'], ['kids', 'Control parental'], ['data', 'Películas y series'], ['foot', 'Fútbol'], ['acc', 'Cuenta'], ['ua', 'User-Agent'], ['play', 'Reproducción'], ['epg', 'Guía'], ['look', 'Aspecto'], ['about', 'Acerca de']];
     var sl = new ui.VList({ x: 130, y: 130, w: 420, h: 858, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x[1]; } });
     add(e, el('h1', null, 'Ajustes'), sl.el, pane);
     function opt(t, v, small, act) { var o = el('div', 'opt f'); if (v) o.appendChild(el('span', 'v cut', v)); o.appendChild(document.createTextNode(t)); if (small) o.appendChild(el('small', null, small)); o.act = act; pane.appendChild(o); }
@@ -297,8 +297,18 @@
         pick('Vista de los canales', 'vch', F.VCH, 'También disponible en Directo al mantener pulsado OK.');
         pick('Vista de TV a la carta', 'vca', F.VCA);
         pick('Vista de películas y series', 'vvod', F.VVOD, 'También disponible al mantener pulsado OK sobre un título.');
+        if (S().playlists.length > 1) pick('Mostrar el nombre de la lista', 'listName', [[true, 'Activado'], [false, 'Desactivado']], 'En pequeño, con el logo del menú. Pulsa el logo para cambiar de lista.', function () { ui.rail.refresh(); });
         pick('Desenfoque', 'blur', [[true, 'Activado'], [false, 'Desactivado']], 'Difumina el fondo de los menús en los temas translúcidos. Desactivarlo mejora el rendimiento.', function () { F.ui.fx(); });
         pick('Animaciones', 'fx', [['auto', 'Automático'], ['full', 'Completas'], ['lite', 'Reducidas']], '«Reducidas» mejora el rendimiento en TV antiguas.', function () { F.ui.fx(); });
+      },
+      foot: function () {
+        var ft = F.foot, n = Object.keys(ft.teams()).length, h = ft.hidden(), all = ft.COMPS.length, on = ft.COMPS.filter(function (c) { return !h[c.slug]; }).length, b;
+        pick('Sección de fútbol', 'football', [[true, 'Activado'], [false, 'Desactivado']], 'Los partidos del día y en qué canal de tu lista se ven.', function () { ui.rail.refresh(); ft.bell.follow(); }); if (!S().football) return;
+        opt('Mis equipos', n ? F.num(n) : 'Ninguno', 'Sus partidos salen los primeros.', function () { F.app.go('teams'); });
+        opt('Ligas', on === all ? 'Todas' : on ? on + ' de ' + all : 'Ninguna', 'Elige las que quieres ver.', function () { F.app.go('comps'); });
+        pick('Avisar de los partidos de mis equipos', 'kick', [[true, 'Activado'], [false, 'Desactivado']], n ? 'El aviso sale con la app abierta.' : 'Primero elige tus equipos.', function () { ft.bell.follow(); if (S().kick && !n) F.app.go('teams'); });
+        pick('Cuándo avisar', 'kickMin', ft.bell.LEADS);
+        b = ft.bell.coming().length; opt('Próximos avisos', b ? F.num(b) : 'Ninguno', 'Para añadir otro partido, ábrelo en Fútbol y elige «Avisarme».', function () { F.showBells(function () { draw(true); }); });
       },
       about: function () {
         pane.appendChild(ui.mark('word', 26, 'abt')); note('Versión ' + F.VERSION + '. Esta aplicación no incluye canales ni contenidos.');
@@ -333,8 +343,9 @@
     s.railBack = function () { sl.focus(zone === 'sec'); };
     /* El PIN o el perfil infantil han llegado de otro dispositivo */
     s.guard = function () { if (F.pin.shutSettings()) F.app.go('tv'); else if (!ui.modal()) draw(true); };
-    s.enter = function (a) { if (a.rail || !sl.items.length) { sl.set(SEC, a.rail ? 0 : sl.i); toSec(); } setTimeout(function () { draw(true); }, 0); };
+    s.enter = function (a) { var to = 0; SEC.forEach(function (x, i) { if (x[0] === a.sec) to = i; }); if (a.sec) { sl.set(SEC, to); zone = 'pane'; sl.focus(false); } else if (a.rail || !sl.items.length) { sl.set(SEC, a.rail ? 0 : sl.i); toSec(); } setTimeout(function () { draw(true); }, 0); };
     F.on('sync', function () { if (F.app.screen === s && sl.cur() && /^(acc|prof|lists|kids|data)$/.test(sl.cur()[0]) && !ui.modal()) draw(true); });
+    F.on('avisos', function () { if (F.app.screen === s && sl.cur() && sl.cur()[0] === 'foot' && !ui.modal()) draw(true); });
     F.on('epg', function () { if (F.app.screen === s && sl.cur() && sl.cur()[0] === 'epg' && !ui.modal()) draw(true); });
     return s;
   };

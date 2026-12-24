@@ -12,7 +12,7 @@
     F.ui.rail.leave(); F.ui.rail.show(!!s.rail); if (s.rail) F.ui.rail.mark(s.rail);
     s.enter(a || {});
   }
-  var TOP = { tv: 1, movie: 1, series: 1, search: 1, settings: 1, welcome: 1, who: 1 };
+  var TOP = { tv: 1, movie: 1, series: 1, football: 1, search: 1, settings: 1, welcome: 1, who: 1 };
   app.go = function (n, a) {
     /* Ajustes puede pedir el PIN; en un perfil infantil, siempre */
     if ((n === 'settings' || n === 'groups' || n === 'form' || n === 'pair' || n === 'link') && F.store.active() && F.pin.shutSettings()) { var v = !!app.screen; return F.pin.ask(F.pin.SET, F.src.kid() ? 'Este perfil es infantil.' : 'Ajustes está protegido.', function () { app.go(n, a); }, function () { if (!v) app.start(); else if (app.screen && app.screen.railBack) app.screen.railBack(); }); }
@@ -37,7 +37,17 @@
   };
   app.loading = function (t) { F.show(ld, !!t); ld.firstChild.textContent = t || ''; };
 
-  app.start = function () {
+  /* Panel para cambiar de lista, desde el logo del menú. Se sigue en la misma sección */
+  app.lists = function () {
+    var at = cur, now = F.src.pl && F.src.pl.id;
+    function go() {
+      F.ui.choose('Cambiar de lista', F.store.set().playlists.map(function (p) { var on = p.id === now; return { n: p.name, cur: on, act: function () { if (on) return; F.store.set({ active: p.id }); F.ui.rail.leave(); app.start(at); } }; })
+        .concat([{ n: 'Gestionar listas', act: function () { app.go('settings'); } }]));
+    }
+    if (F.src.kid()) F.pin.ask('', 'Para cambiar de lista.', go); else go();
+  };
+  /* at: sección en la que seguir, si la lista nueva la tiene */
+  app.start = function (at) {
     var p = F.store.active();
     F.player.stop();
     if (!p) { app.loading(null); app.go('welcome'); return Promise.resolve(); }
@@ -45,7 +55,7 @@
     return F.src.open(p, app.loading).then(function () {
       app.loading(null); F.zap.gid = '*';
       var only = !F.src.live.length;
-      app.go(only ? (F.src.kinds.movie ? 'movie' : 'series') : 'tv', { fresh: true });
+      app.go(at === 'settings' || at === 'search' || at === 'football' && F.store.set().football || (at === 'movie' || at === 'series') && F.src.kinds[at] ? at : only ? (F.src.kinds.movie ? 'movie' : 'series') : 'tv', { fresh: true });
     }, function (e) {
       app.loading(null); F.log('Abrir lista', e);
       F.ui.choose('No se pudo abrir «' + p.name + '»', [
@@ -57,12 +67,15 @@
   /* Hay una pantalla normal a la vista, sin nada delante. */
   app.free = function () { return !document.hidden && !!app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && cur !== 'who' && !F.ui.modal() && !document.getElementById('intro'); };
 
+  /* Se puede enseñar un aviso encima: ni escribiendo ni entrando */
+  app.calm = function () { return !!app.screen && !/^(form|link|pair|who|welcome|teams)$/.test(cur) && !F.ui.editing() && !document.getElementById('intro') && ld.style.display === 'none'; };
+
   function boot() {
     root = document.getElementById('app'); ld = document.getElementById('load');
     if (window.innerWidth && window.innerWidth !== 1920) document.documentElement.style.zoom = window.innerWidth / 1920;
     ld.appendChild(F.ui.mark('full', 88)); F.player.init(); F.ui.fx(); F.ui.intro(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false); F.sync.init(); F.news.auto(true);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) F.news.auto(true); });
-    setInterval(function () { if (F.store.set().mode === 'auto') F.look.apply(); if (app.screen && app.screen.tick && !document.hidden) app.screen.tick();
+    setInterval(function () { if (F.store.set().mode === 'auto') F.look.apply(); if (app.screen && app.screen.tick && !document.hidden) app.screen.tick(); F.foot.bell.tick();
       if (!document.hidden && app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && !F.ui.modal()) { F.src.auto(); F.epg.auto(); F.news.auto(); } }, 20000);
     /* Un perfil protegido no se abre solo: hay que elegirlo y escribir el PIN */
     if (F.store.active() && F.store.many() && (F.store.set().askWho || F.pin.on() && F.store.set().shut[F.store.set().pid])) app.go('who', { boot: true }); else app.start();

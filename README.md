@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.11.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.12.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.11.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.13.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.13.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.13.0-windows.exe` |
 
 ## Características
 
@@ -26,6 +26,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Listas Xtream Codes y M3U, tantas como se quiera, con guía XMLTV opcional.
 - Alta desde el móvil con un código QR, sin escribir con el mando.
 - Actualización automática de canales, películas, series y guía, desde cada hora hasta solo a mano.
+- Cambio rápido de lista pulsando el logo, con su nombre al lado si se quiere.
 - User-Agent general o distinto para cada lista.
 - Grupos a medida: ocultar varios a la vez, cambiarles el nombre y ordenarlos.
 - Favoritos y canales recientes.
@@ -39,6 +40,13 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Resolución y fotogramas por segundo a la vista.
 - Logos de canal sin fondo, con las letras adaptadas al modo claro u oscuro para que siempre se lean.
 - Ajuste horario de la guía y reloj de 12 o 24 horas.
+
+### Fútbol
+
+- **Partidos del día**, cada uno en una tarjeta con los colores y los escudos de los dos equipos: marcador en directo, goles, próximos encuentros y en qué canal de la lista se ve, según la guía.
+- Equipos que se siguen, siempre los primeros, ligas a elegir y clasificación de cada una, a un botón.
+- Avisos de cuándo empieza un partido, con la antelación que se quiera. En el móvil y la tablet, también con la app cerrada; en Windows y en la TV, con la app abierta.
+- Viene desactivada: se activa en Ajustes › Fútbol. Los datos son de ESPN, que nunca recibe nada de la lista.
 
 ### Películas y series
 
@@ -84,6 +92,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 | Control parental con PIN y perfil infantil | ✓ | ✓ | ✓ | ✓ |
 | Datos de TMDB, notas y subtítulos de internet | ✓ | ✓ | ✓ | ✓ |
 | Programas de días anteriores | ✓ | ✓ | ✓ | ✓ |
+| Fútbol: partidos del día y su canal | ✓ | ✓ | ✓ | ✓ |
 | Descargas para ver sin conexión | – | ✓ | ✓ | ✓ |
 | Emisión alternativa y reconexión | ✓ | ✓ | ✓ | ✓ |
 | Manejo | Mando | Táctil | Mando | Ratón y teclado |

@@ -26,7 +26,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val PHONE = "w411dp-h891dp-xhdpi"; private const val LAND = "w891dp-h411dp-land-xhdpi"; internal const val TABLET = "w1180dp-h800dp-land-hdpi"
+internal const val PHONE = "w411dp-h891dp-xhdpi"; private const val LAND = "w891dp-h411dp-land-xhdpi"; internal const val TABLET = "w1180dp-h800dp-land-hdpi"
 
 /** Capturas de cada pantalla en app/build/capturas. */
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35], qualifiers = PHONE, application = Application::class)
@@ -171,10 +171,10 @@ internal fun AppModel.family() { useProfiles(true); store.addProfile("Uxía"); s
 /** Deslizar pasa a la pestaña de al lado; en la fila de grupos, no. En su propia clase: detrás de las otras, el entorno de pruebas la hacía fallar. */
 /** Con el despachador de serie, un efecto que vuelve de otro hilo sigue en ese hilo: si carga una sección a mitad del gesto, mide la pantalla a la vez que el principal y falla al azar. En la app siempre vuelve al principal. */
 class SwipeShots : Shots(kotlinx.coroutines.test.StandardTestDispatcher()) {
-    @Test fun deslizar() { val m = demoModel(app); shot("32-deslizar", m) { tab = Tab.MOVIES }
+    @Test fun deslizar() { val m = demoModel(app).apply { store.update { it.copy(football = true) } }; shot("32-deslizar", m) { tab = Tab.MOVIES }
         fun wait() = repeat(16) { rule.mainClock.advanceTimeBy(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(8) }
         fun swipe(y: Float, left: Boolean) { rule.onAllNodes(isRoot())[0].performTouchInput { val a = Offset(width * .8f, height * y); val b = Offset(width * .15f, height * y); if (left) swipe(a, b, 200) else swipe(b, a, 200) }; wait() }
-        swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SERIES, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SEARCH, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SETTINGS, m.tab)
+        swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SERIES, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.FOOTBALL, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SEARCH, m.tab); swipe(.6f, true); org.junit.Assert.assertEquals(Tab.SETTINGS, m.tab)
         swipe(.6f, false); org.junit.Assert.assertEquals(Tab.SEARCH, m.tab); m.go(Tab.MOVIES); wait(); org.junit.Assert.assertEquals(Tab.MOVIES, m.tab)
         for (i in 1..20) if (rule.onAllNodes(hasText("Estrenos") and hasClickAction()).fetchSemanticsNodes().isEmpty()) wait()
         val y = rule.onNode(hasText("Estrenos") and hasClickAction()).fetchSemanticsNode().boundsInRoot.center.y / rule.onAllNodes(isRoot())[0].fetchSemanticsNode().size.height

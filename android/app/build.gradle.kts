@@ -23,7 +23,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // Cada app lleva su versión: solo sube la de la que cambia. 2.6.0 → 20600.
-        versionName = "2.12.0"
+        versionName = "2.13.0"
         versionCode = versionName!!.split(".").fold(0) { a, n -> a * 100 + n.toInt() }
         // Servidor de cuentas. Para pruebas: -Pcuenta=http://…
         buildConfigField("String", "CUENTA", "\"" + (findProperty("cuenta") ?: "https://viniptv.macxado.wtf") + "\"")

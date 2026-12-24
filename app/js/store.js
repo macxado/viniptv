@@ -6,7 +6,7 @@
     ua: '', uaVia: 'auto',
     fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', blur: true, theme: 'night', mode: 'dark', tint: '', seed: '', fps: 'auto',
     epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, fpsHit: {}, backup: 'all', h12: false, autoUp: true, upSeen: '',
-    vch: 'guide', vca: '', vvod: 'posters',                                                        /* vistas: de cada perfil en cada aparato */
+    vch: 'guide', vca: '', vvod: 'posters', listName: false, football: false, teams: '', noComps: '', kick: false, kickMin: 0,                                                       /* vistas: de cada perfil en cada aparato */
     lastCh: {},
     /* Perfiles: los ajustes del que está abierto van arriba; los de los demás, en perf. */
     pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true, people: false,
@@ -20,7 +20,7 @@
 
   var store = F.store = {};
   store.PERF = ['theme', 'mode', 'tint', 'seed', 'h12', 'audioLang', 'resumeLast', 'autoNext', 'seekStep'];      /* de cada perfil, en todos sus dispositivos */
-  store.OWN = ['vch', 'vca', 'vvod', 'aspect', 'okFull'];                                                           /* de cada perfil, solo en esta TV: no se sincronizan */
+  store.OWN = ['vch', 'vca', 'vvod', 'aspect', 'okFull', 'listName', 'football', 'teams', 'noComps', 'kick', 'kickMin'];                                                           /* de cada perfil, solo en esta TV: no se sincronizan */
   store.HOUSE = ['ua', 'refreshHours', 'epgHours', 'backup', 'epgSource', 'epgOffset'];                       /* de toda la casa */
   /* Lo mismo, pero solo viaja si no es lo de serie: así un dispositivo recién actualizado no pisa con vacíos lo que ya hay */
   store.EXTRA = ['tmdb', 'omdb', 'osub', 'pin', 'pinWord', 'pinFor', 'pinSet'];

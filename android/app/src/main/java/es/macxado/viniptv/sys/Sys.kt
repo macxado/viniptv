@@ -81,6 +81,8 @@ class Host(val app: Application) {
     val metered get() = runCatching { app.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(false)
     /** Abrirse al encender el dispositivo. Nulo donde no existe. */
     val boot: Boot? = Boot(app)
+    /** Avisos a una hora, también con la app cerrada. */
+    val ringer: Ringer? = Ringer(app)
     private var waiting: File? = null
     /** Entrega el APK al instalador de Android, que comprueba la firma y pide confirmación. Devuelve el motivo si no se puede. La primera vez hay que permitirlo en los ajustes del sistema: al volver, se sigue solo. */
     fun install(f: File): String? {

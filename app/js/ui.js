@@ -8,7 +8,7 @@
     mic: 'M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM5 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.900V22h-2v-4.100A7 7 0 0 1 5 11z',
     grip: 'M4 9h16v2H4zM4 13h16v2H4z', updown: 'M12 3l5 5-1.4 1.400L12 5.800 8.400 9.400 7 8zM12 21l-5-5 1.400-1.400L12 18.200l3.600-3.600L17 16z',
     search: 'M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z',
-    tv: 'M2 4h20v13H2zm2 2v9h16V6zM8 19h8v2H8z', movie: 'M2 4h20v16H2zm2 2v2h2V6zm14 0v2h2V6zM8 6v12h8V6zM4 11v2h2v-2zm14 0v2h2v-2zM4 16v2h2v-2zm14 0v2h2v-2z',
+    swap: 'M12 5.8L15.200 9l1.400-1.400L12 3 7.400 7.600 8.800 9zm0 12.400L8.800 15l-1.400 1.400L12 21l4.600-4.600-1.400-1.400z', tv: 'M2 4h20v13H2zm2 2v9h16V6zM8 19h8v2H8z', movie: 'M2 4h20v16H2zm2 2v2h2V6zm14 0v2h2V6zM8 6v12h8V6zM4 11v2h2v-2zm14 0v2h2v-2zM4 16v2h2v-2zm14 0v2h2v-2z',
     series: 'M6 2h12v2H6zM4 6h16v2H4zM2 10h20v12H2zm8 3v6l5-3z', gear: 'M10 2h4l.6 2.6 1.6.9 2.5-.8 2 3.5-1.9 1.8v2l1.9 1.8-2 3.5-2.5-.8-1.6.9L14 20h-4l-.6-2.600-1.6-.9-2.500.8-2-3.500 1.900-1.800v-2L3.300 8.200l2-3.500 2.500.8 1.600-.9zm2 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
     star: 'M12 2l3 6.600 7.100.8-5.300 4.800 1.500 7L12 17.600 5.700 21.200l1.500-7L1.900 9.400 9 8.600z', clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l5 3 1-1.700-4-2.300V7z',
     back: 'M12 4a8 8 0 1 1-7.700 10.200l1.900-.6A6 6 0 1 0 8 7.500L10.500 10H4V3.500l2.600 2.600A8 8 0 0 1 12 4zm-1 4h2v4l3 1.800-1 1.700-4-2.400z', play: 'M6 3l15 9-15 9z',
@@ -24,6 +24,8 @@
     lock: 'M12 2a5 5 0 0 0-5 5v3H5v12h14V10h-2V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V7a3 3 0 0 1 3-3z', spark: 'M9 4l1.900 5.100L16 11l-5.100 1.900L9 18l-1.900-5.100L2 11l5.100-1.900zM18 3l.9 2.100L21 6l-2.100.9L18 9l-.9-2.100L15 6l2.100-.9zM18 15l.9 2.100L21 18l-2.100.9L18 21l-.9-2.100L15 18l2.100-.9z',
     del: 'M8 5h13v14H8l-6-7zm3.400 3.200L10 9.600l2.400 2.400-2.400 2.400 1.400 1.400 2.400-2.400 2.400 2.400 1.400-1.400-2.400-2.400 2.400-2.400-1.400-1.400-2.400 2.400z',
     out: 'M4 3h9v2H6v14h7v2H4zM15.400 7l5 5-5 5-1.400-1.400 2.600-2.600H9v-2h7.600L14 8.400z',
+    ball: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM12 8.1L15.71 10.79L14.29 15.16L9.71 15.16L8.29 10.79zM12.75 8.3L12.75 3.9L11.25 3.9L11.25 8.3zM15.75 11.57L19.94 10.21L19.47 8.78L15.29 10.14zM13.57 15.43L16.15 18.99L17.37 18.11L14.78 14.55zM9.22 14.55L6.63 18.11L7.85 18.99L10.43 15.43zM8.71 10.14L4.53 8.78L4.06 10.21L8.25 11.57z',
+    bell: 'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.070-1.640-5.640-4.500-6.320V4a1.500 1.500 0 0 0-3 0v.680C7.630 5.360 6 7.920 6 11v5l-2 2v1h16v-1z', table: 'M4 11h4v9H4zM10 4h4v16h-4zM16 8h4v12h-4z',
     chev: 'M15.500 4.500L8 12l7.500 7.500 2-2L12 12l5.500-5.500z'
   };
   ui.icon = function (n) {
@@ -341,25 +343,30 @@
   ui.face = function (p) { var d = el('div', 'face', F.initials(p.n).charAt(0)); d.style.backgroundColor = (ui.TINTS[p.c] || ui.TINTS[0])[1]; return photo(d, p); };
 
   /* ---- Riel ---- */
-  var rail = ui.rail = { open: false }, its = [], ri = 0, sc, brand;
-  var R = [['tv', 'Directo', 'tv'], ['movie', 'Películas', 'movie'], ['series', 'Series', 'series'], ['search', 'Buscar', 'search'], ['settings', 'Ajustes', 'gear'], ['who', 'Perfil', '']];
+  var rail = ui.rail = { open: false }, its = [], ri = 0, sc, brand, mine;
+  var R = [['tv', 'Directo', 'tv'], ['movie', 'Películas', 'movie'], ['series', 'Series', 'series'], ['football', 'Fútbol', 'ball'], ['search', 'Buscar', 'search'], ['settings', 'Ajustes', 'gear'], ['who', 'Perfil', '']];
   rail.init = function () {
     var r = rail.el = document.getElementById('rail'); brand = el('div', 'brand'); brand.appendChild(ui.mark('icon', 52)); brand.appendChild(ui.mark('full', 52));
+    mine = el('div', 'mine'); add(mine, el('span', 'cut'), ui.icon('swap')); brand.appendChild(ui.mark('icon', 66, 'b1')); brand.appendChild(ui.mark('word', 23, 'b2')); brand.appendChild(mine);
     sc = el('div'); sc.id = 'scrim'; F.show(sc, false); r.parentNode.insertBefore(sc, r); r.parentNode.insertBefore(brand, r);
     R.forEach(function (x) { var n = el('div', 'it'); add(n, x[2] ? ui.icon(x[2]) : ui.face(F.store.profile()), el('span', 'cut', x[1])); n.id_ = x[0]; r.appendChild(n); its.push(n); });
     rail.refresh();
   };
+  function item(id) { return its.filter(function (n) { return n.id_ === id; })[0]; }
   rail.refresh = function () {
-    var k = F.src.kinds, p = F.store.profile(), w = its[5]; F.show(its[1], k.movie); F.show(its[2], k.series); F.show(w, F.store.many()); F.toggle(rail.el, 'who', F.store.many());
+    var k = F.src.kinds, p = F.store.profile(), w = item('who'); F.show(item('movie'), k.movie); F.show(item('series'), k.series); F.show(item('football'), F.store.set().football); F.show(w, F.store.many()); F.toggle(rail.el, 'who', F.store.many());
+    /* Con varias listas, el logo del menú también se elige: abre el panel para cambiar de lista */
+    var ls = many(), pl = F.src.pl || F.store.active(); F.toggle(brand, 'pick', ls); F.toggle(brand, 'named', ls && !!F.store.set().listName); mine.firstChild.textContent = pl ? pl.name : ''; if (!ls && ri < 0) ri = 0;
     w.replaceChild(ui.face(p), w.firstChild); w.lastChild.textContent = p.n;
     place();
   };
+  function many() { return F.store.set().playlists.length > 1; }
   /* Mide lo que ocupan sus botones y queda centrado. Abierto lleva dentro el logo y separa el perfil con un filete */
   function place() {
     var on = rail.open, y = on ? 164 : 8, t;
-    its.forEach(function (n, i) { if (n.style.display === 'none') return; if (on && i === 5) y += 37; n.style.top = y + 'px'; y += on ? 92 : 80; });
+    its.forEach(function (n, i) { if (n.style.display === 'none') return; if (on && n.id_ === 'who') y += 37; n.style.top = y + 'px'; y += on ? 92 : 80; });
     if (on) y += 24; t = Math.round((1080 - y) / 2 + (on ? 0 : 30));
-    rail.el.style.height = y + 'px'; rail.el.style.top = t + 'px'; brand.style.top = on ? t + 58 + 'px' : ''; brand.style.left = on ? '104px' : '';
+    rail.el.style.height = y + 'px'; rail.el.style.top = t + 'px'; brand.style.top = on ? t + (many() ? 24 : 58) + 'px' : ''; brand.style.left = on ? (many() ? 80 : 104) + 'px' : '';
   }
   F.on('source', function () { if (rail.el) rail.refresh(); });
   rail.mark = function (id) { its.forEach(function (n, i) { F.toggle(n, 'on', n.id_ === id); if (n.id_ === id) ri = i; }); };
@@ -370,12 +377,13 @@
   function swp(on) { F.toggle(rail.el, 'swp', on); F.toggle(brand, 'swp', on); }
   rail.enter = function () { var o = !!F.app.screen.over; swp(o); rail.open = true; F.toggle(rail.el, 'open', true); F.toggle(brand, 'open', true); F.show(sc, !o); place(); paint(); ui.soft(); };
   rail.leave = function (back) { if (rail.open) { swp(!!back && !!F.app.screen.over); ui.bye(sc); ui.bye(rail.el); ui.bye(brand); } rail.open = false; F.toggle(rail.el, 'open', false); F.toggle(brand, 'open', false); F.show(sc, false); place(); ui.soft(); };
-  function paint() { its.forEach(function (n, i) { F.toggle(n, 'sel', i === ri); }); }
-  function step(d) { var i = ri + d; while (its[i] && its[i].style.display === 'none') i += d; if (its[i]) { ri = i; paint(); } }
+  function paint() { its.forEach(function (n, i) { F.toggle(n, 'sel', i === ri); }); F.toggle(brand, 'sel', ri < 0); }
+  function step(d) { var i = ri + d; while (its[i] && its[i].style.display === 'none') i += d; if (its[i] || i < 0 && many()) { ri = Math.max(i, -1); paint(); } }
   rail.key = function (k) {
     if (k === 'up') step(-1); else if (k === 'down') step(1);
     else if (k === 'right') { rail.leave(true); if (F.app.screen.railBack) F.app.screen.railBack(); rail.mark(F.app.screen.rail); }
     else if (k === 'back') F.app.askExit();
+    else if (k === 'ok' && ri < 0) F.app.lists();
     else if (k === 'ok') { var id = its[ri].id_; rail.leave(id === F.app.screen.rail); if (id === F.app.screen.rail) { if (F.app.screen.railBack) F.app.screen.railBack(); } else F.app.go(id); }
   };
 })(window.F);

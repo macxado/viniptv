@@ -48,7 +48,7 @@ private val NOKEY = Regex("[^a-z0-9\\u0400-\\u04ff\\u0600-\\u06ff+]")
 fun chanKey(s: String) = norm(s).replace(PREFIX, "").replace(QUALITY, "").replace(NOKEY, "")
 
 private val LAND = Regex("^\\s*([a-z]{2,3})\\s*[:|\\-]\\s*")
-private fun land(s: String) = LAND.find(norm(s))?.groupValues?.get(1).orEmpty()
+internal fun land(s: String) = LAND.find(norm(s))?.groupValues?.get(1).orEmpty()
 /** ¿Es el mismo canal en otra calidad o en otra lista? «ES: La 1 FHD» y «La 1 HD» sí; «ES: Discovery» y «UK: Discovery» no. */
 fun sameChan(a: String): (String) -> Boolean { val k = chanKey(a); val c = land(a); return { b -> k.length >= 2 && chanKey(b) == k && land(b).let { c.isEmpty() || it.isEmpty() || c == it } } }
 private val Q4 = Regex("\\b(4k|uhd|ultra ?hd|8k)\\b"); private val Q3 = Regex("\\b(fhd|full ?hd|1080[pi]?)\\b"); private val Q1 = Regex("\\b(sd|lq)\\b")

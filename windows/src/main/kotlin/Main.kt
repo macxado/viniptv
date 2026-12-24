@@ -33,6 +33,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import es.macxado.viniptv.data.Bell
 import es.macxado.viniptv.data.Log
 import es.macxado.viniptv.sys.*
 import es.macxado.viniptv.ui.*
@@ -83,7 +84,9 @@ private val icon by lazy { BitmapPainter(org.jetbrains.skia.Image.makeFromEncode
     LaunchedEffect(Unit) { snapshotFlow { listOf(st.size.width.value, st.size.height.value, st.position.x.value, st.position.y.value, st.placement, st.isMinimized) }.collect { delay(600)
         if (!st.isMinimized && !m.host.filled && st.placement != WindowPlacement.Fullscreen) p.keep { q -> q.max = st.placement == WindowPlacement.Maximized; if (!q.max) { q.w = st.size.width.value.toInt(); q.h = st.size.height.value.toInt(); if (st.position.isSpecified) { q.x = st.position.x.value.toInt(); q.y = st.position.y.value.toInt() } } } } }
     Window(quit, st, visible = !m.pipMode, title = title(m), icon = icon, onPreviewKeyEvent = { e -> preview(m, e) }, onKeyEvent = { e -> keys(m, e) }) {
-        LaunchedEffect(Unit) { window.minimumSize = Dimension(400, 520); window.background = java.awt.Color(0x0F0E0C); one.wake = { java.awt.EventQueue.invokeLater { m.news(true); m.pipMode = false; st.isMinimized = false; window.toFront(); window.requestFocus() } }
+        LaunchedEffect(Unit) { window.minimumSize = Dimension(400, 520); window.background = java.awt.Color(0x0F0E0C); fun front() { m.pipMode = false; st.isMinimized = false; window.toFront(); window.requestFocus() }; one.wake = { java.awt.EventQueue.invokeLater { m.news(true); front() } }
+            m.host.ringer?.ring = { val l = m.bell.ring(); if (l.isNotEmpty()) { val k = l[0]; val out = !window.isActive || st.isMinimized || m.pipMode
+                if (!out || m.host.ringer?.show(if (l.size == 1) k.names else "Tus partidos", if (l.size == 1) Bell.text(k) else l.joinToString("\n") { it.names }) { front(); if (l.size == 1) m.openMatch(k.id, k.at) else m.go(Tab.FOOTBALL) } != true) m.kickoff(l) } }; m.bell.arm()
             window.addWindowFocusListener(object : java.awt.event.WindowAdapter() { override fun windowLostFocus(e: java.awt.event.WindowEvent?) = Keys.clear() }) }
         if (WINDOWS) LaunchedEffect(m.host.filled) { Win.full(window, m.host.filled); delay(250); if (!m.host.filled) Win.settle(window); Win.paint(window); delay(500); Win.paint(window) }
         if (!m.pipMode) Fits(window)
@@ -110,7 +113,7 @@ private fun title(m: AppModel) = m.pb.play?.takeIf { m.full || it.mode == Mode.L
 @Composable private fun Life(m: AppModel) {
     val far = m.pb.cast.on && m.pb.play != null || m.dl.run != null
     LaunchedEffect(m.pb.watching, far) { while (true) { if (WINDOWS) Win.awake(m.pb.watching || far, m.pb.watching && !m.pb.cast.on); if (!m.pb.watching && !far) break; delay(30_000) } }
-    LaunchedEffect(Unit) { m.sync.wake(); m.news(true); while (true) { delay(300_000); m.auto() } }
+    LaunchedEffect(Unit) { m.sync.wake(); m.news(true); while (true) { m.bell.fresh(); delay(300_000); m.auto() } }
     // La red ha vuelto: no se espera al siguiente reintento.
     LaunchedEffect(m.pb.state) { if (m.pb.state == PState.ERROR) { var had = online(); while (true) { delay(4000); val on = online(); if (on && !had) m.pb.online(); had = on } } }
 }
@@ -129,7 +132,7 @@ private fun keys(m: AppModel, e: KeyEvent): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
     if (e.key == Key.Escape || m.tv && e.key == Key.Backspace) return back(m)
     if (m.tv) return false
-    if (e.isCtrlPressed) { val t = when (e.key) { Key.F -> Tab.SEARCH; Key.One -> Tab.LIVE; Key.Two -> Tab.MOVIES; Key.Three -> Tab.SERIES; Key.Four -> Tab.SEARCH; Key.Five, Key.Comma -> Tab.SETTINGS; else -> return false }; if (m.src.live != null && !m.full && m.sheet == null) m.go(t); return true }
+    if (e.isCtrlPressed) { val t = when (e.key) { Key.F -> Tab.SEARCH; Key.One -> Tab.LIVE; Key.Two -> Tab.MOVIES; Key.Three -> Tab.SERIES; Key.Four -> Tab.SEARCH; Key.Five, Key.Comma -> Tab.SETTINGS; Key.Six -> Tab.FOOTBALL.takeIf { it in m.tabs } ?: return false; else -> return false }; if (m.src.live != null && !m.full && m.sheet == null) m.go(t); return true }
     if (e.key == Key.Spacebar && m.pb.play != null) { m.pb.toggle(); return true }
     return false
 }

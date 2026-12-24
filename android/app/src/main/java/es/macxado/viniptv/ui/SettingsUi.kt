@@ -68,6 +68,18 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
             item { Toggle("Encadenar episodios", s.autoNext, "También los programas anteriores de un canal.") { v -> set { it.copy(autoNext = v) } } }
             item { val n = keyCount(s); Row_("Claves de API", if (n == 0) "Sin claves" else "$n de 3", "Opcional. Añaden imágenes, reparto, notas, recomendaciones y subtítulos de internet.") { m.pages += Page.Keys } }
         }
+        Part.FOOTBALL -> { val many = COMPS.count { it.slug !in m.foot.hidden }; val teams = m.foot.teams.size
+            item { Toggle("Sección de fútbol", s.football, "Los partidos del día y en qué canal de tu lista se ven.") { v -> set { it.copy(football = v) } } }
+            if (s.football) {
+                item { Row_("Mis equipos", if (teams == 0) "Ninguno" else "$teams", "Sus partidos salen los primeros.") { m.pages += Page.Teams } }
+                item { Row_("Ligas", if (many == COMPS.size) "Todas" else if (many == 0) "Ninguna" else "$many de ${COMPS.size}", "Elige las que quieres ver.") { m.pages += Page.Comps } }
+                head("Avisos")
+                item { Toggle("Avisar de los partidos de mis equipos", s.kick, if (teams == 0) "Primero elige tus equipos." else if (tv && !PC) "En la TV, el aviso sale con la app abierta." else if (PC) "El aviso sale con la app abierta." else "También con la app cerrada.") { v -> set { it.copy(kick = v) }; if (v && teams == 0) m.pages += Page.Teams } }
+                item { pick("Cuándo avisar", s.kickMin, Bell.LEADS) { v -> set { it.copy(kickMin = v) } } }
+                val r = m.bell.ringer; if (!tv && r != null && !r.allowed && m.bell.wants) item { Row_("Permitir los avisos", "", "Este dispositivo no deja que VINIPTV te avise.") { if (!r.open()) m.say("Actívalos en los ajustes del dispositivo") } }
+                item { val n = m.bell.coming().size; Row_("Próximos avisos", if (n == 0) "Ninguno" else "$n", "Para añadir otro partido, ábrelo en Fútbol y pulsa «Avisarme».") { m.showBells() } }
+            }
+        }
         Part.DOWNLOADS -> {
             item { Row_("Ver las descargas", if (m.dl.all.isEmpty()) "" else bytes(m.dl.used), "Películas y episodios guardados en este dispositivo.") { m.pages += Page.Downloads } }
             if (!tv && !PC) item { Toggle("Descargar solo con Wi-Fi", s.dlWifi) { v -> set { it.copy(dlWifi = v) }; m.dl.start() } }
@@ -122,6 +134,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
             item { pick("Modo", s.mode, listOf("dark" to "Oscuro", "light" to "Claro", "auto" to "El del sistema"), "Los controles del vídeo son siempre oscuros.") { v -> set { it.copy(mode = v) } } }
             item { ColorPicker(m) }
             head("Pantalla")
+            if (m.lists) item { Toggle("Mostrar el nombre de la lista", s.listName, "En pequeño, con el logo. Pulsa el logo para cambiar de lista.") { v -> set { it.copy(listName = v) } } }
             item { pick("Reloj", s.h12, listOf(false to "24 horas", true to "12 horas")) { v -> set { it.copy(h12 = v) } } }
             if (!tv && !PC) item { Toggle("Ocultar la barra de estado", s.noBar, "Se muestra al deslizar desde el borde superior.") { v -> set { it.copy(noBar = v) } } }
             item { Toggle("Desenfoque", s.blur, "Difumina el fondo de los menús en los temas translúcidos. Desactivarlo mejora el rendimiento.") { v -> set { it.copy(blur = v) } } }
@@ -182,4 +195,4 @@ private class SettingRows { val all = ArrayList<Pair<Any?, @Composable () -> Uni
     }
 }}
 /** Resumen de `servidor/cuenta.py` (`p_privacidad`). El mismo texto que `F.PRIV` en `settings.js`. */
-const val PRIVACY = "Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso y, si los pones, tus claves de API y tu PIN. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad"
+val PRIVACY = "Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso y, si los pones, tus claves de API y tu PIN. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos que sigues y lo que buscas, nunca tu lista.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad"

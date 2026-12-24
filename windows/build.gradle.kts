@@ -6,7 +6,7 @@ plugins {
 }
 
 // Cada app lleva su versión: solo sube la de la que cambia. La lee también herramientas/instalador.sh.
-val appVersion = "2.11.0"
+val appVersion = "2.13.0"
 val android = file("../android/app")
 val cuenta = (findProperty("cuenta") ?: "https://viniptv.macxado.wtf").toString()
 val receptor = (findProperty("receptor") ?: "").toString()
@@ -25,6 +25,9 @@ sourceSets.main {
     kotlin.srcDir(android.resolve("src/main/java"))
     kotlin.exclude("**/viniptv/sys/**", "**/viniptv/App.kt", "**/viniptv/MainActivity.kt", "**/viniptv/Playback.kt", "**/viniptv/SteadyTs.kt")
 }
+/** El proveedor y los partidos inventados de las pruebas de Android. */
+val pruebas by tasks.registering(Sync::class) { from("../android/app/src/test/java/es/macxado/viniptv") { include("DemoNet.kt") }; into(layout.buildDirectory.dir("pruebas")) }
+sourceSets.test { kotlin.srcDir(pruebas) }
 tasks.processResources {
     from(android.resolve("src/main/res/drawable")) { include("logo_*.xml"); into("logo") }
     from(android.resolve("src/main/assets/movil.html"))

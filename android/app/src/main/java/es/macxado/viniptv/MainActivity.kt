@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
     fun float() { val ok = Build.VERSION.SDK_INT >= 26 && runCatching { enterPictureInPictureMode(pip()) }.getOrDefault(false); if (!ok) moveTaskToBack(true) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState); es.macxado.viniptv.sys.DownloadService.opened(this, intent)
+        super.onCreate(savedInstanceState); opened(intent)
         window.setBackgroundDrawableResource(R.color.laca) // en Android 11 y anteriores el fondo de la ventana es el logo del arranque
         // La entrada de la app continúa la del sistema: se quita sin su propio fundido
         if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }
@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
             val full = m.full && m.pb.play != null
             val noBar = m.store.settings.noBar && !m.tv
             val tv = m.pb.cast.dev
-            val loading = m.dl.pending; LaunchedEffect(tv != null || loading) { if ((tv != null || loading) && !m.tv && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) runCatching { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1) } }
+            val notes = tv != null || m.dl.pending || m.bell.wants; LaunchedEffect(notes) { if (notes && !m.tv && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) runCatching { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1) } }
             LaunchedEffect(full, noBar) { immersive(full, noBar) }
             LaunchedEffect(sounding, m.videoAt, m.pb.size, m.store.settings.pip, m.tv) {
                 if (sounding) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -49,8 +49,10 @@ class MainActivity : ComponentActivity() {
     }
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean { if (m.intro && e.keyCode in 19..23) { m.intro = false; return true }; return loud(e) || super.dispatchKeyEvent(e) }
     /** El aviso con los controles se puso antes de tener el permiso: hay que volver a ponerlo. */
-    override fun onRequestPermissionsResult(code: Int, names: Array<String>, got: IntArray) { super.onRequestPermissionsResult(code, names, got); if (m.pb.cast.on && m.pb.play != null) es.macxado.viniptv.sys.CastService.sync(this, true); if (m.dl.run != null) es.macxado.viniptv.sys.DownloadService.sync(this, true) }
-    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); es.macxado.viniptv.sys.DownloadService.opened(this, i) }
+    override fun onRequestPermissionsResult(code: Int, names: Array<String>, got: IntArray) { super.onRequestPermissionsResult(code, names, got); m.bell.ringer?.look(); if (m.pb.cast.on && m.pb.play != null) es.macxado.viniptv.sys.CastService.sync(this, true); if (m.dl.run != null) es.macxado.viniptv.sys.DownloadService.sync(this, true) }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); opened(i) }
+    /** Se ha tocado un aviso. */
+    private fun opened(i: android.content.Intent?) { es.macxado.viniptv.sys.DownloadService.opened(this, i); es.macxado.viniptv.sys.Ringer.opened(this, i) }
     /** Las teclas de volumen son las de la TV mientras se transmite. */
     private fun loud(e: android.view.KeyEvent): Boolean { val c = m.pb.cast; if (!c.on || c.fixed || m.pb.play == null || e.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_UP && e.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return false
         if (e.action == android.view.KeyEvent.ACTION_DOWN) { c.loud(c.volume + if (e.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) .05f else -.05f); m.say("Volumen de ${c.dev?.name}: ${(c.volume * 100).toInt()} %") }; return true }
@@ -67,8 +69,8 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); m.pipMode = on; if (on) m.sheet = null }
     private var clock: kotlinx.coroutines.Job? = null
     private val net = object : android.net.ConnectivityManager.NetworkCallback() { override fun onAvailable(n: android.net.Network) { runOnUiThread { m.online() } } }
-    override fun onStart() { super.onStart(); runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(net) }; m.pb.unpark(); m.sync.wake(); m.seen.trySend(Unit); m.host.resumeInstall(); m.news(true); clock = m.scope.launch { while (true) { delay(300_000); m.auto() } } }
-    override fun onResume() { super.onResume(); m.host.boot?.back()?.let(m::say) }
-    override fun onStop() { super.onStop(); runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(net) }; clock?.cancel(); m.pb.park(); m.sync.rest() }
+    override fun onStart() { super.onStart(); m.away = false; runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(net) }; m.pb.unpark(); m.sync.wake(); m.seen.trySend(Unit); m.host.resumeInstall(); m.news(true); m.bell.fresh(); clock = m.scope.launch { while (true) { delay(300_000); m.auto() } } }
+    override fun onResume() { super.onResume(); m.bell.ringer?.look(); m.host.boot?.back()?.let(m::say) }
+    override fun onStop() { super.onStop(); m.away = true; runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(net) }; clock?.cancel(); m.pb.park(); m.sync.rest() }
     override fun onDestroy() { super.onDestroy(); if (isFinishing && !m.pb.cast.on) { m.full = false; m.pb.release() } }
 }

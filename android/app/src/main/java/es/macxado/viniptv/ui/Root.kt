@@ -52,7 +52,7 @@ import es.macxado.viniptv.data.Update
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal fun Tab.icon(): ImageVector = when (this) { Tab.LIVE -> Icons.Rounded.LiveTv; Tab.MOVIES -> Icons.Rounded.Movie; Tab.SERIES -> Icons.Rounded.VideoLibrary; Tab.SEARCH -> Icons.Rounded.Search; Tab.SETTINGS -> Icons.Rounded.Settings }
+internal fun Tab.icon(): ImageVector = when (this) { Tab.LIVE -> Icons.Rounded.LiveTv; Tab.MOVIES -> Icons.Rounded.Movie; Tab.SERIES -> Icons.Rounded.VideoLibrary; Tab.FOOTBALL -> Icons.Rounded.SportsSoccer; Tab.SEARCH -> Icons.Rounded.Search; Tab.SETTINGS -> Icons.Rounded.Settings }
 
 @Composable fun Root(m: AppModel) = CompositionLocalProvider(LocalTv provides m.tv, LocalNoBar provides (m.store.settings.noBar && !m.tv)) { TvScrolls(TV_ALL, m.tv) { ViniTheme(m.store.settings) {
     SystemLook(m)
@@ -94,13 +94,13 @@ private val backProgress = mutableFloatStateOf(0f)
         if (m.store.settings.playlists.isEmpty()) Welcome(m, wide) else Main(m, wide, twoPane, libs, search)
         AnimatedContent(m.pages.lastOrNull(), Modifier.fillMaxSize().then(if (m.pages.isEmpty()) Modifier else Modifier.graphicsLayer { val k = backProgress.floatValue; scaleX = 1f - k * .1f; scaleY = 1f - k * .1f; translationX = k * 24.dp.toPx(); shape = androidx.compose.foundation.shape.RoundedCornerShape((k * 32).dp); clip = k > 0f }),
             transitionSpec = { if (targetState != null) (slideInHorizontally(spatial) { it / 4 } + fadeIn(fx)) togetherWith fadeOut(fx) else fadeIn(fx) togetherWith (slideOutHorizontally(spatial) { it / 4 } + fadeOut(fx)) }, label = "pagina") { p ->
-            RollHost(Modifier.fillMaxSize()) { when (p) { is Page.Info -> InfoScreen(m, p, twoPane); is Page.Form -> FormScreen(m, p); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, twoPane); is Page.Past -> PastScreen(m, p, twoPane); Page.Downloads -> DownloadsScreen(m); Page.Link -> LinkScreen(m); else -> {} } }
+            RollHost(Modifier.fillMaxSize()) { when (p) { is Page.Info -> InfoScreen(m, p, twoPane); is Page.Form -> FormScreen(m, p); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, twoPane); is Page.Past -> PastScreen(m, p, twoPane); Page.Downloads -> DownloadsScreen(m); is Page.Table -> TableScreen(m, p.comp); Page.Teams -> TeamsScreen(m); Page.Comps -> CompsScreen(m); Page.Link -> LinkScreen(m); else -> {} } }
         }
     }
 }
 
 @Composable private fun Main(m: AppModel, wide: Boolean, twoPane: Boolean, libs: Map<String, LibState>, search: SearchState) {
-    val kinds = m.src.live; val tabs = Tab.entries.filter { (it != Tab.MOVIES || kinds?.movie != false) && (it != Tab.SERIES || kinds?.series != false) }
+    val kinds = m.src.live; val tabs = m.tabs
     // En el móvil las secciones se cambian también deslizando. Tocar la barra salta directamente, sin pasar por las de en medio.
     val pager = rememberPagerState(tabs.indexOf(m.tab).coerceAtLeast(0)) { tabs.size }
     LaunchedEffect(m.tab, tabs.size) { val i = tabs.indexOf(m.tab); if (i >= 0 && pager.currentPage != i) pager.scrollToPage(i) }
@@ -109,7 +109,7 @@ private val backProgress = mutableFloatStateOf(0f)
         snapshotFlow { if (pager.isScrollInProgress) -1 else pager.currentPage }.collect { i -> if (i >= 0 && hand) { hand = false; now.getOrNull(i)?.let { if (it != m.tab) m.go(it) } } } }
     val float = !wide; val haze = rememberHaze(); val mini = m.pb.play?.let { p -> if (m.pb.cast.on) m.tab != Tab.LIVE || p.mode == Mode.VOD else m.tab != Tab.LIVE && p.mode == Mode.LIVE } == true
     Box(Modifier.fillMaxSize()) { Row(Modifier.fillMaxSize().then(if (float) Modifier.behind(haze).then(if (brand.glass) Modifier.page() else Modifier) else Modifier)) {
-        if (wide) NavigationRail(containerColor = if (brand.glass) Color.Transparent else color.surface) { Spacer(Modifier.weight(1f)); tabs.forEach { t -> NavigationRailItem(m.tab == t, { m.go(t) }, { Icon(t.icon(), null) }, label = { Text(t.label) }, colors = NavigationRailItemDefaults.colors(selectedIconColor = color.onPrimary, selectedTextColor = color.onSurface, indicatorColor = color.primary, unselectedIconColor = color.onSurfaceVariant, unselectedTextColor = color.onSurfaceVariant)) }; Spacer(Modifier.weight(1f)) }
+        if (wide) NavigationRail(containerColor = if (brand.glass) Color.Transparent else color.surface, header = if (twoPane && m.lists) { { RailLogo(m) } } else null) { Spacer(Modifier.weight(1f)); tabs.forEach { t -> NavigationRailItem(m.tab == t, { m.go(t) }, { Icon(t.icon(), null) }, label = { Text(t.label) }, colors = NavigationRailItemDefaults.colors(selectedIconColor = color.onPrimary, selectedTextColor = color.onSurface, indicatorColor = color.primary, unselectedIconColor = color.onSurfaceVariant, unselectedTextColor = color.onSurfaceVariant)) }; Spacer(Modifier.weight(1f)) }
         Column(Modifier.weight(1f)) {
             Box(Modifier.weight(1f)) {
                 val nav = if (wide) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (mini) 156.dp else 84.dp)
@@ -120,6 +120,7 @@ private val backProgress = mutableFloatStateOf(0f)
                     t == Tab.LIVE -> LiveScreen(m, twoPane, nav)
                     t == Tab.MOVIES -> LibraryScreen(m, MOVIE, libs[MOVIE]!!, nav)
                     t == Tab.SERIES -> LibraryScreen(m, SERIES, libs[SERIES]!!, nav)
+                    t == Tab.FOOTBALL -> FootballScreen(m, nav)
                     else -> SearchScreen(m, search, nav)
                 }
                 if (m.busy != null) Loading(Modifier.fillMaxSize(), m.busy, true)
