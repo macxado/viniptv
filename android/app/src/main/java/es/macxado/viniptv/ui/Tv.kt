@@ -150,7 +150,7 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
             full -> OnVideo { TvPlayer(m, s) }
             m.choosing -> { OnBack { if (!m.back()) askExit(m) { quit() } }; TvPane { WhoScreen(m) } }
             m.store.settings.playlists.isEmpty() && m.pages.isEmpty() -> { TvPane { Welcome(m, true) } }
-            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Table -> TableScreen(m, p.comp); Page.Teams -> TeamsScreen(m); Page.Comps -> CompsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
+            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Table -> TableScreen(m, p); is Page.Club -> ClubScreen(m, p); is Page.Star -> StarScreen(m, p); is Page.Find -> FindScreen(m, p); Page.Teams -> TeamsScreen(m); Page.Comps -> CompsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
             else -> TvMain(m, s, preview)
         }
         DialView(s.dial, Modifier.align(Alignment.TopEnd))
@@ -304,6 +304,7 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
             if (s.sub.isNotEmpty()) Text(s.sub, Modifier.padding(top = 6.dp), color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM))
             if (s.body.isNotEmpty()) Text(rich(s.body), Modifier.padding(top = 12.dp), color.secondary, style = type.bodyMedium)
         } }
+        if (s.qr.isNotEmpty()) item { Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), Alignment.Center) { Box(Modifier.background(Color.White, RoundedCornerShape(20.dp)).padding(16.dp)) { Qr(s.qr, Modifier.size(216.dp)) } } }
         items(s.facts) { (k, v) -> Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp), Arrangement.spacedBy(16.dp)) { Text(k, Modifier.width(124.dp), color.onSurfaceVariant, style = type.bodyMedium); Text(v, Modifier.weight(1f), style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
         itemsIndexed(s.options) { i, o ->
             ItemRow(if (i == at) Modifier.focusRequester(fr) else Modifier, click = { close(); o.act() }) {

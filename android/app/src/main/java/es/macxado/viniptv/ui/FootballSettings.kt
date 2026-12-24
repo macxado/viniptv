@@ -33,7 +33,7 @@ import kotlinx.coroutines.delay
 
 /* Fútbol a medida: equipos que se siguen y ligas que se enseñan. */
 
-@Composable private fun Frame(m: AppModel, title: String, content: @Composable ColumnScope.() -> Unit) { val tv = LocalTv.current
+@Composable internal fun Frame(m: AppModel, title: String, content: @Composable ColumnScope.() -> Unit) { val tv = LocalTv.current
     Column(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.page()).topPadding().padding(top = if (tv) 14.dp else 0.dp).padding(horizontal = if (tv) 28.dp else 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.padding(start = 8.dp)) { m.back() }; Head(title, Modifier.weight(1f)) }
         content() } }

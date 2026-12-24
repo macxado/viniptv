@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.13.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.13.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.13.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.14.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.14.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.14.0-windows.exe` |
 
 ## Características
 
@@ -45,8 +45,10 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 - **Partidos del día**, cada uno en una tarjeta con los colores y los escudos de los dos equipos: marcador en directo, goles, próximos encuentros y en qué canal de la lista se ve, según la guía.
 - Equipos que se siguen, siempre los primeros, ligas a elegir y clasificación de cada una, a un botón.
+- **Ficha de cada club**, desde la clasificación o el buscador: próximo partido, últimos resultados, alineación sobre el campo, plantilla y estadísticas.
+- **Ficha de cada jugador**: su temporada, sus últimos partidos y toda su carrera, por equipos, temporadas y competiciones. Con su foto, si está en Wikimedia Commons, y acceso a Transfermarkt.
 - Avisos de cuándo empieza un partido, con la antelación que se quiera. En el móvil y la tablet, también con la app cerrada; en Windows y en la TV, con la app abierta.
-- Viene desactivada: se activa en Ajustes › Fútbol. Los datos son de ESPN, que nunca recibe nada de la lista.
+- Viene desactivada: se activa en Ajustes › Fútbol. Los datos son de ESPN, que nunca recibe nada de la lista; las fotos, de Wikimedia Commons, con su autor y su licencia.
 
 ### Películas y series
 
@@ -93,6 +95,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 | Datos de TMDB, notas y subtítulos de internet | ✓ | ✓ | ✓ | ✓ |
 | Programas de días anteriores | ✓ | ✓ | ✓ | ✓ |
 | Fútbol: partidos del día y su canal | ✓ | ✓ | ✓ | ✓ |
+| Fútbol: fichas de clubes y jugadores | ✓ | ✓ | ✓ | ✓ |
 | Descargas para ver sin conexión | – | ✓ | ✓ | ✓ |
 | Emisión alternativa y reconexión | ✓ | ✓ | ✓ | ✓ |
 | Manejo | Mando | Táctil | Mando | Ratón y teclado |

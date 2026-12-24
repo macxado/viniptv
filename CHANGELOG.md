@@ -2,6 +2,21 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.14.0
+
+### Nuevo
+
+- Elige un club en la clasificación para ver su ficha: resumen, alineación, plantilla, partidos y estadísticas.
+- Elige un jugador para ver sus estadísticas de la temporada y de toda su carrera, sus últimos partidos y, si la hay, su foto.
+- Busca clubes y jugadores desde Fútbol.
+- Abre en Transfermarkt la ficha de un club o de un jugador.
+- TV: para verlo en Transfermarkt, escanea el código con el móvil.
+
+### Arreglado
+
+- Android: al tocar un hueco de una ficha ya no se abre lo que hay debajo.
+- Windows: al pulsar en un hueco de una ficha ya no se abre lo que hay debajo.
+
 ## 2.13.0
 
 ### Nuevo

@@ -23,6 +23,11 @@ fun dayName(ms: Long, now: Long = System.currentTimeMillis()): String {
         else -> cal(ms).let { DAYS[it[Calendar.DAY_OF_WEEK] - 1] + " " + it[Calendar.DAY_OF_MONTH] }
     }
 }
+private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+/** «20 dic»: para lo que no cae en estos días. */
+fun dayMonth(ms: Long) = cal(ms).let { "${it[Calendar.DAY_OF_MONTH]} ${MONTHS[it[Calendar.MONTH]]}" }
+/** «20 dic 1998», de una fecha como «1998-12-20». */
+fun longDate(s: String): String { val p = s.take(10).split('-').mapNotNull { it.toIntOrNull() }; return if (p.size == 3 && p[1] in 1..12) "${p[2]} ${MONTHS[p[1] - 1]} ${p[0]}" else "" }
 fun date(ms: Long) = cal(ms).let { "${p2(it[Calendar.DAY_OF_MONTH])}/${p2(it[Calendar.MONTH] + 1)}/${it[Calendar.YEAR]}" }
 fun clock(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0); val h = s / 3600; val m = (s / 60 % 60).toInt(); val x = p2((s % 60).toInt())

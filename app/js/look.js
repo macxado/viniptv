@@ -67,7 +67,7 @@
   function day(l) { for (var i = 1; i < DAY.length; i++) if (l <= DAY[i][0]) { var a = DAY[i - 1], b = DAY[i]; return a[1] + (b[1] - a[1]) * (l - a[0]) / (b[0] - a[0]); } return 8; }
 
   /* Van sobre el vídeo o una carátula: oscuros también en modo claro */
-  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\.poster|\.fv\b|\.po(\.sm)? \.(st|bar|rk)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)|\.mt\b/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
+  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\.poster|\.fv\b|\.po(\.sm)? \.(st|bar|rk)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)|\.mt\b|\.ft-(top|ts|pitch|let|mid|cir|b0|b1|shirt|goal|out|mk)\b/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
   function color(P, sel, prop, src) {
     var c = parse(src), a, L, t, dark, ink = prop === 'color'; if (!c || KEEP.test(sel) || (P.glass && /\.cnr/.test(sel))) return src;
     a = c.length > 3 ? c[3] : 1; if (a === 0) return P.dark || VIDEO.test(sel) ? src : 'rgba(' + WHITE + ',0)';

@@ -3,15 +3,16 @@
 var http = require('http'), fs = require('fs'), path = require('path'), D = require('./datos.js'), FUT = require('./futbol.js');
 var PORT = +process.env.PORT || 5180, HOST = process.env.HOST || '127.0.0.1', APP = path.join(__dirname, '..', 'app');
 var MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
-var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta', 'gestion', 'conectada', 'carta', 'anteriores', 'archivo', 'parati', 'claves', 'parental', 'pin', 'infantil', 'futbol', 'clasificacion', 'equipos', 'ligas'];
+var VER = ['bienvenida', 'alta', 'qr', 'guia', 'grupos', 'reproductor', 'lista', 'peliculas', 'ficha', 'series', 'serie', 'buscar', 'ajustes', 'menu', 'dialogo', 'perfiles', 'cuenta', 'gestion', 'conectada', 'carta', 'anteriores', 'archivo', 'parati', 'claves', 'parental', 'pin', 'infantil', 'futbol', 'clasificacion', 'equipos', 'ligas', 'club', 'alineacion', 'plantilla', 'partidos', 'numeros', 'jugador', 'carrera', 'buscador'];
 
 // Se inyecta antes de la app: TV simulada, servicio del QR simulado y salto directo a una pantalla.
 var ANTES = "<script>(function(){var c=/[?&]cuenta=([^&]+)/.exec(location.search);window.FARO_CUENTA=c?decodeURIComponent(c[1]):location.origin;try{if(!/seguir/.test(location.search))localStorage.clear(),indexedDB.deleteDatabase('faro');if(/ver=conectada/.test(location.search))localStorage.setItem('faro.cuenta','{\"token\":\"x\",\"mail\":\"ana@ejemplo.es\"}')}catch(e){}window.__ua=window.__svc=function(){};window.__dl=function(u,h,cb){cb(null,'sin descargas')};" +
-  "var op=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=String(u).replace(/^http:\\/\\/127\\.0\\.0\\.1:874(\\d)/,'/_tv$1').replace(/^https:\\/\\/(api\\.themoviedb\\.org|www\\.omdbapi\\.com|api\\.opensubtitles\\.com)\\//,'/_$1/').replace(/^https:\\/\\/site\\.(?:web\\.)?api\\.espn\\.com\\//,'/_espn/');return op.apply(this,arguments)}})()</script>\n<script src=\"/dev/tv-simulada.js\"></script>\n";
+  "var op=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=String(u).replace(/^http:\\/\\/127\\.0\\.0\\.1:874(\\d)/,'/_tv$1').replace(/^https:\\/\\/(api\\.themoviedb\\.org|www\\.omdbapi\\.com|api\\.opensubtitles\\.com)\\//,'/_$1/').replace(/^https:\\/\\/(?:site\\.(?:web\\.)?|sports\\.core\\.)api\\.espn\\.com\\//,'/_espn/').replace(/^https:\\/\\/(?:query\\.wikidata|commons\\.wikimedia)\\.org\\//,'/_fotos/');return op.apply(this,arguments)}})()</script>\n<script src=\"/dev/tv-simulada.js\"></script>\n";
 function despues() {
   var ver = (/[?&]ver=(\w+)/.exec(location.search) || [0, 'guia'])[1], K = F.ui.send;
   function wait(c, f) { if (c()) f(); else setTimeout(function () { wait(c, f); }, 60); }
   function later(ms, f) { setTimeout(f, ms); }
+  var ph = F.foot.commons, real = ph.photos; ph.photos = function (j) { var o = real(j); Object.keys(o).forEach(function (k) { o[k].url = o[k].url.replace('https://upload.wikimedia.org', ''); }); return o; };          /* fotos inventadas */
   if (ver === 'bienvenida' || ver === 'conectada') return;
   if (ver === 'alta') return later(300, function () { F.app.go('form', { type: 'xtream' }); });
   if (ver === 'qr') return later(300, function () { F.app.go('pair'); });
@@ -21,6 +22,8 @@ function despues() {
   F.src.refresh(p).then(function () { F.store.set({ active: 'demo' }); return F.app.start(); }).then(function () {
     function keys() { F.store.set({ tmdb: 'a', omdb: 'b', osub: 'c' }); }
     function section(n) { F.app.go('settings'); later(200, function () { while (n--) K('down'); K('right'); }); }
+    /* La ficha de un club, desde la clasificación */
+    function club(n, f) { F.store.set({ football: true, teams: '100' }); F.ui.rail.refresh(); F.app.go('football'); F.app.go('table', { comp: F.foot.COMPS[0] }); later(700, function () { K('down'); K('down'); K('ok'); while (n--) K('right'); K('ok'); if (f) later(900, f); }); }
     function play(f) { F.player.live(F.src.pl, F.src.live[2]); if (f) later(400, f); }
     var A = {
       guia: function () { K('down'); K('down'); play(); }, grupos: function () { play(function () { K('left'); }); }, menu: function () { play(function () { K('left'); K('left'); }); },
@@ -35,6 +38,8 @@ function despues() {
       infantil: function () { var p = F.store.addProfile('Peques', 3), s = F.store.set(); s.people = true; s.kids[p.id] = 1; F.pin.allow(p.id, 'demo', ['13', 'movie/32'], true); F.store.set({ pin: F.pin.seal('1234') }); F.app.profile(p.id); },
       futbol: function () { F.store.set({ football: true, teams: '100' }); F.ui.rail.refresh(); F.app.go('football'); }, clasificacion: function () { F.store.set({ football: true, teams: '100' }); F.ui.rail.refresh(); F.app.go('football'); F.app.go('table', { comp: F.foot.COMPS[0] }); later(700, function () { K('down'); }); },
       equipos: function () { F.store.set({ football: true, teams: '100,103' }); F.app.go('football'); F.app.go('teams'); K('right'); K('ok'); later(700, function () { K('down'); K('ok'); }); }, ligas: function () { F.store.set({ football: true, noComps: 'esp.super_cup' }); F.app.go('football'); F.app.go('comps'); },
+      club: function () { club(0); }, alineacion: function () { club(1); }, plantilla: function () { club(2); }, partidos: function () { club(3); }, numeros: function () { club(4); }, jugador: function () { club(2, function () { K('down'); K('down'); K('ok'); }); }, carrera: function () { club(2, function () { K('down'); K('down'); K('ok'); later(900, function () { K('right'); K('ok'); }); }); },
+      buscador: function () { F.store.set({ football: true, teams: '100,103' }); F.app.go('football'); F.app.go('find', { fresh: true }); later(400, function () { var i = document.querySelectorAll('.screen.frm input'); [].forEach.call(i, function (n) { if (n.offsetParent) { n.value = 'la'; n.dispatchEvent(new Event('input')); } }); }); },
       gestion: function () { F.app.go('groups', { kind: 'live' }); },
       buscar: function () { F.app.go('search'); later(400, function () { var i = document.querySelector('.fld input:focus') || document.querySelector('.screen.frm input'); i.value = 'costa'; i.dispatchEvent(new Event('input')); }); }, perfiles: function () { F.store.set({ people: true }); F.store.addProfile('Uxía', 1); F.store.addProfile('Peques', 3); F.ui.rail.refresh(); F.app.go('who'); }, ajustes: function () { F.app.go('settings'); K('down'); K('down'); }
     };
@@ -62,6 +67,7 @@ http.createServer(function (q, r) {
   if ((m = /^\/poster\/(\d+)/.exec(p))) { var n = +m[1]; return send(svg(300, 440, '<rect width="300" height="440" fill="hsl(' + n * 47 % 360 + ',40%,24%)"/><path d="M0 ' + (260 + n * 13 % 80) + 'L150 ' + (150 + n * 29 % 90) + ' 300 ' + (280 + n * 7 % 60) + 'V440H0z" fill="hsl(' + (n * 47 + 40) % 360 + ',45%,42%)"/><circle cx="' + (60 + n * 37 % 180) + '" cy="90" r="34" fill="#fff" opacity=".7"/>'), 'image/svg+xml'); }
 
   if (p.indexOf('/_espn/') === 0) return json(FUT.reply(q.url));
+  if (p.indexOf('/_fotos/') === 0) return json(FUT.photo(q.url));
   if ((m = /^\/escudo\/(\d+)/.exec(p))) return send(FUT.crest(+m[1]), 'image/svg+xml');
 
   /* TMDB, OMDb y OpenSubtitles inventados, con los títulos de la lista de prueba */

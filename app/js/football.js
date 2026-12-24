@@ -74,7 +74,9 @@
     function has(re) { return re.test(name); }
     note = has(/POSTPONED/) ? 'Aplazado' : has(/CANCEL/) ? 'Cancelado' : has(/ABANDON|SUSPEND|FORFEIT/) ? 'Suspendido' : has(/DELAY/) ? 'Retrasado' : has(/PEN/) ? 'Penaltis' : has(/AET|EXTRA|OVERTIME/) ? 'Prórroga' : '';
     state = str(ty, 'state') === 'in' ? 'live' : str(ty, 'state') === 'post' ? 'done' : 'next';
-    function both(k) { var x = int(h[k]), y = int(a[k]); return x === null || y === null ? null : [x, y]; }
+    /* En el calendario de un equipo el marcador viene en un objeto, con los penaltis dentro */
+    function one(t, k) { return int(str(t, k) || str(t.score, k === 'score' ? 'value' : k)); }
+    function both(k) { var x = one(h, k), y = one(a, k); return x === null || y === null ? null : [x, y]; }
     home = team(h.team); away = team(a.team); var pens = both('shootoutScore');
     return { id: str(e, 'id'), comp: comp, at: at, home: home, away: away, state: state, score: state === 'next' || OFF.test(note) ? null : both('score'), clock: state !== 'live' ? '' : has(/HALFTIME/) ? 'Descanso' : str(st, 'displayClock'), note: note, pens: pens && pens[0] + pens[1] > 0 ? pens : null, timed: c.timeValid !== false,
       goals: arr(c.details).filter(function (d) { return !d.shootout && (d.scoringPlay || d.redCard); }).map(function (d) { return { min: str(d.clock, 'displayValue').replace(/'+$/, ''), who: str(arr(d.athletesInvolved)[0], 'shortName', 'displayName') + (d.ownGoal ? ' (p. p.)' : d.penaltyKick ? ' (pen.)' : ''), home: str(d.team, 'id') === home.id, red: !!d.redCard }; }) };
@@ -182,20 +184,23 @@
 
   /* ---- Pedir los datos ---- */
   var stop = 0, pause = 0, busy = 0, line = [];
-  function get(url) {
+  /* other: no es ESPN, así que ni cuenta su pausa ni la provoca */
+  function get(url, other) {
     return new Promise(function (ok, ko) {
       function run() {
         var x = new XMLHttpRequest(); busy++;
         function end(f, v) { busy--; f(v); if (line.length) line.shift()(); }
-        function bad(t, st) { var e = new Error(t); e.status = st; if (st === 429 || st === 403) { pause = F.clamp(pause * 2, 9e4, 15 * MIN); stop = Date.now() + pause; } end(ko, e); }
-        if (Date.now() < stop) return bad('ESPN no responde ahora mismo. Prueba en unos minutos', 0);
-        x.open('GET', url, true); x.timeout = 2e4; x.onerror = function () { bad('No se pudo conectar', 0); }; x.ontimeout = function () { bad('ESPN no respondió a tiempo', -1); };
-        x.onload = function () { var j; if (x.status < 200 || x.status > 299) return bad('ESPN respondió HTTP ' + x.status, x.status); try { j = JSON.parse(x.responseText); } catch (e) { return bad('ESPN no respondió bien', 0); } pause = 0; end(ok, j); };
+        function bad(t, st) { var e = new Error(t); e.status = st; if (!other && (st === 429 || st === 403)) { pause = F.clamp(pause * 2, 9e4, 15 * MIN); stop = Date.now() + pause; } end(ko, e); }
+        if (!other && Date.now() < stop) return bad('ESPN no responde ahora mismo. Prueba en unos minutos', 0);
+        x.open('GET', url, true); x.timeout = 2e4; if (other) x.setRequestHeader('Api-User-Agent', 'VINIPTV/1.0'); x.onerror = function () { bad('No se pudo conectar', 0); }; x.ontimeout = function () { bad((other ? 'El servicio' : 'ESPN') + ' no respondió a tiempo', -1); };
+        x.onload = function () { var j; if (x.status < 200 || x.status > 299) return bad((other ? 'El servicio' : 'ESPN') + ' respondió HTTP ' + x.status, x.status); try { j = JSON.parse(x.responseText); } catch (e) { return bad((other ? 'El servicio' : 'ESPN') + ' no respondió bien', 0); } if (!other) pause = 0; end(ok, j); };
         x.send();
       }
       if (busy < 4) run(); else line.push(run);
     });
   }
+
+  E.get = get; E.arr = arr; E.str = str; E.int = int; E.read = team;          /* para club.js */
 
   /* ---- Estado de la zona ---- */
   var MINE = foot.MINE = '*', DAYS = foot.DAYS = 7, got = {}, shown = '', ranks = {}, squads = {}, req = 0;

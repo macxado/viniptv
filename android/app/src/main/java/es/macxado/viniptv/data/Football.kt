@@ -11,10 +11,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -63,7 +65,7 @@ data class Match(val id: String, val comp: Comp, val at: Long, val home: Team, v
 private val OFF = setOf("Aplazado", "Cancelado", "Suspendido"); private const val HOUR = 3_600_000L
 /** Un canal de la lista que da el partido y, si se sabe, su programa. */
 class Shown(val ch: Channel, val pr: Programme? = null)
-class Standing(val rank: Int, val team: Team, val pj: Int, val w: Int, val d: Int, val l: Int, val dg: Int, val pts: Int, val tint: Long?, val zone: String)
+data class Standing(val rank: Int, val team: Team, val pj: Int, val w: Int, val d: Int, val l: Int, val dg: Int, val pts: Int, val tint: Long?, val zone: String)
 
 /* ---- Leer lo que manda ESPN ---- */
 object Espn {
@@ -78,8 +80,12 @@ object Espn {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     /** Equipos de una liga, uno suelto o los que ha encontrado el buscador, con la liga en la que juegan. */
     fun teamsIn(t: String): List<Team> = json.parseToJsonElement(t).obj()?.get("sports").items().firstOrNull().obj()?.get("leagues").items().firstOrNull().obj()?.get("teams").items().map { team(it.obj()?.get("team")) }.filter { it.id.isNotEmpty() }.sortedBy { norm(it.n) }
+    fun label(t: String) = json.parseToJsonElement(t).str("displayName", "name")
     fun oneTeam(t: String): Team? = json.parseToJsonElement(t).obj()?.get("team")?.let(::team)?.takeIf { it.id.isNotEmpty() }
     fun found(t: String): List<Pair<Team, String>> = json.parseToJsonElement(t).obj()?.get("items").items().filter { it.str("sport") == "soccer" }.map { val s = it.str("defaultLeagueSlug"); team(it) to (COMPS.firstOrNull { c -> c.slug == s }?.n ?: if (WOMAN.containsMatchIn(s)) "Femenino" else "") }.filter { it.first.id.isNotEmpty() }.distinctBy { it.first.id }
+    fun women(slug: String) = WOMAN.containsMatchIn(slug)
+    /** La liga en la que juega un equipo. */
+    fun homeOf(t: String): Comp? = json.parseToJsonElement(t).obj()?.get("team").obj()?.get("defaultLeague").let { l -> val s = l.str("slug"); if (s.isEmpty()) null else COMPS.firstOrNull { it.slug == s } ?: Comp(s, l.str("id"), EspnPast.name(s) ?: EspnClub.compName(s, l.str("name")), women = women(s)) }
     private val WOMAN = Regex("\\.w\\.|reina|wchampions|women|wwc|nwsl")
     private val ISO = Regex("(\\d{4})-(\\d\\d)-(\\d\\d)T(\\d\\d):(\\d\\d)(?::(\\d\\d))?.*")
     /** Días desde 1970 de una fecha, y al revés: así no depende de la zona horaria del dispositivo. */
@@ -91,7 +97,7 @@ object Espn {
     fun span(lo: Long, hi: Long): List<String> { val out = LinkedHashSet<String>(); var t = lo - 5 * HOUR; while (t < hi - 4 * HOUR) { out += ymd(t); t += 6 * HOUR }; out += ymd(hi - 1 - 4 * HOUR); return out.toList() }
     /** Un escudo a la medida justa: el original pesa diez veces más. */
     private fun crest(u: String) = if ("/i/teamlogos/" in u) "https://a.espncdn.com/combiner/i?img=/i/teamlogos/" + u.substringAfter("/i/teamlogos/").substringBefore('?') + "&w=120&h=120" else u
-    private fun team(t: JsonElement?): Team { val n = t.str("displayName", "name"); return Team(t.str("id"), n, t.str("shortDisplayName").ifEmpty { n }, crest(t.str("logo").ifEmpty { t.obj()?.get("logos").items().firstOrNull().str("href") }), t.str("color"), t.str("alternateColor")) }
+    internal fun team(t: JsonElement?): Team { val n = t.str("displayName", "name"); return Team(t.str("id"), n, t.str("shortDisplayName").ifEmpty { n }, crest(t.str("logo").ifEmpty { t.obj()?.get("logos").items().firstOrNull().str("href") }), t.str("color"), t.str("alternateColor")) }
 
     fun matches(t: String): List<Match> = json.parseToJsonElement(t).obj()?.get("events").items().mapNotNull { runCatching { match(it) }.getOrNull() }
     private fun match(e: JsonElement): Match? {
@@ -100,7 +106,9 @@ object Espn {
         val st = (c["status"] ?: e.obj()?.get("status")).obj(); val ty = st?.get("type"); val name = ty.str("name").removePrefix("STATUS_"); val at = date(e.str("date")); if (at == 0L) return null
         val note = when { "POSTPONED" in name -> "Aplazado"; "CANCEL" in name -> "Cancelado"; "ABANDON" in name || "SUSPEND" in name || "FORFEIT" in name -> "Suspendido"; "DELAY" in name -> "Retrasado"; "PEN" in name -> "Penaltis"; "AET" in name || "EXTRA" in name || "OVERTIME" in name -> "Prórroga"; else -> "" }
         val state = when (ty.str("state")) { "in" -> When.LIVE; "post" -> When.DONE; else -> When.NEXT }
-        fun both(k: String): Pair<Int, Int>? { val x = h.str(k).toDoubleOrNull()?.toInt() ?: return null; return x to (a.str(k).toDoubleOrNull()?.toInt() ?: return null) }
+        // En el calendario de un equipo el marcador viene en un objeto, con los penaltis dentro.
+        fun one(t: JsonElement, k: String) = t.str(k).ifEmpty { t.obj()?.get("score").str(if (k == "score") "value" else k) }.toDoubleOrNull()?.toInt()
+        fun both(k: String): Pair<Int, Int>? { return (one(h, k) ?: return null) to (one(a, k) ?: return null) }
         val home = team(h.obj()?.get("team")); val away = team(a.obj()?.get("team"))
         val goals = c["details"].items().mapNotNull { d -> val yes = { k: String -> d.str(k) == "true" }
             if (yes("shootout") || !yes("scoringPlay") && !yes("redCard")) return@mapNotNull null
@@ -204,7 +212,52 @@ class Football(private val store: Store, private val src: Source, private val ep
 
     private val ranks = HashMap<String, Pair<Long, List<Pair<String, List<Standing>>>>>()
     suspend fun table(c: Comp): List<Pair<String, List<Standing>>> { ranks[c.slug]?.let { if (System.currentTimeMillis() - it.first < 10 * 60_000L) return it.second }
-        val t = ask(Espn.table(c.slug)); return withContext(Dispatchers.Default) { Espn.standings(t) }.also { ranks[c.slug] = System.currentTimeMillis() to it } }
+        // La clasificación no trae los colores de los equipos, y la ficha de cada club los necesita.
+        val (t, all) = coroutineScope { val q = async { try { withTimeoutOrNull(4000) { teamsOf(c) }.orEmpty() } catch (e: NetError) { emptyList() } }; ask(Espn.table(c.slug)) to q.await() }; val dye = all.associateBy { it.id }
+        return withContext(Dispatchers.Default) { Espn.standings(t).map { (n, l) -> n to l.map { s -> dye[s.team.id]?.let { s.copy(team = s.team.copy(c = it.c, alt = it.alt)) } ?: s } } }.also { ranks[c.slug] = System.currentTimeMillis() to it } }
+
+    /* ---- La ficha de un club ---- */
+    private val kept = LinkedHashMap<String, Pair<Long, Any>>()
+    /** Lo pedido vale [ms]; si al volver a pedirlo falla, se queda lo que había. */
+    @Suppress("UNCHECKED_CAST") private suspend fun <T : Any> once(url: String, ms: Long, key: String = url, read: (String) -> T): T { val old = kept[key]; if (old != null && System.currentTimeMillis() - old.first < ms) return old.second as T
+        val v = try { val t = gate.withPermit { ask(url) }; withContext(Dispatchers.Default) { read(t) } } catch (e: NetError) { return old?.second as T? ?: throw e }
+        kept.remove(key); kept[key] = System.currentTimeMillis() to v; while (kept.size > 200) kept.remove(kept.keys.first()); return v }
+    suspend fun squad(t: Team, c: Comp): Squad = once(EspnClub.roster(c.slug, t.id), HOUR) { EspnClub.squad(it) }
+    suspend fun numbers(t: Team, c: Comp, year: String): Map<String, Double> = once(EspnClub.stats(c.slug, t.id, year), HOUR) { EspnClub.stats(it) }
+    suspend fun games(t: Team, year: String): Games = coroutineScope { val (a, b) = listOf(false, true).map { n -> async { once(EspnClub.games(t.id, year, n), 55_000L) { Espn.matches(it) } } }.awaitAll(); val l = (a + b).distinctBy { it.id }
+        val next = l.filter { it.state != When.DONE }.sortedBy { it.at }.toMutableList(); val i = next.indexOfFirst { !it.off }; if (i >= 0) next[i] = next[i].let { x -> val h = async { dyed(x.home) }; val o = async { dyed(x.away) }; x.copy(home = h.await(), away = o.await()) }
+        Games(l.filter { it.state == When.DONE }.sortedByDescending { it.at }, next) }
+    /** El mismo equipo con sus colores, que ni el calendario ni la clasificación traen. */
+    suspend fun dyed(t: Team): Team = if (t.c.isNotEmpty()) t else try { once(Espn.team(t.id), 24 * HOUR) { listOfNotNull(Espn.oneTeam(it)) }.firstOrNull()?.let { t.copy(c = it.c, alt = it.alt) } ?: t } catch (e: NetError) { t }
+    /* Un jugador */
+    suspend fun numbers(x: Player, c: Comp, year: String): Map<String, Double> = once(EspnClub.numbers(c.slug, x.id, year), HOUR) { EspnClub.stats(it) }
+    suspend fun career(x: Player, t: Team, c: Comp): Career = once(EspnClub.careerOf(c.slug.ifEmpty { "all" }, x.id), 10 * 60_000L, "${x.id}/${t.id}/${c.slug}") { EspnClub.career(it, t.id) }.let { k -> coroutineScope { // Aquí las selecciones vienen en inglés.
+        Career(k.splits, k.last.map { g -> async { if (!g.rival.land) g else try { once(Espn.team(g.rival.id), 24 * HOUR) { listOfNotNull(Espn.oneTeam(it)) }.firstOrNull()?.let { g.named(it.copy(logo = g.rival.logo)) } ?: g } catch (e: NetError) { g } } }.awaitAll()) } }
+    suspend fun past(x: Player, c: Comp): List<Stint> = once(EspnClub.pastOf(c.slug.ifEmpty { "all" }, x.id), 24 * HOUR) { EspnClub.past(it) }
+    /** Toda su carrera. Si falta un trozo falla entera: unos totales a medias engañarían. */
+    suspend fun history(x: Player, c: Comp): History = coroutineScope { val old = 6 * HOUR; val stints = async { try { past(x, c) } catch (e: NetError) { emptyList() } }
+        suspend fun <T> firm(go: suspend () -> T): T = try { go() } catch (e: NetError) { delay(700); go() }
+        val legs = firm { once(EspnPast.log(x.id), old) { EspnPast.parts(it) } }.groupBy { it.slug }.map { (slug, l) -> async { val years = firm { once(EspnPast.seasons(slug, x.id), old) { EspnPast.years(it) } }
+            l.groupBy { it.year }.flatMap { (y, p) -> val st = years[y]; if (st != null && p.size == 1) listOf(Leg(slug, y, p[0].team, st)) else p.map { k -> async { Leg(slug, y, k.team, firm { once(EspnPast.part(k, x.id), old) { EspnPast.ints(EspnClub.stats(it)) } }) } }.awaitAll() } } }.awaitAll().flatten()
+        val names = legs.map { it.slug }.distinct().filter { EspnPast.name(it) == null }.map { s -> async { try { once(EspnPast.league(s), 24 * HOUR) { EspnClub.compName(s, Espn.label(it)) }.let { s to it } } catch (e: NetError) { null } } }
+        val had = stints.await(); val more = legs.map { it.team }.distinct().filter { id -> had.none { it.team.id == id } }.map { id -> async { whole(id) } }
+        EspnPast.build(legs, had, more.awaitAll().filterNotNull(), names.awaitAll().filterNotNull().filter { it.second.isNotEmpty() }.toMap()) }
+    private suspend fun whole(id: String): Team? = try { once(Espn.team(id), 24 * HOUR) { listOfNotNull(Espn.oneTeam(it)) }.firstOrNull() } catch (e: NetError) { null }
+    suspend fun homeOf(id: String): Comp? = once(Espn.team(id), 24 * HOUR, "liga/$id") { listOfNotNull(Espn.homeOf(it)) }.firstOrNull()
+    suspend fun men(q: String): List<Found> = ask(EspnClub.seek(q)).let { t -> withContext(Dispatchers.Default) { EspnClub.men(t).best(q) } }
+    /** De un jugador del buscador, su ficha, su club y la liga; nulo si no tiene. */
+    suspend fun locate(x: Player): Triple<Player, Team, Comp>? { val (w, id) = once(EspnClub.personOf(x.id), 24 * HOUR, "sitio/${x.id}") { EspnClub.whole(it, x) }; if (id.isEmpty()) return null; return Triple(w, whole(id) ?: return null, homeOf(id) ?: return null) }
+    suspend fun person(x: Player): Bio = once(EspnClub.personOf(x.id), 24 * HOUR) { EspnClub.person(it) }
+    /** Foto de cada jugador ya buscado; nula si no tiene. */
+    private val faces = HashMap<String, Photo?>()
+    /** Las fotos libres que haya. Si Wikimedia no responde, se queda sin ellas y se vuelve a intentar la próxima vez. */
+    suspend fun photos(ids: List<String>): Map<String, Photo> { val new = ids.filter { it !in faces }; val who = mapOf("User-Agent" to DEFAULT_UA)
+        if (new.isNotEmpty()) try { val files = Commons.files(net.ask(Commons.find(new), who)); val got = coroutineScope { files.values.distinct().chunked(20).map { async { Commons.photos(net.ask(Commons.info(it), who)) } }.awaitAll() }.fold(emptyMap<String, Photo>()) { a, b -> a + b }; new.forEach { faces[it] = files[it]?.let { f -> got[f] } } }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Fotos de jugadores", e) }
+        return ids.mapNotNull { i -> faces[i]?.let { i to it } }.toMap() }
+
+    /** Nula si el partido no la tiene o aún no se ha publicado. */
+    suspend fun lineup(x: Match, t: Team): Lineup? = once(EspnClub.match(x.id), if (x.state == When.DONE) 6 * HOUR else 55_000L, "${x.id}/${t.id}") { listOfNotNull(EspnClub.lineup(it, t.id)) }.firstOrNull()
 
     /* ---- Mis equipos ---- */
     val teams get() = store.settings.teams.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() }

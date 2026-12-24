@@ -51,7 +51,15 @@ sealed interface Page {
     class Past(val ch: Channel) : Page { var back by mutableStateOf(0); var list by mutableStateOf<List<Programme>?>(null); var last by mutableStateOf(0L); var play = false }
     data object Downloads : Page
     /** Clasificación de una competición de fútbol. */
-    data class Table(val comp: Comp) : Page
+    /** [at]: la que se está viendo; [last], el club que se ha abierto. Aquí, para encontrarlas igual al volver. */
+    class Table(val comp: Comp) : Page { var at by mutableStateOf(comp); var last = ""; val lists = HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
+    /** La ficha de un club, abierta desde [comp]. */
+    class Club(team: Team, comp: Comp, /** Aún no se sabe en qué liga juega. */ var loose: Boolean = false) : Page { var comp by mutableStateOf(comp); var team by mutableStateOf(team); var tab by mutableStateOf(0); var squad by mutableStateOf<Squad?>(null); var figs by mutableStateOf<Map<String, Double>?>(null); var games by mutableStateOf<Games?>(null); var place by mutableStateOf<kotlin.Pair<String, Standing>?>(null); var err by mutableStateOf(""); var ready by mutableStateOf(false); /** Las fotos de los jugadores que tienen. */ var faces by mutableStateOf<Map<String, Photo>>(emptyMap())
+        /** Partido del que se enseña la alineación; vacío, el último que la tenga. */ var match by mutableStateOf(""); val lists = HashMap<Int, androidx.compose.foundation.lazy.LazyListState>() }
+    /** La ficha de un jugador, abierta desde la de su club. */
+    class Star(who: Player, club: Club, /** Viene del buscador: falta su club. */ var loose: Boolean = false) : Page { var who by mutableStateOf(who); var club by mutableStateOf(club); /** 0, esta temporada; 1, toda su carrera. */ var tab by mutableStateOf(0); var life by mutableStateOf<History?>(null); val lifeList = androidx.compose.foundation.lazy.LazyListState(); var figs by mutableStateOf<Map<String, Double>?>(null); var career by mutableStateOf<Career?>(null); var past by mutableStateOf<List<Stint>>(emptyList()); var bio by mutableStateOf<Bio?>(null); var photo by mutableStateOf(club.faces[who.id]); var ready by mutableStateOf(false); val list = androidx.compose.foundation.lazy.LazyListState() }
+    /** Buscar clubes y jugadores. [seen]: lo que se buscó para lo que hay en pantalla. */
+    class Find : Page { var q by mutableStateOf(""); var seen by mutableStateOf(""); var teams by mutableStateOf<List<kotlin.Pair<Team, String>>>(emptyList()); var men by mutableStateOf<List<Found>>(emptyList()); var faces by mutableStateOf<Map<String, Photo>>(emptyMap()); var last = ""; val grid = androidx.compose.foundation.lazy.grid.LazyGridState() }
     /** Fútbol: equipos que se siguen y ligas que se enseñan. */
     data object Teams : Page
     data object Comps : Page
@@ -59,7 +67,7 @@ sealed interface Page {
 val CH_VIEWS = listOf("guide" to "Guía por horas", "list" to "Lista", "grid" to "Cuadrícula"); val CA_VIEWS = listOf("" to "Como en directo", "list" to "Lista", "grid" to "Cuadrícula"); val VOD_VIEWS = listOf("posters" to "Carátulas", "small" to "Carátulas pequeñas", "list" to "Lista")
 data class Option(val label: String, val value: String = "", val on: Boolean = false, val danger: Boolean = false, val main: Boolean = false, val act: () -> Unit = {})
 /** Hoja inferior con opciones. Una sola pieza para elegir, confirmar y ver detalles. */
-data class Sheet(val title: String, val options: List<Option> = emptyList(), val sub: String = "", val body: String = "", val facts: List<Pair<String, String>> = emptyList())
+data class Sheet(val title: String, val options: List<Option> = emptyList(), val sub: String = "", val body: String = "", val facts: List<Pair<String, String>> = emptyList(), /** Dirección para abrir en el móvil: solo en la TV. */ val qr: String = "")
 
 /** El PIN que se está pidiendo o, con [fresh], creando. */
 class PinAsk(val key: String, val why: String, val fresh: Boolean, val then: () -> Unit)
@@ -335,6 +343,9 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         val u = if (d?.yt.isNullOrEmpty()) "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(titleOf(x.n) + " tráiler", "UTF-8") else "https://www.youtube.com/watch?v=" + d.yt
         if (!host.open(u)) say("No hay ninguna aplicación para abrir YouTube")
     }
+    /** Busca un club o un jugador en Transfermarkt: valor de mercado, fichajes y lesiones. No hay API, así que se abre su web; en la TV, con un QR. */
+    fun market(n: String) { val u = "https://www.transfermarkt.es/schnellsuche/ergebnis/schnellsuche?query=" + java.net.URLEncoder.encode(n, "UTF-8")
+        if (tv) sheet = Sheet(n, sub = "Escanea el código para verlo en Transfermarkt desde el móvil.", qr = u) else if (!host.open(u)) say("No hay ningún navegador instalado") }
     fun hide(keys: Collection<String>, on: Boolean) = store.updateUser { it.copy(hidden = if (on) it.hidden + keys else it.hidden - keys.toSet()) }
     fun nameGroup(key: String, n: String) = store.updateUser { it.copy(names = if (n.isEmpty()) it.names - key else it.names + (key to n)) }
     /** Lista completa de grupos, para saltar a uno. */

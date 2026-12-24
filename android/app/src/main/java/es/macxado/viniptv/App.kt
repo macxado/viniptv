@@ -8,6 +8,7 @@ import coil3.request.crossfade
 import es.macxado.viniptv.sys.CastService
 import es.macxado.viniptv.sys.DownloadService
 import es.macxado.viniptv.data.Bell
+import es.macxado.viniptv.data.DEFAULT_UA
 import es.macxado.viniptv.data.HttpNet
 import es.macxado.viniptv.sys.Host
 import es.macxado.viniptv.sys.Ringer
@@ -34,6 +35,6 @@ class App : Application(), SingletonImageLoader.Factory {
     val model by made
     // Los logos vienen del mismo proveedor: van con el mismo User-Agent.
     override fun newImageLoader(context: coil3.PlatformContext) = ImageLoader.Builder(context).crossfade(true).components {
-        add(OkHttpNetworkFetcherFactory(callFactory = { http.newBuilder().addInterceptor { c -> c.proceed(c.request().newBuilder().header("User-Agent", model.src.ua(model.src.playlist)).build()) }.build() }))
+        add(OkHttpNetworkFetcherFactory(callFactory = { http.newBuilder().addInterceptor { c -> c.proceed(c.request().newBuilder().header("User-Agent", if (c.request().url.host.endsWith("wikimedia.org")) DEFAULT_UA else model.src.ua(model.src.playlist)).build()) }.build() }))
     }.build()
 }

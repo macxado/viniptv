@@ -42,6 +42,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -68,7 +69,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /* Zona de fútbol: partidos del día, en qué canal se ven y clasificaciones. */
 
 private val Match.names get() = "${home.s} – ${away.s}"
-private fun Match.mark(p: Pair<Int, Int>) = "${p.first}–${p.second}"
+internal fun Match.mark(p: Pair<Int, Int>) = "${p.first}–${p.second}"
 /** Lo que va arriba a la derecha de la tarjeta: hora, minuto o cómo acabó. */
 private fun Match.tag() = when { off -> note; state == When.LIVE -> clock.ifEmpty { "En directo" }; state == When.DONE -> if (note.isEmpty()) "Final" else "Final, ${note.lowercase()}"; !timed -> "Hora por confirmar"; else -> time(at) }
 
@@ -76,7 +77,7 @@ private fun Match.tag() = when { off -> note; state == When.LIVE -> clock.ifEmpt
 private val AppModel.kick get() = System.currentTimeMillis()
 private fun AppModel.playMatch(x: Match) { val c = foot.on[x.id]?.firstOrNull()?.ch ?: return showMatch(x); gid = Source.ALL; tune(c, true) }
 /** Todo lo de un partido: dónde verlo, goles, equipos que se siguen y clasificación. */
-private fun AppModel.showMatch(x: Match) { val l = foot.on[x.id].orEmpty(); val now = kick; val open = x.state == When.LIVE || x.soon(now); val mine = foot.teams
+internal fun AppModel.showMatch(x: Match) { val l = foot.on[x.id].orEmpty(); val now = kick; val open = x.state == When.LIVE || x.soon(now); val mine = foot.teams
     val past = l.firstOrNull { s -> s.pr != null && src.canArchive(s.ch, s.pr, now) }
     sheet = Sheet(x.score?.let { "${x.home.n} ${x.mark(it)} ${x.away.n}" } ?: "${x.home.n} – ${x.away.n}", buildList {
         if (x.state == When.DONE) past?.let { s -> add(Option("Ver el partido", s.ch.n, main = true) { playArchive(s.ch, s.pr!!) }) }
@@ -88,7 +89,7 @@ private fun AppModel.showMatch(x: Match) { val l = foot.on[x.id].orEmpty(); val 
         for (t in listOf(x.home, x.away)) add(Option((if (t.id in mine) "Dejar de seguir: " else "Seguir: ") + t.s) { val was = t.id in mine; foot.follow(t); say(if (was) "Ya no sigues a este equipo" else "Sus partidos saldrán los primeros") })
         if (x.comp.table) add(Option("Clasificación", x.comp.n) { pages += Page.Table(x.comp) })
     }, "${x.comp.n} · " + if (x.off) x.note else if (x.state == When.LIVE) "En directo" + (if (x.clock.isEmpty()) "" else ", ${x.clock}") else if (x.state == When.DONE) "Final, ${dayName(x.at).lowercase()}" else dayName(x.at) + if (x.timed) ", ${time(x.at)}" else "",
-        listOfNotNull(x.pens?.let { "${x.mark(it)} en los penaltis." }, if (x.state != When.DONE && !x.off && l.isEmpty()) "Ningún canal de tu lista lo anuncia en la guía." else null).joinToString("\n\n"),
+        listOfNotNull(x.pens?.let { "${x.mark(it)} en los penaltis." }, if (x.state != When.DONE && !x.off && l.isEmpty() && foot.list?.any { it.id == x.id } == true) "Ningún canal de tu lista lo anuncia en la guía." else null).joinToString("\n\n"),
         listOf(true to x.home, false to x.away).mapNotNull { (h, t) -> x.goals.filter { it.home == h && !it.red }.takeIf { it.isNotEmpty() }?.let { g -> t.s to g.joinToString(", ") { "${it.who} ${it.min}'".trim() } } } +
             x.goals.filter { it.red }.let { g -> if (g.isEmpty()) emptyList() else listOf("Expulsados" to g.joinToString(", ") { "${it.who} ${it.min}' (${(if (it.home) x.home else x.away).s})".trim() }) }) }
 private fun AppModel.chooseMatchChannel(x: Match) { val my = foot.picked(x); val l = foot.sports().take(400)
@@ -124,8 +125,11 @@ private fun AppModel.chooseMatchChannel(x: Match) { val my = foot.picked(x); val
     LazyVerticalGrid(GridCells.Adaptive(if (tv) 256.dp else 300.dp), Modifier.fillMaxSize().topPadding().onFocusChanged { inside = it.hasFocus }.then(if (tv) Modifier.focusProperties { onEnter = { if (aim.isEmpty() || !runCatching { enter.requestFocus() }.getOrDefault(false)) runCatching { today.requestFocus() } } }.focusGroup() else Modifier).bar(f.grid), f.grid,
         PaddingValues(start = 20.dp, end = side, bottom = bottom + 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         fun wide(k: String, content: @Composable () -> Unit) = item(k, { GridItemSpan(maxLineSpan) }, "ancho") { content() }
-        wide("título") { Row(Modifier.padding(top = if (tv) 24.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) { Text("Fútbol", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized, maxLines = 1); if (tv) HoldHint("ver los canales y más opciones", Modifier.padding(end = 16.dp)); Pill("Clasificación", false, icon = Icons.Rounded.Leaderboard) { m.pages += Page.Table(f.tableFor()) }
-            if (tv) Pill("Ajustes", false, Modifier.padding(start = 8.dp), icon = Icons.Rounded.Tune) { m.openPart(Part.FOOTBALL) } else RoundIcon(Icons.Rounded.Tune, "Ajustes de fútbol") { m.openPart(Part.FOOTBALL) } } }
+        wide("título") { BoxWithConstraints { val tight = !tv && maxWidth < 350.dp; Row(Modifier.padding(top = if (tv) 24.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) { Text("Fútbol", Modifier.weight(1f), style = if (tv) type.headlineMediumEmphasized else type.headlineLargeEmphasized, maxLines = 1); if (tv) HoldHint("ver los canales y más opciones", Modifier.padding(end = 16.dp)); val find = { m.pages += Page.Find() }
+            if (tv) Pill("Buscar", false, Modifier.padding(end = 8.dp), icon = Icons.Rounded.Search, click = find)
+            val table = { m.pages += Page.Table(f.tableFor()) }; if (tight) RoundIcon(Icons.Rounded.Leaderboard, "Clasificación", click = table) else Pill("Clasificación", false, icon = Icons.Rounded.Leaderboard, click = table)
+            if (!tv) RoundIcon(Icons.Rounded.Search, "Buscar un club o un jugador", click = find)
+            if (tv) Pill("Ajustes", false, Modifier.padding(start = 8.dp), icon = Icons.Rounded.Tune) { m.openPart(Part.FOOTBALL) } else RoundIcon(Icons.Rounded.Tune, "Ajustes de fútbol") { m.openPart(Part.FOOTBALL) } } } }
         wide("días") { LazyRow(Modifier.bleed(20.dp, side).sideways(days).enters(today), days, contentPadding = PaddingValues(start = 20.dp, end = side), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items((-1..Football.DAYS).toList()) { d -> Pill(dayName(f.lo(d, now), now), f.day == d, if (f.day == d) Modifier.focusRequester(today) else Modifier) { f.last = ""; f.day = d } } } }
         wide("ligas") { LazyRow(Modifier.bleed(20.dp, side).sideways(comps).enters(league), comps, contentPadding = PaddingValues(start = 20.dp, end = side), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(pills, { it.first }) { (k, n) -> Pill(n, f.comp == k, if (f.comp == k) Modifier.focusRequester(league) else Modifier, icon = if (k == Football.MINE) Icons.Rounded.Star else null, mark = by.firstOrNull { it.slug == k && it.logo != 0 }?.let { c -> { LeagueMark(c, 22.dp, onDark(f.comp == k)) } }) { if (k == Football.MINE && teams.isEmpty()) m.pages += Page.Teams else { f.last = ""; f.comp = k } } }
         } }
@@ -138,12 +142,12 @@ private fun AppModel.chooseMatchChannel(x: Match) { val my = foot.picked(x); val
     }
 }
 /** El logo de una píldora va sobre fondo oscuro, salvo en la elegida, que se llena de claro. */
-@Composable private fun onDark(on: Boolean) = if (LocalTv.current || !on) !brand.light else brand.light
+@Composable internal fun onDark(on: Boolean) = if (LocalTv.current || !on) !brand.light else brand.light
 /** En la TV, al entrar en una fila el foco va a lo elegido, no a lo que caiga más cerca. */
-@Composable private fun Modifier.enters(fr: FocusRequester) = if (!LocalTv.current) this else focusProperties { onEnter = { runCatching { fr.requestFocus() } } }.focusGroup()
+@Composable internal fun Modifier.enters(fr: FocusRequester) = if (!LocalTv.current) this else focusProperties { onEnter = { runCatching { fr.requestFocus() } } }.focusGroup()
 
 /** Escudo para fondo oscuro. No todos los equipos lo tienen: si falta, el normal ([plain]). */
-private fun Team.crest(dark: Boolean, plain: Boolean) = if (dark && !plain) logo.replace("/soccer/500/", "/soccer/500-dark/") else logo
+internal fun Team.crest(dark: Boolean, plain: Boolean) = if (dark && !plain) logo.replace("/soccer/500/", "/soccer/500-dark/") else logo
 @Composable internal fun Crest(t: Team, size: Dp, dark: Boolean = !brand.light) { var plain by remember(t.logo) { mutableStateOf(false) }; val u = t.crest(dark, plain); var ok by remember(u) { mutableStateOf(false) }
     Box(Modifier.size(size), Alignment.Center) { if (!ok) Box(Modifier.fillMaxSize().background(color.onSurface.copy(alpha = .08f), CircleShape), Alignment.Center) { Text(initials(t.s).take(1), Modifier.clearAndSetSemantics {}, color.onSurfaceVariant, style = type.labelMedium) }
         if (u.isNotEmpty()) AsyncImage(u, null, Modifier.fillMaxSize(), onState = { ok = it is AsyncImagePainter.State.Success; if (it is AsyncImagePainter.State.Error) plain = true }) } }
@@ -164,10 +168,11 @@ internal fun kits(h: Team, a: Team): Pair<Color, Color> {
     Box(Modifier.align(if (home) Alignment.CenterStart else Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.5f).graphicsLayer { alpha = .26f; compositingStrategy = CompositingStrategy.Offscreen; clip = true }.drawWithContent { drawContent(); drawRect(fade, blendMode = BlendMode.DstIn) }, Alignment.Center) {
         AsyncImage(t.crest(true, plain), null, Modifier.offset(x = size * if (home) -.12f else .12f).requiredSize(size), onState = { if (it is AsyncImagePainter.State.Error) plain = true }) } }
 
-@Composable private fun MatchCard(m: AppModel, x: Match, teams: Set<String>, modifier: Modifier) {
+/** [dated]: fuera de la lista del día, con la fecha y sin el canal. */
+@Composable internal fun MatchCard(m: AppModel, x: Match, teams: Set<String>, modifier: Modifier, dated: Boolean = false) {
     val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val down by src.collectIsPressedAsState(); val lit = tv && foc; val now = rememberNow()
     val l = m.foot.on[x.id]; val c = l?.firstOrNull()?.ch; val live = x.state == When.LIVE; val open = live || x.soon(now); val shape = MaterialTheme.shapes.large; val done = x.state == When.DONE
-    val more = { m.showMatch(x) }; val quick = open && c != null; val (a, b) = remember(x.home, x.away) { kits(x.home, x.away) }; val ring = color.primary; val h = if (done) 152.dp else 188.dp
+    val more = { m.showMatch(x) }; val quick = open && c != null; val (a, b) = remember(x.home, x.away) { kits(x.home, x.away) }; val ring = color.primary; val h = if (done || dated) 152.dp else 188.dp
     val k by animateFloatAsState(if (down) .97f else if (lit) 1.04f else 1f, motion.fastSpatialSpec(), label = "pulsar"); val names = "${x.home.n}, ${x.away.n}. "
     // En la TV, OK en un partido que se juega lo pone; en el móvil hay un botón para eso y la tarjeta abre los detalles.
     OnVideo { val soft = Color.White.copy(alpha = .84f)
@@ -176,11 +181,11 @@ internal fun kits(h: Team, a: Team): Pair<Color, Color> {
             Ghost(x.home, true, h); Ghost(x.away, false, h)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .22f), .45f to Color.Black.copy(alpha = .1f), 1f to Color.Black.copy(alpha = .62f))))
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-                Row(Modifier.padding(top = 10.dp).height(22.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Line(x.comp.n, type.labelMedium, soft, Modifier.weight(1f))
+                Row(Modifier.padding(top = 10.dp).height(22.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Line(x.comp.n + if (dated) " · " + soonDay(x.at) else "", type.labelMedium, soft, Modifier.weight(1f))
                     if (x.state == When.NEXT && m.bell.has(x)) Icon(Icons.Rounded.Notifications, "Con aviso", Modifier.size(15.dp), tint = Color.White)
                     if (m.foot.mine(x, teams)) Icon(Icons.Rounded.Star, "Juega tu equipo", Modifier.size(15.dp), tint = Color.White) }
                 Box(Modifier.weight(1f), Alignment.Center) { Row(verticalAlignment = Alignment.Top) { Side(x, true); Middle(x, soft); Side(x, false) } }       // los escudos, a la misma altura aunque un nombre ocupe dos líneas
-                if (!done && !x.off) Row(Modifier.padding(bottom = 4.dp).height(if (tv) 40.dp else 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (!done && !x.off && !dated) Row(Modifier.padding(bottom = 4.dp).height(if (tv) 40.dp else 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (c != null) { ChannelLogo(c.l, c.n, Modifier.size(34.dp, 24.dp)); Line(c.n + if (l.size > 1) " y ${l.size - 1} más" else "", type.bodyMedium, Color.White, Modifier.weight(1f)); LockMark(m, c)
                         if (quick) if (tv) Icon(Icons.Rounded.PlayArrow, null, Modifier.size(22.dp), tint = Color.White) else RoundIcon(Icons.Rounded.PlayArrow, "Ver en ${c.n}", Modifier.padding(4.dp).background(Color.White.copy(alpha = .22f), CircleShape), 40.dp, tint = Color.White) { m.playMatch(x) } }
                     else Line(if (m.foot.searching) "Buscando el canal…" else "Sin canal en la guía", type.bodyMedium, soft)
@@ -202,13 +207,15 @@ internal fun kits(h: Team, a: Team): Pair<Color, Color> {
 @Composable internal fun LeagueMark(c: Comp, size: Dp, dark: Boolean = !brand.light) { var plain by remember(c, dark) { mutableStateOf(false) }; if (c.logo != 0) AsyncImage(c.mark(dark && !plain), null, Modifier.size(size), onState = { if (it is AsyncImagePainter.State.Error && dark) plain = true }) }
 
 /* ---- Clasificación ---- */
-@Composable fun TableScreen(m: AppModel, first: Comp) { var comp by remember { mutableStateOf(first) }; val all = remember { m.foot.tables().let { if (first in it) it else listOf(first) + it } }; val row = rememberLazyListState(); val chosen = remember { FocusRequester() }
+@Composable fun TableScreen(m: AppModel, p: Page.Table) { val first = p.comp; val comp = p.at; val all = remember { m.foot.tables().let { if (first in it) it else listOf(first) + it } }; val row = rememberLazyListState(); val chosen = remember { FocusRequester() }
     LaunchedEffect(comp) { m.foot.table = comp.slug; row.reveal(all.indexOf(comp)) }
-    var l by remember { mutableStateOf<List<Pair<String, List<Standing>>>?>(null) }; var err by remember { mutableStateOf("") }; var turn by remember { mutableIntStateOf(0) }; val tv = LocalTv.current; val ls = remember(comp) { LazyListState() }; val teams = m.foot.teams
+    var l by remember { mutableStateOf<List<Pair<String, List<Standing>>>?>(null) }; var err by remember { mutableStateOf("") }; var turn by remember { mutableIntStateOf(0) }; val tv = LocalTv.current; val ls = p.lists.getOrPut(comp.slug) { LazyListState() }; val teams = m.foot.teams; val back = remember { FocusRequester() }
     LaunchedEffect(turn, comp) { err = ""; l = null; try { l = m.foot.table(comp) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Clasificación", e); err = e.message ?: "No se pudo cargar" } }
     Column(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.page()).topPadding().padding(top = if (tv) 14.dp else 0.dp).padding(horizontal = if (tv) 28.dp else 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.padding(start = 8.dp)) { m.back() }; Line("Clasificación", if (tv) type.headlineMediumEmphasized else type.headlineSmallEmphasized, modifier = Modifier.padding(horizontal = if (tv) 20.dp else 8.dp, vertical = 12.dp)) }
-        LazyRow(Modifier.sideways(row).enters(chosen), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(all, { it.slug }) { c -> Pill(c.n, c == comp, if (c == comp) Modifier.focusRequester(chosen) else Modifier, mark = { LeagueMark(c, 22.dp, onDark(c == comp)) }) { comp = c } } }
+        LazyRow(Modifier.sideways(row).enters(chosen), row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(all, { it.slug }) { c -> Pill(c.n, c == comp, if (c == comp) Modifier.focusRequester(chosen) else Modifier, mark = { LeagueMark(c, 22.dp, onDark(c == comp)) }) { p.last = ""; p.at = c } } }
+        // En la TV, al volver de un club el foco sigue en él.
+        if (tv && p.last.isNotEmpty()) LaunchedEffect(l != null) { if (l != null) repeat(20) { withFrameNanos {}; if (runCatching { back.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; delay(60) } }
         val got = l; if (err.isNotEmpty()) return@Column Blank("No se pudo cargar la clasificación", err.trimEnd('.') + ".", action = "Reintentar") { turn++ }
         if (got == null) return@Column Loading(Modifier.fillMaxSize()); if (got.isEmpty()) return@Column Blank("Sin clasificación", "Todavía no hay datos de esta competición.")
         BoxWithConstraints { val roomy = maxWidth >= 560.dp; val cols = if (roomy) listOf("PJ", "G", "E", "P", "DG", "Pts") else listOf("PJ", "DG", "Pts"); val nums = type.bodyMedium.copy(fontFeatureSettings = TNUM); val pad = if (tv) 14.dp else 28.dp
@@ -216,7 +223,7 @@ internal fun kits(h: Team, a: Team): Pair<Color, Color> {
             LazyColumn(Modifier.fillMaxSize().bar(ls), ls, contentPadding = PaddingValues(bottom = 40.dp)) {
                 got.forEachIndexed { gi, (n, rows) ->
                     item("c$gi") { Row(Modifier.widthIn(max = 880.dp).fillMaxWidth().padding(start = pad, end = pad, top = if (gi == 0) 4.dp else 20.dp, bottom = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Line(if (got.size > 1) n else "", type.titleMediumEmphasized, modifier = Modifier.weight(1f)); cols.forEach { cell(it) } } }
-                    items(rows, { "$gi/${it.team.id}" }) { s -> ItemRow(Modifier.widthIn(max = 880.dp).semantics(true) { contentDescription = "${s.rank}, ${s.team.n}, ${many(s.pts, "punto", "puntos")}" + if (s.zone.isEmpty()) "" else ". ${s.zone}" }, on = s.team.id in teams, click = {}) {
+                    items(rows, { "$gi/${it.team.id}" }) { s -> ItemRow(Modifier.widthIn(max = 880.dp).then(if (s.team.id == p.last) Modifier.focusRequester(back) else Modifier).semantics(true) { contentDescription = "${s.rank}, ${s.team.n}, ${many(s.pts, "punto", "puntos")}" + if (s.zone.isEmpty()) "" else ". ${s.zone}" }, on = s.team.id in teams, click = { p.last = s.team.id; m.pages += Page.Club(s.team, comp).apply { place = (if (got.size > 1) n else "") to s } }) {
                         Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Box(Modifier.size(4.dp, 24.dp).clip(CircleShape).background(s.tint?.let { Color(0xFF000000 or it) } ?: Color.Transparent)); Text("${s.rank}", Modifier.width(22.dp), color.onSurfaceVariant, style = nums, textAlign = TextAlign.End); Crest(s.team, 26.dp); Line(s.team.s, type.titleSmallEmphasized, modifier = Modifier.weight(1f)) }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { cell("${s.pj}"); if (roomy) { cell("${s.w}"); cell("${s.d}"); cell("${s.l}") }; cell((if (s.dg > 0) "+" else if (s.dg < 0) "−" else "") + kotlin.math.abs(s.dg)); cell("${s.pts}", true) } } }
                 }
