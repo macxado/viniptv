@@ -4,6 +4,7 @@
      perfil/<perfil>                 {n, c}                      foto/<perfil>          su foto, JPEG en base64
      lista/<lista>                   datos de acceso
      aj/<ajuste>                     ajustes de la casa          aj/<perfil>/<ajuste>   ajustes del perfil
+     aj/<perfil>/eq/<equipo>, liga/<liga>, av/<partido>, no/<partido>   fútbol: equipos, ligas ocultas, partidos con aviso y los que no avisan
      d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go orden de los grupos (solo el principio)
                        /v/<tipo>/<id> título favorito   vo orden   p/<id> progreso
      kid/<perfil> infantil           pide/<perfil> pide el PIN para entrar
@@ -28,6 +29,8 @@
   /* ---- Estado local <-> claves ---- */
   function thin(it) { var o = {}; IF.forEach(function (k) { if (it[k] || it[k] === 0 && k === 'i') o[k] = k === 'r' ? +it[k] : String(it[k]); }); return o; }
   function perf(pid) { var s = S(); return pid === s.pid ? s : s.perf[pid] || {}; }
+  function list(v) { return String(v || '').split(',').filter(Boolean); }
+  function ball(k) { var a = k.split('/'); return a[0] === 'aj' && (a.length === 3 && store.BALL.indexOf(a[2]) >= 0 || a.length > 3 && (!!store.SETS[a[2]] || a[2] === 'av' || a[2] === 'no')); }
   function flat(all) {
     var o = {}, s = S();
     function put(k, v) { if (k.length <= MAX && v !== undefined && v !== null) o[k] = v; }
@@ -40,6 +43,10 @@
     s.profs.forEach(function (p) {
       if (!all && p.id !== s.pid) return;
       var c = perf(p.id); store.PERF.forEach(function (k) { put('aj/' + p.id + '/' + k, c[k]); });
+      /* Lo del fútbol, solo lo que no es lo de serie. Equipos, ligas ocultas y avisos van uno a uno: así se suman los de dos dispositivos */
+      var a = 'aj/' + p.id + '/', h = F.foot.bell.of(p.id), old = now() - 216e5; store.BALL.forEach(function (k) { if (c[k] !== store.base(k)) put(a + k, c[k]); });
+      Object.keys(store.SETS).forEach(function (n) { list(c[store.SETS[n]]).forEach(function (i) { put(a + n + '/' + i, 1); }); });
+      h.hand.forEach(function (k) { if (k.at > old) put(a + 'av/' + k.id, { at: k.at, home: k.home, away: k.away, comp: k.comp, slug: k.slug, h: k.h, v: k.v }); }); h.mute.forEach(function (i) { put(a + 'no/' + i, 1); });
       s.playlists.forEach(function (l) {
         var u = store.user(l.id, p.id), b = 'd/' + p.id + '/' + l.id + '/';
         u.fav.forEach(function (k) { put(b + 'f/' + k, 1); }); if (u.fav.length) put(b + 'fo', u.fav);
@@ -100,6 +107,17 @@
         b = i ? a[1] + '/' + a[2] : a[1]; u = i ? s.allow : s.locks; id = k.slice(a[0].length + b.length + 2); r = u[b] = u[b] || {}; if (v) r[id] = 1; else { delete r[id]; if (!Object.keys(r).length) delete u[b]; } did.user = did.set = true;
       } else if (a[0] === 'aj' && a.length === 2) {
         if (v !== null && store.HOUSE.indexOf(a[1]) >= 0) { s[a[1]] = v; if (/^epg/.test(a[1])) did.epg = true; }
+      } else if (ball(k)) {
+        if (!s.profs.some(function (q) { return q.id === a[1]; })) return; if (a[1] === s.pid) { b = s; did.foot = true; } else { b = s.perf[a[1]] = s.perf[a[1]] || {}; all = true; }
+        id = a.slice(3).join('/');
+        if (a.length === 3) { u = store.base(a[2]); b[a[2]] = typeof v === typeof u ? v : u; }
+        else if (store.SETS[a[2]]) { p = store.SETS[a[2]]; r = list(b[p]); drop(r, id); if (v) r.push(id); b[p] = r.join(','); }
+        else {
+          u = F.foot.bell.of(a[1]); u.mute = u.mute.slice(); if (a[2] === 'no') { drop(u.mute, id); if (v) u.mute.push(id); }
+          /* El canal lo busca cada dispositivo en su lista. Y no se avisa de lo que empezó antes de saberlo */
+          else { p = u.hand.filter(function (q) { return q.id === id; })[0] || { since: Date.now(), ch: '' }; u.hand = u.hand.filter(function (q) { return q.id !== id; }); if (v) u.hand.push({ id: id, at: +v.at || 0, home: String(v.home || ''), away: String(v.away || ''), comp: String(v.comp || ''), slug: String(v.slug || ''), h: String(v.h || ''), v: String(v.v || ''), since: p.since, ch: p.ch }); }
+          F.foot.bell.take(a[1], u);
+        }
       } else if (a[0] === 'aj') {
         if (v === null || store.PERF.indexOf(a[2]) < 0 || !s.profs.some(function (q) { return q.id === a[1]; })) return;
         if (a[1] === s.pid) { s[a[2]] = v; did.look = true; } else { (s.perf[a[1]] = s.perf[a[1]] || {})[a[2]] = v; all = true; }
@@ -127,7 +145,8 @@
     if (did.open) { F.player.stop(); F.src.pl = (F.src.pl && store.playlist(F.src.pl.id)) || null; if (!F.app.screen || !F.app.screen.who) return F.app.start(); }
     if (did.epg && F.src.pl) F.epg.restart();
     if (did.user || did.look) F.emit('user');
-    if (did.who || did.look || did.set) F.ui.rail.refresh();
+    if (did.who || did.look || did.set || did.foot) F.ui.rail.refresh();
+    if (did.foot) { F.foot.bell.follow(); if (F.app.screen && F.app.screen.rail === 'football' && !S().football) F.app.go('tv'); else F.emit('foot'); }
     /* El PIN o el perfil infantil han llegado con Ajustes abiertos */
     if (did.set && F.app.screen && F.app.screen.guard) F.app.screen.guard();
     F.emit('sync');
@@ -176,17 +195,17 @@
   sy.now = function () { if (!on) return; if (poll) { poll.stop(); poll = null; } fails = 0; go(); };
   F.on('dirty', F.debounce(function () { if (!on) return; diff(); if (Object.keys(sh.p).length && !sy.busy) sy.now(); }, 900));
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sy.now(); });
-  /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves): se pide otra vez, una sola */
-  function fresh(k) { return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
+  /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves, fútbol): se pide otra vez, una sola */
+  function fresh(k) { if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
   sy.init = function () {
     on = !!acc.token; if (!on) return;
-    if (acc.v !== 3) { Object.keys(sh.m).forEach(function (k) { if (fresh(k) || acc.v !== 2 && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 3; keep(); keepAcc(); }
+    if (acc.v !== 4) { Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 4; keep(); keepAcc(); }
     go(1500);
   };
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail, v: 3 }; sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 4 }; sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });
@@ -200,7 +219,7 @@
         if (a[3] === 'r') x.v = x.v.concat(m.filter(function (k) { return x.v.indexOf(k) < 0; })).slice(0, 40);
         return true;
       });
-      apply(l); diff(true); sh.rev = r.rev; keepAcc(); keep(); on = true; sy.at = Date.now(); sy.err = ''; F.ui.fx(); F.ui.rail.refresh(); go(200);
+      apply(l); diff(true); sh.rev = r.rev; keepAcc(); keep(); on = true; sy.at = Date.now(); sy.err = ''; F.ui.fx(); F.ui.rail.refresh(); F.foot.bell.follow(); go(200);
     }).catch(function (e) { acc = {}; throw e; });
   };
   sy.leave = function () { if (poll) { poll.stop(); poll = null; } call('/api/salir', {}, 8000, F.noop); lost(); };

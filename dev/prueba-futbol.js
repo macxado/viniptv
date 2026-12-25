@@ -37,6 +37,8 @@ function hits(x, t, d, from, len) { from = from === undefined ? -5 : from; len =
   ok(await bell.refresh()); eq(ids(bell.coming(now)), ['a', 'c', 'b']); eq(bell.due(now), []); eq(ids(bell.ring(m('a', 46).at)), ['a']); eq(bell.ring(m('a', 47).at), []); bell.reset(); eq(bell.ring(m('a', 47).at), [], 'se guarda');
   sets.noComps = 'uefa.champions'; eq(ids(bell.coming(now)), ['a', 'b']); sets.football = false; ok(!bell.wants()); sets.football = true; sets.noComps = '';
   bell.set(m('a', 60), false); ok(!bell.has(m('a', 60))); await bell.refresh(); ok(!bell.has(m('a', 60))); bell.set(m('a', 60), true); ok(bell.has(m('a', 60)));
+  // Los avisos sueltos son de cada perfil
+  sets.profs = [{ id: 'p1' }, { id: 'p2' }]; sets.pid = 'p1'; bell.of('p1'); bell.set(m('u', 70, '5', '6'), true); sets.pid = 'p2'; ok(!bell.has(m('u', 70, '5', '6'))); eq(ids(bell.of('p1').hand), ['u']); bell.take('p1', { hand: [], mute: ['z'] }); sets.pid = 'p1'; ok(!bell.has(m('u', 70, '5', '6'))); eq(bell.of('p1').mute, ['z']); bell.take('p1', { hand: [], mute: [] });
   bell.set(m('s', 50, '5', '6'), true, 'DAZN 1'); eq(bell.coming(now)[0].ch, 'DAZN 1'); red = false; ok(!await bell.refresh()); eq(bell.coming(now).length, 4, 'sin red se conserva lo sabido'); red = true;
   bell.learn([m('s', 300, '5', '6', { note: 'Aplazado' }), m('a', 180)]); eq(ids(bell.coming(now)), ['c', 'a', 'b']);
   sets.kickMin = 60; bell.set(m('t', 20, '5', '6'), true); eq(bell.due(now), [], 'la hora de antes ya pasó: se avisa al empezar'); eq(ids(bell.due(m('t', 21).at)).indexOf('t') >= 0, true); ok(ids(bell.due(m('t', 50).at)).indexOf('t') < 0);

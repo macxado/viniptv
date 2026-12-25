@@ -27,8 +27,11 @@ import java.io.File
 /** Un partido del que avisar. [h] y [v]: números de los dos equipos. [since]: desde cuándo se sabe; no se avisa de lo que ya había pasado. [ch]: canal, si se ha encontrado. */
 @Serializable data class Kick(val id: String, val at: Long, val home: String, val away: String, val comp: String = "", val slug: String = "", val h: String = "", val v: String = "", val since: Long = 0, val ch: String = "") {
     val names get() = "$home – $away" }
-/** [teams]: equipos de los que se avisa siempre; [mute], sus partidos de los que no. [hand]: partidos sueltos. [told]: lo ya avisado. */
-@Serializable data class BellData(val live: Boolean = true, val teams: Set<String> = emptySet(), val lead: Int = 0, val hide: Set<String> = emptySet(), val auto: List<Kick> = emptyList(), val hand: List<Kick> = emptyList(), val mute: List<String> = emptyList(), val told: List<String> = emptyList(), val seen: Long = 0)
+/** [teams]: equipos de los que se avisa siempre; [mute], sus partidos de los que no. [hand]: partidos sueltos. [told]: lo ya avisado.
+    [hand] y [mute] son del perfil [pid]; los de los demás, en [rest]. */
+@Serializable data class BellData(val live: Boolean = true, val teams: Set<String> = emptySet(), val lead: Int = 0, val hide: Set<String> = emptySet(), val auto: List<Kick> = emptyList(), val hand: List<Kick> = emptyList(), val mute: List<String> = emptyList(), val told: List<String> = emptyList(), val seen: Long = 0, val pid: String = "", val rest: Map<String, Hand> = emptyMap())
+/** Lo que ha elegido un perfil partido a partido: se sincroniza con la cuenta ([Sync]). */
+@Serializable data class Hand(val hand: List<Kick> = emptyList(), val mute: List<String> = emptyList())
 
 private const val MIN = 60_000L; private const val DAY = 86_400_000L
 /** Lo tarde que puede llegar un aviso y seguir sirviendo. */
@@ -37,8 +40,16 @@ private const val LATE = 20 * MIN
 class Bell(dir: File, private val net: Net, val ringer: Ringer?, private val scope: CoroutineScope) {
     private val file = File(dir, "avisos-futbol.json"); private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     var d by mutableStateOf(if (file.exists()) runCatching { json.decodeFromString(BellData.serializer(), file.readText()) }.getOrElse { Log.add("Avisos de fútbol", it); BellData() } else BellData()); private set
-    private fun put(n: BellData) { if (n == d) return; d = n
-        runCatching { file.parentFile?.mkdirs(); val t = File(file.path + ".tmp"); t.writeText(json.encodeToString(BellData.serializer(), n)); if (!t.renameTo(file)) { file.delete(); t.renameTo(file) } }.onFailure { Log.add("Avisos de fútbol", it) } }
+    /** Ha cambiado algo que se sincroniza. */
+    var dirty: () -> Unit = {}
+    private fun put(n: BellData) { if (n == d) return; val own = n.hand != d.hand || n.mute != d.mute || n.rest != d.rest; d = n
+        runCatching { file.parentFile?.mkdirs(); val t = File(file.path + ".tmp"); t.writeText(json.encodeToString(BellData.serializer(), n)); if (!t.renameTo(file)) { file.delete(); t.renameTo(file) } }.onFailure { Log.add("Avisos de fútbol", it) }; if (own) dirty() }
+
+    /** Pasa a los avisos de otro perfil. */
+    fun turn(pid: String) { if (pid == d.pid) return; val to = d.rest[pid]; put(if (d.pid.isEmpty()) d.copy(pid = pid) else d.copy(pid = pid, hand = to?.hand.orEmpty(), mute = to?.mute.orEmpty(), rest = d.rest - pid + (d.pid to Hand(d.hand, d.mute)))) }
+    fun of(pid: String): Hand = if (pid == d.pid) Hand(d.hand, d.mute) else d.rest[pid] ?: Hand()
+    /** Lo recibido de la cuenta. */
+    fun take(l: Map<String, Hand>) { var n = d; l.forEach { (p, h) -> val m = h.mute.takeLast(100); n = if (p == n.pid) n.copy(hand = h.hand, mute = m) else n.copy(rest = n.rest + (p to Hand(h.hand, m))) }; put(n); arm() }
 
     private fun covers(slug: String, h: String, v: String) = (h in d.teams || v in d.teams) && slug !in d.hide
     /** Hay algo de lo que avisar: hace falta el permiso. */
@@ -56,7 +67,7 @@ class Bell(dir: File, private val net: Net, val ringer: Ringer?, private val sco
     fun arm() { ringer?.wake(next(), wants, later()) }
 
     /** Los ajustes del perfil abierto. */
-    fun follow(s: Settings) { val was = d; put(d.copy(live = s.football, teams = if (s.kick) s.teams.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() } else emptySet(), lead = s.kickMin, hide = s.noComps.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() }))
+    fun follow(s: Settings) { turn(s.pid); val was = d; put(d.copy(rest = d.rest.filterKeys { k -> s.profs.any { it.id == k } }, live = s.football, teams = if (s.kick) s.teams.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() } else emptySet(), lead = s.kickMin, hide = s.noComps.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() }))
         arm(); if (d.live && !was.teams.containsAll(d.teams)) scope.launch { refresh() } }
     fun set(x: Match, yes: Boolean, ch: String = "") { val now = System.currentTimeMillis(); val auto = covers(x.comp.slug, x.home.id, x.away.id)
         put(d.copy(hand = d.hand.filter { it.id != x.id } + if (yes && !auto) listOf(kick(x, now).copy(ch = ch)) else emptyList(), mute = if (yes || !auto) d.mute - x.id else (d.mute + x.id).distinct().takeLast(100))); arm() }

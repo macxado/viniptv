@@ -2,7 +2,7 @@
 (function (F) {
   'use strict';
   /* Resumen de servidor/cuenta.py (p_privacidad). El mismo texto que PRIVACY en SettingsUi.kt. */
-  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso y, si los pones, tus claves de API y tu PIN. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
+  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API y tu PIN. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
   var el = F.el, add = F.add, ui = F.ui;
   var UAS = [
     ['Predeterminado', ''],
@@ -345,7 +345,7 @@
     s.guard = function () { if (F.pin.shutSettings()) F.app.go('tv'); else if (!ui.modal()) draw(true); };
     s.enter = function (a) { var to = 0; SEC.forEach(function (x, i) { if (x[0] === a.sec) to = i; }); if (a.sec) { sl.set(SEC, to); zone = 'pane'; sl.focus(false); } else if (a.rail || !sl.items.length) { sl.set(SEC, a.rail ? 0 : sl.i); toSec(); } setTimeout(function () { draw(true); }, 0); };
     F.on('sync', function () { if (F.app.screen === s && sl.cur() && /^(acc|prof|lists|kids|data)$/.test(sl.cur()[0]) && !ui.modal()) draw(true); });
-    F.on('avisos', function () { if (F.app.screen === s && sl.cur() && sl.cur()[0] === 'foot' && !ui.modal()) draw(true); });
+    ['avisos', 'foot'].forEach(function (e) { F.on(e, function () { if (F.app.screen === s && sl.cur() && sl.cur()[0] === 'foot' && !ui.modal()) draw(true); }); });
     F.on('epg', function () { if (F.app.screen === s && sl.cur() && sl.cur()[0] === 'epg' && !ui.modal()) draw(true); });
     return s;
   };

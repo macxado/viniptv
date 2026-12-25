@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.14.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.14.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.14.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.15.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.15.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.15.0-windows.exe` |
 
 ## Características
 
@@ -142,7 +142,7 @@ Abrir el `.exe`. No pide permisos de administrador. No lleva firma de editor, as
 
 ## Cuenta y sincronización
 
-`servidor/` es un servicio pequeño en Python, con Docker, que guarda listas, perfiles, favoritos y progreso. Solo se entra por invitación, con correo y contraseña o con Google. Los dispositivos se conectan con un código y nunca ven la contraseña. Listas, perfiles y progreso se guardan cifrados (AES-256); qué datos se usan y para qué se explica en `/privacidad`.
+`servidor/` es un servicio pequeño en Python, con Docker, que guarda listas, perfiles, favoritos, progreso y las preferencias de Fútbol. Solo se entra por invitación, con correo y contraseña o con Google. Los dispositivos se conectan con un código y nunca ven la contraseña. Listas, perfiles y progreso se guardan cifrados (AES-256); qué datos se usan y para qué se explica en `/privacidad`.
 
 1. Crear la clave de cifrado y arrancar: ver `servidor/docker-compose.yml`. Necesita HTTPS por delante.
 2. Invitar: `docker exec viniptv-cuenta python cuenta.py invitar correo@ejemplo.com --admin`.

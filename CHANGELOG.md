@@ -2,6 +2,16 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.15.0
+
+### Nuevo
+
+- Fútbol se sincroniza con tu cuenta: la sección, tus equipos, tus ligas y tus avisos son los mismos en todos tus dispositivos.
+
+### Cambios
+
+- Cada perfil tiene sus propios avisos de partidos. En un perfil nuevo, Fútbol viene desactivado.
+
 ## 2.14.0
 
 ### Nuevo

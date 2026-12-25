@@ -6,7 +6,8 @@
     ua: '', uaVia: 'auto',
     fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', blur: true, theme: 'night', mode: 'dark', tint: '', seed: '', fps: 'auto',
     epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, fpsHit: {}, backup: 'all', h12: false, autoUp: true, upSeen: '',
-    vch: 'guide', vca: '', vvod: 'posters', listName: false, football: false, teams: '', noComps: '', kick: false, kickMin: 0,                                                       /* vistas: de cada perfil en cada aparato */
+    vch: 'guide', vca: '', vvod: 'posters', listName: false,                                                       /* vistas: de cada perfil en cada aparato */
+    football: false, teams: '', noComps: '', kick: false, kickMin: 0,
     lastCh: {},
     /* Perfiles: los ajustes del que está abierto van arriba; los de los demás, en perf. */
     pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true, people: false,
@@ -20,7 +21,9 @@
 
   var store = F.store = {};
   store.PERF = ['theme', 'mode', 'tint', 'seed', 'h12', 'audioLang', 'resumeLast', 'autoNext', 'seekStep'];      /* de cada perfil, en todos sus dispositivos */
-  store.OWN = ['vch', 'vca', 'vvod', 'aspect', 'okFull', 'listName', 'football', 'teams', 'noComps', 'kick', 'kickMin'];                                                           /* de cada perfil, solo en esta TV: no se sincronizan */
+  store.OWN = ['vch', 'vca', 'vvod', 'aspect', 'okFull', 'listName'];                                                           /* de cada perfil, solo en esta TV: no se sincronizan */
+  /* Fútbol, de cada perfil y en todos sus dispositivos. SETS: listas separadas por comas, que viajan elemento a elemento */
+  store.BALL = ['football', 'kick', 'kickMin']; store.SETS = { eq: 'teams', liga: 'noComps' };
   store.HOUSE = ['ua', 'refreshHours', 'epgHours', 'backup', 'epgSource', 'epgOffset'];                       /* de toda la casa */
   /* Lo mismo, pero solo viaja si no es lo de serie: así un dispositivo recién actualizado no pisa con vacíos lo que ya hay */
   store.EXTRA = ['tmdb', 'omdb', 'osub', 'pin', 'pinWord', 'pinFor', 'pinSet'];
@@ -67,8 +70,9 @@
   store.profile = function () { var s = store.set(); return s.profs.filter(function (p) { return p.id === s.pid; })[0] || s.profs[0]; };
   store.useProfile = function (pid) {
     var s = store.set(), was = {}, n; if (pid === s.pid) return;
-    var ks = store.PERF.concat(store.OWN); ks.forEach(function (k) { was[k] = s[k]; }); s.perf[s.pid] = was; n = s.perf[pid] || {}; delete s.perf[pid];
-    s.pid = pid; ks.forEach(function (k) { if (n[k] !== undefined) s[k] = n[k]; }); store.set({});
+    var ft = store.BALL.concat(['teams', 'noComps']), ks = store.PERF.concat(store.OWN, ft); ks.forEach(function (k) { was[k] = s[k]; }); s.perf[s.pid] = was; n = s.perf[pid] || {}; delete s.perf[pid];
+    s.pid = pid; ks.forEach(function (k) { if (n[k] !== undefined) s[k] = n[k]; else if (ft.indexOf(k) >= 0) s[k] = DEF[k]; });      /* el fútbol no se hereda: acabaría en la cuenta como si lo hubiera elegido el otro */
+    store.set({});
   };
   /* Foto de cada perfil: JPEG en base64. Se pone en la web de la cuenta y va aparte de los ajustes, que se escriben a menudo */
   var fotos = null;

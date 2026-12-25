@@ -82,7 +82,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val pb = Playback(host, store, http, scope)
     val dl = Downloads(host, store, src, http, scope, File(dir, "descargas"))
 
-    val sync = Sync(store, src, http, scope, device = host.device) { did -> if (did.open) reopen() else if (did.epg && src.playlist != null) scope.launch { epg.restart() } }
+    val sync = Sync(store, src, http, scope, device = host.device, bell = bell) { did -> if (did.open) reopen() else if (did.epg && src.playlist != null) scope.launch { epg.restart() } }
     val update = Update(host, http, scope, { if (PC) "Windows" else if (IOS) "iPhone" else if (tv) "Android TV" else "Android" })
     /** «¿Quién está viendo?» a la vista. */
     var choosing by mutableStateOf(false)
@@ -123,7 +123,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
         // Se espera un poco antes de seguir descargando: el servidor tarda en dar por libre la conexión.
         scope.launch { snapshotFlow { watchingOnline }.collectLatest { on -> if (!on) delay(3000); dl.hold(on) } }
         scope.launch { delay(5000); dl.start() }
-        scope.launch { snapshotFlow { store.settings.let { s -> listOf(s.football, s.kick, s.kickMin, s.teams, s.noComps) } }.collect { bell.follow(store.settings) } }
+        scope.launch { snapshotFlow { store.settings.let { s -> listOf(s.football, s.kick, s.kickMin, s.teams, s.noComps, s.pid, s.profs) } }.collect { bell.follow(store.settings); if (tab == Tab.FOOTBALL && !store.settings.football) tab = Tab.LIVE } }
     }
 
     fun say(t: String) { toast = t }

@@ -31,7 +31,7 @@ private val NOWHERE = Comp("", "", "")
             p.faces = f.photos(p.men.map { it.who.id }) }
         catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Buscador de fútbol", e); err = e.message ?: "No se pudo buscar" } }
     if (tv && p.last.isNotEmpty()) LaunchedEffect(Unit) { repeat(20) { withFrameNanos {}; if (runCatching { back.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; delay(60) } }
-    val mine = if (seek) emptyList() else f.followed; LaunchedEffect(Unit) { if (f.teams.isNotEmpty()) try { f.names() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Equipos", e) } }
+    val mine = if (seek) emptyList() else f.followed; LaunchedEffect(f.teams) { if (f.teams.isNotEmpty()) try { f.names() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Equipos", e) } }
     Frame(m, "Buscar en fútbol") {
         // Al volver de una ficha no se vuelve a abrir el teclado.
         SearchBox(p.q, "Un club o un jugador", auto = !tv && p.q.isEmpty()) { p.q = it }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -26,8 +27,8 @@ class SyncTest {
     private val conf = System.getenv("CUENTA_PRUEBA").orEmpty().split(','); private val http = OkHttpClient.Builder().followRedirects(false).build()
     private val boxes = ArrayList<Box>()
     private inner class Box(n: String, val dir: File = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "s$n${System.nanoTime()}")) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); val store = Store(dir, scope); val src = Source(store, DemoNet()); var opened = 0
-        val sync = Sync(store, src, http, scope, conf[0]) { if (it.open) opened++ }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); val store = Store(dir, scope); val src = Source(store, DemoNet()); var opened = 0; val bell = Bell(dir, DemoNet(), null, scope)
+        val sync = Sync(store, src, http, scope, conf[0], bell = bell) { if (it.open) opened++ }
         init { boxes += this }
         fun link(cookie: String) { val c = now { sync.code("Prueba", "android") }
             http.newCall(Request.Builder().url(conf[0] + "/enlazar").header("Cookie", cookie).header("Origin", conf[0]).post(FormBody.Builder().add("c", c.codigo).add("ok", "1").build()).build()).execute().use { assertEquals(200, it.code) }
@@ -71,14 +72,39 @@ class SyncTest {
         val c = Box("fc", b.dir); assertTrue(c.store.photos.isEmpty()); c.sync.wake(); until("al actualizar llegan las fotos") { c.store.photos["p1"] == pic && c.store.photos.size == 2 }; assertEquals(0, c.sync.changed()); assertEquals(pic, a.store.photos["p1"])
         c.store.savePhoto("p1", ""); until("quitar la foto en un aparato") { "p1" !in a.store.photos }; web("/quitar-perfil", "id" to u); until("eliminar en la web") { a.store.settings.profs.size == 1 && c.store.settings.profs.size == 1 && a.store.photos.isEmpty() }
     }
+    /** Equipos, ligas, avisos y la propia sección, por perfil. Lo que ya hubiera en dos dispositivos se suma, también al venir de una versión que no lo sincronizaba. */
+    @Test fun futbol() { assumeTrue(conf.size == 3)
+        val cookie = http.newCall(Request.Builder().url(conf[0] + "/entrar").header("Origin", conf[0]).post(FormBody.Builder().add("correo", conf[1]).add("clave", conf[2]).build()).build()).execute().use { it.header("Set-Cookie")!!.substringBefore(';') }
+        fun set(s: String) = s.split(',').filter { it.isNotEmpty() }.toSet()
+        val at = System.currentTimeMillis() / 1000 * 1000 + 3_600_000; fun x(id: String, h: String, v: String) = Match(id, COMPS[0], at, Team(h, "Equipo $h", "E$h", ""), Team(v, "Equipo $v", "E$v", ""), When.NEXT)
+        val a = Box("ga"); a.store.update { it.copy(football = true, teams = "83,86", noComps = "usa.1,mex.1", kick = true, kickMin = 15) }; a.bell.follow(a.store.settings); a.bell.set(x("900", "5", "6"), true, "DAZN de A"); a.bell.set(x("901", "83", "6"), false); a.link(cookie); until("A sube") { a.sync.at > 0 && a.pend == 0 }
+        val b = Box("gb"); b.store.update { it.copy(football = true, teams = "86,244") }; b.bell.follow(b.store.settings); b.bell.set(x("902", "7", "8"), true); b.link(cookie)
+        fun both(t: String, f: (Box) -> Boolean) = until(t) { listOf(a, b).all(f) }
+        both("se suman") { set(it.store.settings.teams) == setOf("83", "86", "244") && set(it.store.settings.noComps) == setOf("usa.1", "mex.1") && it.store.settings.kick && it.store.settings.kickMin == 15 && it.bell.d.hand.map { k -> k.id }.toSet() == setOf("900", "902") && it.bell.d.mute == listOf("901") }
+        val k = b.bell.d.hand.first { it.id == "900" }; assertEquals(listOf("E5 – E6", COMPS[0].n, COMPS[0].slug, "5", "6", ""), listOf(k.names, k.comp, k.slug, k.h, k.v, k.ch)); assertEquals(at, k.at); assertTrue(k.since > 0); assertEquals("DAZN de A", a.bell.d.hand.first { it.id == "900" }.ch); both("calma") { it.pend == 0 }
+        a.store.update { it.copy(teams = "86,244", noComps = "mex.1", kick = false) }; a.bell.follow(a.store.settings); a.bell.set(x("900", "5", "6"), false); until("quitar") { b.store.settings.let { set(it.teams) == setOf("86", "244") && it.noComps == "mex.1" && !it.kick } && b.bell.d.hand.map { it.id } == listOf("902") }
+        // Otro perfil empieza sin fútbol y no se mezcla con el primero.
+        val p = a.store.addProfile("Uxía"); a.store.useProfile(p.id); a.store.settings.let { assertEquals(listOf(false, "", "", 0), listOf(it.football, it.teams, it.noComps, it.kickMin)) }; a.bell.follow(a.store.settings); assertTrue(a.bell.d.hand.isEmpty()); a.store.update { it.copy(football = true, teams = "95") }; a.bell.set(x("903", "1", "2"), true)
+        until("perfil") { b.store.settings.perf[p.id]?.get("teams")?.content == "95" && b.bell.of(p.id).hand.map { it.id } == listOf("903") }; assertEquals(setOf("86", "244"), set(b.store.settings.teams)); assertEquals(listOf("902"), b.bell.d.hand.map { it.id }); until("nada de vuelta") { b.pend == 0 && a.pend == 0 }
+        b.store.useProfile(p.id); b.bell.follow(b.store.settings); assertEquals("95", b.store.settings.teams); assertTrue(b.store.settings.football); assertEquals(listOf("903"), b.bell.d.hand.map { it.id }); assertEquals("cambiar de perfil no es un cambio", 0, b.sync.changed()); b.store.useProfile("p1"); b.bell.follow(b.store.settings); assertEquals(listOf("902"), b.bell.d.hand.map { it.id }); assertEquals(0, b.sync.changed())
+        // B venía de la 2.14: dio por recibidas las claves del fútbol sin conocerlas y tiene lo suyo.
+        b.sync.rest(); Thread.sleep(400); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(300)
+        val sh = b.store.load("sombra", Shadow.serializer())!!; val foot = sh.m.keys.filter { it.startsWith("aj/p1/") && it.substringAfter("aj/p1/").substringBefore('/') in setOf("football", "kick", "kickMin", "eq", "liga", "av", "no") }; assertTrue(foot.size > 5)
+        b.store.save("sombra", Shadow.serializer(), sh.copy(m = sh.m.mapValues { (q, v) -> if (q in foot) Mark(0, v.t) else v })); b.store.save("cuenta", Seat.serializer(), b.store.load("cuenta", Seat.serializer())!!.copy(v = 3)); b.store.update { it.copy(football = false, teams = "7", noComps = "", kickMin = 0) }; Thread.sleep(400); b.scope.cancel(); File(b.dir, "avisos-futbol.json").delete()
+        a.store.useProfile("p1"); val c = Box("gc", b.dir); c.sync.wake(); until("al actualizar se suman") { c.store.settings.let { it.football && set(it.teams) == setOf("7", "86", "244") && it.noComps == "mex.1" && it.kickMin == 15 } && c.bell.d.hand.map { it.id } == listOf("902") && set(a.store.settings.teams) == setOf("7", "86", "244") }; assertEquals(0, c.sync.changed())
+        c.store.update { it.copy(football = false) }; until("desactivar la sección") { !a.store.settings.football }
+        a.store.update { it.copy(teams = "", noComps = "", kickMin = 0) }; a.bell.follow(a.store.settings); a.bell.d.hand.toList().forEach(a.bell::drop); a.store.dropProfile(p.id); until("limpio") { c.store.settings.let { it.teams.isEmpty() && it.noComps.isEmpty() && it.profs.size == 1 } && c.bell.d.hand.isEmpty() }
+    }
     /** La otra mitad está en una Samsung simulada que comparte la cuenta. Solo con CRUCE=1. */
     @Test fun conSamsung() { assumeTrue(conf.size == 3 && System.getenv("CRUCE") == "1")
         val cookie = http.newCall(Request.Builder().url(conf[0] + "/entrar").header("Origin", conf[0]).post(FormBody.Builder().add("correo", conf[1]).add("clave", conf[2]).build()).build()).execute().use { it.header("Set-Cookie")!!.substringBefore(';') }
         val a = Box("c"); a.link(cookie); until("lista de la Samsung") { a.store.settings.playlists.map { it.id } == listOf("demo") }; val u = a.store.userOf("demo", "p1"); val s = a.store.settings
         assertEquals(listOf("x1005", "x1001"), u.fav); assertEquals(setOf("12"), u.hidden); assertEquals(Progress(600_000, 6_000_000, 1797800000000, false, MOVIE, VodItem("x5001", "Niebla ñ", "5001", r = 7.8f, x = "mp4")), u.prog["x5001"])
         assertEquals(listOf("Principal", "Uxía"), s.profs.map { it.n }); assertTrue(s.h12); assertEquals("glass", s.theme); assertEquals("#1f8a8a", s.tint); assertEquals(2, s.epgOffset)
+        until("fútbol de la Samsung") { a.bell.d.hand.size == 1 }; a.store.settings.let { assertEquals(listOf(true, setOf("83", "86"), "usa.1", true, 15), listOf(it.football, it.teams.split(',').toSet(), it.noComps, it.kick, it.kickMin)) }; a.bell.d.hand[0].let { assertEquals(listOf("900", "E5 – E6", "LaLiga", "esp.1", "5", "6", ""), listOf(it.id, it.names, it.comp, it.slug, it.h, it.v, it.ch)) }; assertEquals(listOf("901"), a.bell.d.mute)
         assertEquals("Android no reescribe lo que llega de la Samsung: ${a.sync.pending()}", 0, a.sync.changed())
-        a.store.openUser("demo"); a.store.updateUser { it.copy(fav = it.fav + "x1003", prog = it.prog + ("x9001" to Progress(1000, 2000, System.currentTimeMillis(), false, SERIES, VodItem("x700", "Costa Norte", "700"), 2, 5))) }; a.store.update { it.copy(mode = "light", tint = "system", seed = "#3f6f9f") }
+        a.store.openUser("demo"); a.store.updateUser { it.copy(fav = it.fav + "x1003", prog = it.prog + ("x9001" to Progress(1000, 2000, System.currentTimeMillis(), false, SERIES, VodItem("x700", "Costa Norte", "700"), 2, 5))) }; a.store.update { it.copy(mode = "light", tint = "system", seed = "#3f6f9f", teams = "83,95", noComps = "", kickMin = 5) }
+        a.bell.follow(a.store.settings); a.bell.set(Match("902", COMPS[0], System.currentTimeMillis() + 3_600_000, Team("7", "Siete", "E7", ""), Team("8", "Ocho", "E8", ""), When.NEXT), true)
         until("la Samsung quita un favorito") { a.fav == listOf("x1001", "x1003") }
     }
     private val Box.pend get() = sync.changed()

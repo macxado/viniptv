@@ -101,7 +101,7 @@ data class Settings(
     val noBar: Boolean = false,
     /** El nombre de la lista en uso junto al logo. De cada perfil, sin sincronizar. */
     val listName: Boolean = false,
-    /** Zona de fútbol: si se enseña y los equipos que se siguen, separados por comas. De cada perfil, sin sincronizar. */
+    /** Zona de fútbol: si se enseña y los equipos que se siguen, separados por comas. De cada perfil, sincronizado. */
     val football: Boolean = false, val teams: String = "",
     /** Ligas que no se enseñan, separadas por comas: así una nueva aparece sola. [kick]: avisar de los partidos de mis equipos; [kickMin], minutos antes. */
     val noComps: String = "", val kick: Boolean = false, val kickMin: Int = 0,

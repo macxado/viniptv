@@ -175,6 +175,7 @@
     }
     F.on('epg', function () { if (F.app.screen === s) find(); });
     F.on('avisos', function () { if (F.app.screen === s) refill(); });
+    F.on('foot', function () { if (F.app.screen === s && !ui.modal()) load(); });      /* equipos o ligas cambiados en otro dispositivo */
 
     s.key = function (k) {
       var f = flat[at], r = f && rows[f.r], i, live; touched = true;
@@ -271,6 +272,7 @@
       if (k === 'up') { if (!vl.move(-1)) to('comps'); } else if (k === 'down') vl.move(1); else if (k === 'left') vl.side(-1); else if (k === 'right') vl.side(1); else if (k === 'chup') vl.page(-1); else if (k === 'chdn') vl.page(1);
       else if (k === 'ok' && vl.cur()) { foot.follow(vl.cur()); vl.draw(); pills(); }
     };
+    F.on('foot', function () { if (F.app.screen === s) { pills(); vl.draw(); } });
     s.enter = function () { inp.value = ''; at = Object.keys(foot.teams()).length ? MINE : foot.LEAGUES[0].slug; load(); to('comps'); };
     return s;
   };
@@ -291,6 +293,7 @@
       if (k === 'left') to('side'); else if (k === 'up') vl.move(-1); else if (k === 'down') vl.move(1); else if (k === 'chup') vl.page(-1); else if (k === 'chdn') vl.page(1);
       else if (k === 'ok' && (x = vl.cur())) { foot.show([x], !!foot.hidden()[x.slug]); draw(); }
     };
+    F.on('foot', function () { if (F.app.screen === s) draw(); });
     s.enter = function () { at = ''; sl.set(ZN, 0); draw(true); to('list'); };
     return s;
   };

@@ -31,7 +31,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 
-@Serializable data class Seat(val token: String = "", val mail: String = "", val off: Long = 0, /** 2: ya sabe recibir las fotos de perfil; 3: las claves de API y el control parental */ val v: Int = 0)
+@Serializable data class Seat(val token: String = "", val mail: String = "", val off: Long = 0, /** 2: ya sabe recibir las fotos de perfil; 3: las claves de API y el control parental; 4: el fútbol */ val v: Int = 0)
 @Serializable data class Mark(val h: Long, val t: Long)
 @Serializable data class Shadow(val rev: Long = 0, val m: Map<String, Mark> = emptyMap(), val p: Set<String> = emptySet())
 @Serializable data class Change(val k: String, val v: JsonElement = JsonNull, val t: Long)
@@ -52,7 +52,7 @@ data class Did(val open: Boolean = false, val epg: Boolean = false)
  * Lo que se comparte se aplana en claves; se guarda una huella con fecha de cada una y se envían las que cambian. Gana el cambio más reciente.
  * La tele Samsung usa las mismas claves (app/js/sync.js, donde está la lista): si cambias una, cambia la otra.
  */
-class Sync(private val store: Store, private val src: Source, http: OkHttpClient, private val scope: CoroutineScope, private val base: String = BuildConfig.CUENTA, private val device: String = "", private val show: (Did) -> Unit) {
+class Sync(private val store: Store, private val src: Source, http: OkHttpClient, private val scope: CoroutineScope, private val base: String = BuildConfig.CUENTA, private val device: String = "", private val bell: Bell? = null, private val show: (Did) -> Unit) {
     private val http = http.newBuilder().readTimeout(45, TimeUnit.SECONDS).build()
     private var seat by mutableStateOf(store.load("cuenta", Seat.serializer()) ?: Seat())
     private var sh = store.load("sombra", Shadow.serializer()) ?: Shadow()
@@ -60,9 +60,9 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     var err by mutableStateOf(""); private set
     var at by mutableStateOf(0L); private set
     private val kick = Queue<Unit>(Queue.CONFLATED); private var job: Job? = null; private var soon: Job? = null; private var awake = false
-    init { store.dirty = ::touched
+    init { store.dirty = ::touched; bell?.dirty = ::touched
         // Las versiones anteriores daban por recibido lo que no conocían: se pide otra vez, una sola.
-        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/")) && NEW3.none { k.startsWith(it) } && k.removePrefix("aj/") !in EXTRA })); keepSeat(seat.copy(v = V)) } }
+        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || ball(k)) })); keepSeat(seat.copy(v = V)) } }
 
     private fun now() = System.currentTimeMillis() + seat.off
     private fun keep(s: Shadow) { if (s != sh) { sh = s; store.save("sombra", Shadow.serializer(), s) } }
@@ -80,7 +80,11 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         // Solo si no están vacíos: un dispositivo recién actualizado no debe pisar con vacíos lo que ya haya en la cuenta.
         EXTRA.forEach { k -> s.aj(k).takeIf { it != PLAIN.aj(k) }?.let { out("aj/$k", it) } }
         s.kids.forEach { out("kid/$it", one) }; s.shut.forEach { out("pide/$it", one) }; s.allow.forEach { (p, l) -> l.forEach { out("k/$p/$it", one) } }; s.locks.forEach { (p, l) -> l.forEach { out("b/$p/$it", one) } }
-        s.profs.forEach { p -> if (all || p.id == s.pid) {
+        bell?.turn(s.pid); val stale = now() - 6 * 3_600_000L
+        s.profs.forEach { p -> if (all || p.id == s.pid) { val b = "aj/${p.id}/"
+            // Lo del fútbol, solo lo que no es lo de serie. Equipos, ligas ocultas y avisos van uno a uno: así se suman los de dos dispositivos.
+            BALL.forEach { k -> s.of(p.id, k)?.takeIf { it != PLAIN.aj(k) }?.let { out(b + k, it) } }; SETS.forEach { (n, k) -> s.of(p.id, k).list().forEach { out("$b$n/$it", one) } }
+            bell?.of(p.id)?.let { h -> h.hand.forEach { k -> if (k.at > stale) out(b + "av/" + k.id, buildJsonObject { put("at", k.at); put("home", k.home); put("away", k.away); put("comp", k.comp); put("slug", k.slug); put("h", k.h); put("v", k.v) }) }; h.mute.forEach { out(b + "no/" + it, one) } }
             PERF.forEach { k -> out("aj/${p.id}/$k", if (p.id == s.pid) s.aj(k) else s.perf[p.id]?.get(k)) }
             s.playlists.forEach { l -> val u = store.userOf(l.id, p.id); val b = "d/${p.id}/${l.id}/"; fun strs(v: List<String>) = if (v.isEmpty()) null else JsonArray(v.map(::JsonPrimitive))
                 u.fav.forEach { out(b + "f/" + it, one) }; out(b + "fo", strs(u.fav)); out(b + "r", strs(u.recent)); out(b + "c", s.lastCh[ukey(l.id, p.id)]?.let(::JsonPrimitive)); u.hidden.forEach { out(b + "h/" + it, one) }; u.names.forEach { (g, n) -> out(b + "g/" + g, JsonPrimitive(n)) }; out(b + "go", strs(u.pins))
@@ -101,7 +105,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     }
 
     internal fun apply(l: List<Change>): Did {
-        var s = store.settings; val cur = src.playlist?.id; var open = false; var epg = false; var all = false; val users = LinkedHashMap<String, UserData>(); val fo = HashMap<String, JsonElement>(); val vo = HashMap<String, JsonElement>(); val gone = ArrayList<String>(); val stale = ArrayList<String>(); val pics = LinkedHashMap<String, String>()
+        var s = store.settings; val cur = src.playlist?.id; var open = false; var epg = false; var all = false; val users = LinkedHashMap<String, UserData>(); val fo = HashMap<String, JsonElement>(); val vo = HashMap<String, JsonElement>(); val gone = ArrayList<String>(); val stale = ArrayList<String>(); val pics = LinkedHashMap<String, String>(); val hands = LinkedHashMap<String, Hand>(); bell?.turn(s.pid)
         fun one(k: String, v: JsonElement?) { val a = k.split('/')
             when {
                 a[0] == "perfil" -> if (v != null) { val p = Profile(a[1], v.str("n"), v.int("c")); s = s.copy(profs = if (s.profs.any { it.id == p.id }) s.profs.map { if (it.id == p.id) p else it } else s.profs + p) }
@@ -118,6 +122,14 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
                 a[0] == "pide" -> s = s.copy(shut = if (v == null || s.profs.none { it.id == a[1] }) s.shut - a[1] else s.shut + a[1])
                 a[0] == "k" -> if (v == null || s.profs.any { it.id == a[1] } && s.playlists.any { it.id == a[2] }) s = s.allowing(a[1], a[2], listOf(k.substring("k/${a[1]}/${a[2]}/".length)), v != null)
                 a[0] == "b" -> if (v == null || s.playlists.any { it.id == a[1] }) s = s.locking(a[1], listOf(k.substring("b/${a[1]}/".length)), v != null)
+                a[0] == "aj" && ball(k) -> if (s.profs.any { it.id == a[1] }) { val id = a.drop(3).joinToString("/"); if (a[1] != s.pid) all = true
+                    when (a[2]) {
+                        in BALL -> s = s.with(a[1], a[2], v as? JsonPrimitive ?: PLAIN.aj(a[2])!!)
+                        in SETS -> { val f = SETS.getValue(a[2]); val l = s.of(a[1], f).list(); s = s.with(a[1], f, JsonPrimitive((if (v == null) l - id else (l + id).distinct()).joinToString(","))) }
+                        else -> if (bell != null) { val h = hands[a[1]] ?: bell.of(a[1]); hands[a[1]] = if (a[2] == "no") h.copy(mute = h.mute - id + if (v == null) emptyList() else listOf(id)) else { val was = h.hand.firstOrNull { it.id == id }
+                            // El canal lo busca cada dispositivo en su lista. Y no se avisa de lo que empezó antes de saberlo.
+                            h.copy(hand = h.hand.filter { it.id != id } + if (v == null) emptyList() else listOf(Kick(id, v.long("at"), v.str("home"), v.str("away"), v.str("comp"), v.str("slug"), v.str("h"), v.str("v"), was?.since ?: System.currentTimeMillis(), was?.ch.orEmpty()))) } }
+                    } }
                 a[0] == "aj" -> if (v is JsonPrimitive && a[2] in PERF && s.profs.any { it.id == a[1] }) { if (a[1] == s.pid) s = s.withAj(a[2], v) else { s = s.copy(perf = s.perf + (a[1] to s.perf[a[1]].orEmpty() + (a[2] to v))); all = true } }
                 a[0] == "d" && s.playlists.any { it.id == a[2] } && s.profs.any { it.id == a[1] } -> {
                     if (a[1] != s.pid) all = true; val b = "d/${a[1]}/${a[2]}/"; val r = k.substring(b.length); val id = r.substringAfter('/', ""); val key = ukey(a[2], a[1]); val u = users[key] ?: store.userOf(a[2], a[1])
@@ -141,6 +153,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         users.keys.toList().forEach { k -> var u = users[k]!!; fo[k]?.let { o -> u = u.copy(fav = u.fav.by(o) { it }) }; vo[k]?.let { o -> u = u.copy(vfav = u.vfav.by(o) { "${it.kind}/${it.it.id}" }) }; users[k] = u }
         store.commit(s.copy(lastCh = s.lastCh - gone.toSet()), users - gone.toSet(), gone, stale)
         pics.forEach { (k, v) -> store.savePhoto(k, v) }; store.photos.keys.filter { k -> s.profs.none { it.id == k } }.forEach { store.savePhoto(it, "") }
+        if (hands.isNotEmpty()) bell?.take(hands.filterKeys { k -> s.profs.any { it.id == k } })
         src.playlist?.let { p -> store.playlist(p.id)?.let { if (it != p && !open) src.touch(it) } }
         val f = flat(all); val m = HashMap(sh.m); l.forEach { m[it.k] = Mark(f[it.k]?.let(::hash) ?: 0, it.t) }
         keep(sh.copy(m = m, p = sh.p - l.mapTo(HashSet()) { it.k }))
@@ -211,11 +224,14 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         /** Ajustes de cada perfil y de toda la casa. Los demás son de cada aparato. */
         val PERF = listOf("theme", "mode", "tint", "seed", "h12", "audioLang", "resumeLast", "autoNext", "seekStep")
         /** Del perfil, pero solo en este dispositivo: no se sincroniza. */
-        val OWN = listOf("vch", "vca", "vvod", "aspect", "pip", "noBar", "listName", "football", "teams", "noComps", "kick", "kickMin")
+        val OWN = listOf("vch", "vca", "vvod", "aspect", "pip", "noBar", "listName")
+        /** Fútbol, de cada perfil y sincronizado. [SETS]: listas separadas por comas, que viajan elemento a elemento. Además, «av/» partidos con aviso y «no/» los que no avisan. */
+        val BALL = listOf("football", "kick", "kickMin"); val SETS = mapOf("eq" to "teams", "liga" to "noComps")
+        private fun ball(k: String) = k.split('/').let { it.size > 2 && it[0] == "aj" && (it.size == 3 && it[2] in BALL || it.size > 3 && (it[2] in SETS || it[2] == "av" || it[2] == "no")) }
         val HOUSE = listOf("ua", "refreshHours", "epgHours", "backup", "epgSource", "epgOffset")
         /** De toda la casa también, pero solo se envían si tienen valor. */
         val EXTRA = listOf("tmdb", "omdb", "osub", "pin", "pinWord", "pinFor", "pinSet")
-        private const val V = 3; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
+        private const val V = 4; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
         private val LISTA = listOf<Pair<String, (Playlist) -> String>>("type" to { it.type }, "name" to { it.name }, "server" to { it.server }, "user" to { it.user }, "pass" to { it.pass }, "url" to { it.url }, "epgUrl" to { it.epgUrl }, "ua" to { it.ua }, "fmt" to { it.fmt }, "alt" to { it.alt })
         private fun same(a: Playlist, b: Playlist) = a.type == b.type && (if (a.xtream) a.server == b.server && a.user == b.user && a.pass == b.pass else a.url == b.url)
         private fun hash(v: JsonElement): Long { var a = -0x340d631b7bdddcdbL; for (c in v.toString()) { a = a xor c.code.toLong(); a *= 0x100000001b3L }; return if (a == 0L) 1 else a }
@@ -240,6 +256,10 @@ fun Settings.withAj(k: String, v: JsonPrimitive): Settings = when (k) {
     "tmdb" -> copy(tmdb = v.content); "omdb" -> copy(omdb = v.content); "osub" -> copy(osub = v.content); "pin" -> copy(pin = v.content); "pinWord" -> copy(pinWord = v.content); "pinFor" -> copy(pinFor = v.intOrNull ?: pinFor); "pinSet" -> copy(pinSet = v.booleanOrNull ?: pinSet)
     "vch" -> copy(vch = v.content); "vca" -> copy(vca = v.content); "vvod" -> copy(vvod = v.content); "aspect" -> copy(aspect = v.content); "pip" -> copy(pip = v.booleanOrNull ?: pip); "noBar" -> copy(noBar = v.booleanOrNull ?: noBar); "listName" -> copy(listName = v.booleanOrNull ?: listName); "football" -> copy(football = v.booleanOrNull ?: football); "teams" -> copy(teams = v.content); "noComps" -> copy(noComps = v.content); "kick" -> copy(kick = v.booleanOrNull ?: kick); "kickMin" -> copy(kickMin = v.intOrNull ?: kickMin); else -> this
 }
-/** Cambia de perfil: guarda los ajustes del que sale y pone los del que entra. */
-fun Settings.swap(to: String): Settings = if (to == pid) this else perf[to].orEmpty().entries.fold(copy(pid = to, perf = perf - to + (pid to (Sync.PERF + Sync.OWN).mapNotNull { k -> aj(k)?.let { k to it } }.toMap()))) { s, (k, v) -> s.withAj(k, v) }
+/** Un ajuste de un perfil cualquiera. */
+private fun Settings.of(p: String, k: String): JsonPrimitive? = if (p == pid) aj(k) else perf[p]?.get(k)
+private fun Settings.with(p: String, k: String, v: JsonPrimitive): Settings = if (p == pid) withAj(k, v) else copy(perf = perf + (p to perf[p].orEmpty() + (k to v)))
+private fun JsonPrimitive?.list() = this?.content.orEmpty().split(',').filter { it.isNotEmpty() }
+/** Cambia de perfil: guarda los ajustes del que sale y pone los del que entra. El fútbol no se hereda: acabaría en la cuenta como si lo hubiera elegido el otro. */
+fun Settings.swap(to: String): Settings = if (to == pid) this else ((Sync.BALL + Sync.SETS.values).associateWith { Settings().aj(it)!! } + perf[to].orEmpty()).entries.fold(copy(pid = to, perf = perf - to + (pid to (Sync.PERF + Sync.OWN + Sync.BALL + Sync.SETS.values).mapNotNull { k -> aj(k)?.let { k to it } }.toMap()))) { s, (k, v) -> s.withAj(k, v) }
 val Settings.profile get() = profs.firstOrNull { it.id == pid } ?: profs.first()

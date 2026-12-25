@@ -298,8 +298,14 @@
   /* Una app de la TV no puede avisar cerrada: se avisa con ella abierta. hand: partidos sueltos; mute: los que no, de los equipos que se siguen; told: lo ya avisado */
   var bell = foot.bell = {}, D = null, LATE = 20 * MIN, looking = false;
   bell.LEADS = [[0, 'Al empezar'], [5, '5 minutos antes'], [15, '15 minutos antes'], [30, '30 minutos antes'], [60, '1 hora antes']];
-  function data() { if (!D) { D = read('avisos-futbol', {}); ['auto', 'hand', 'mute', 'told'].forEach(function (k) { D[k] = arr(D[k]); }); D.seen = D.seen || 0; } return D; }
-  function save() { write('avisos-futbol', data()); }
+  function data() { if (!D) { D = read('avisos-futbol', {}); ['auto', 'hand', 'mute', 'told'].forEach(function (k) { D[k] = arr(D[k]); }); D.seen = D.seen || 0; D.rest = D.rest || {}; }
+    /* hand y mute son del perfil abierto; los de los demás esperan en rest */
+    var p = S().pid, r; if (D.pid !== p) { if (D.pid) { D.rest[D.pid] = { hand: D.hand, mute: D.mute }; r = D.rest[p] || {}; D.hand = arr(r.hand); D.mute = arr(r.mute); delete D.rest[p]; } D.pid = p; }
+    return D; }
+  function save() { write('avisos-futbol', data()); F.emit('dirty'); }
+  /* Lo de un perfil, para sincronizarlo, y lo que llega de la cuenta */
+  bell.of = function (pid) { var d = data(), r = pid === d.pid ? d : d.rest[pid] || {}; return { hand: arr(r.hand), mute: arr(r.mute) }; };
+  bell.take = function (pid, h) { var d = data(), r = pid === d.pid ? d : d.rest[pid] = {}; r.hand = h.hand; r.mute = h.mute.slice(-100); Object.keys(d.rest).forEach(function (k) { if (!S().profs.some(function (p) { return p.id === k; })) delete d.rest[k]; }); save(); };
   bell.reset = function () { D = null; };
   function crew() { return S().kick ? foot.teams() : {}; }
   function covers(slug, h, v) { var t = crew(); return !!(t[h] || t[v]) && !foot.hidden()[slug]; }
