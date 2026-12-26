@@ -2,6 +2,13 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.17.1
+
+### Arreglado
+
+- Samsung: al volver de un tráiler, YouTube ya no se abre otra vez.
+- Samsung: el icono ya no sale estirado en la barra de la TV y lleva el nombre.
+
 ## 2.17.0
 
 ### Nuevo

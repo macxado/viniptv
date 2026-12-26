@@ -265,18 +265,22 @@
     }
     function youtube(id) {
       /* El servicio de la TV se lo pide a YouTube como lo haría un móvil. Desde aquí no se puede: rechaza lo que llega firmado como file://. */
-      var ids = ['9Ur5IzDKqV.TizenYouTube', '111299001912'], over = false, stay = setTimeout(plain, 14000);
-      function sad(e) { F.log('YouTube', e); if (ids.length) plain(true); else ui.toast('No se pudo abrir YouTube'); }
+      var ids = ['9Ur5IzDKqV.TizenYouTube', '111299001912'], over = false, gone = false, t0 = Date.now(), stay = setTimeout(plain, 14000);
+      /* Con YouTube delante, la TV congela la app y lo que quedara pendiente se dispararía al volver, abriéndolo otra vez: en cuanto se va, se acaba. */
+      function end() { if (gone) return; over = gone = true; clearTimeout(stay); document.removeEventListener('visibilitychange', away); F.show(document.getElementById('toast'), false); }
+      function away() { if (document.hidden) end(); }
+      function late() { if (!gone && (document.hidden || Date.now() - t0 > 25000)) end(); return gone; }
+      function sad(e) { if (late()) return; F.log('YouTube', e); if (ids.length) plain(true); else { end(); ui.toast('No se pudo abrir YouTube'); } }
       /* De reserva, abrir la aplicación: su nombre depende del modelo. */
       function plain(more) {
-        if (more !== true) { if (over) return; over = true; } clearTimeout(stay); if (document.hidden) return;
+        if (late()) return; if (more !== true) { if (over) return; over = true; } clearTimeout(stay);
         var app = ids.shift();
-        try { tizen.application.launchAppControl(new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null, [new tizen.ApplicationControlData('PAYLOAD', ['#play?v=' + id])]), app, F.noop, sad); } catch (e) { sad(e); }
+        try { tizen.application.launchAppControl(new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null, [new tizen.ApplicationControlData('PAYLOAD', ['#play?v=' + id])]), app, end, sad); } catch (e) { sad(e); }
       }
-      ui.toast('Abriendo YouTube…');
+      ui.toast('Abriendo YouTube…', 9000); document.addEventListener('visibilitychange', away);
       F.service.connect(function () { return !over; }).then(function (p) { return p && !over ? F.service.call(p, '/tv/youtube', { v: id }, 9000) : null; }).then(function (r) {
-        if (!r || over) return; if (!r.ok) throw new Error(r.msg || 'la TV no lo abre'); clearTimeout(stay); stay = setTimeout(plain, 6000);
-      }).catch(function (e) { if (over) return; F.log('YouTube por el servicio', e); plain(); });
+        if (!r || over) return; if (!r.ok) throw new Error(r.msg || 'la TV no lo abre'); over = true; clearTimeout(stay); setTimeout(end, 6000);
+      }).catch(function (e) { if (over || late()) return; F.log('YouTube por el servicio', e); plain(); });
     }
     function trailer() {
       var u = 'https://www.youtube.com/watch?v=' + d.yt, o = ui.choose('Tráiler', [{ n: 'Abrir YouTube en la TV', act: function () {
