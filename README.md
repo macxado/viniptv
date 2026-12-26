@@ -115,7 +115,7 @@ El botón de transmitir aparece en el reproductor y busca los Chromecast y las T
 - AVI, FLV y WMV no se pueden transmitir.
 - Durante la transmisión no se eligen subtítulos ni pista de audio.
 
-La función es nueva y se ha probado con un receptor simulado, todavía no con un Chromecast real. Los fallos se pueden comunicar en [Issues](https://github.com/macxado/viniptv/issues).
+Los fallos se pueden comunicar en [Issues](https://github.com/macxado/viniptv/issues).
 
 ## Instalación
 
