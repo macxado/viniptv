@@ -13,6 +13,8 @@
     pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true, people: false,
     /* Claves propias de TMDB, OMDb y OpenSubtitles, y control parental: el PIN nunca se guarda tal cual (pin.js) */
     tmdb: '', omdb: '', osub: '', pin: '', pinWord: '', pinFor: 0, pinSet: false, pinBad: 0, pinAt: 0,
+    /* Enviar el registro de errores a la cuenta: de toda la casa y apagado de serie */
+    sendLog: false,
     kids: {}, shut: {}, allow: {}, locks: {}
   };
   var S = null;
@@ -26,7 +28,7 @@
   store.BALL = ['football', 'kick', 'kickMin']; store.SETS = { eq: 'teams', liga: 'noComps' };
   store.HOUSE = ['ua', 'refreshHours', 'epgHours', 'backup', 'epgSource', 'epgOffset'];                       /* de toda la casa */
   /* Lo mismo, pero solo viaja si no es lo de serie: así un dispositivo recién actualizado no pisa con vacíos lo que ya hay */
-  store.EXTRA = ['tmdb', 'omdb', 'osub', 'pin', 'pinWord', 'pinFor', 'pinSet'];
+  store.EXTRA = ['tmdb', 'omdb', 'osub', 'pin', 'pinWord', 'pinFor', 'pinSet', 'sendLog'];
   store.base = function (k) { return DEF[k]; };
   store.many = function () { var s = store.set(); return s.people && s.profs.length > 1; };
   store.set = function (patch) {

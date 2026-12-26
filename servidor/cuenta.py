@@ -5,12 +5,14 @@ Guarda por usuario pares clave-valor con fecha: gana el cambio más reciente. En
 Las teles y los móviles se enlazan con un código que se aprueba en la web, así que nunca ven la contraseña.
 Uso: python cuenta.py            arranca el servicio
      python cuenta.py invitar correo [--admin]    imprime el enlace para crear la cuenta o poner contraseña nueva
+     python cuenta.py registro correo             imprime los errores que envían sus dispositivos
 Administración desde otro programa del mismo servidor (Media Hub): /api/admin/* con la clave del archivo ADMIN. No atiende nada
 que llegue por el proxy (trae X-Forwarded-For), así que desde internet no existe aunque se acierte la clave.
 """
-import base64, collections, hashlib, hmac, html, json, os, re, secrets, sqlite3, sys, threading, time, urllib.parse, urllib.request
+import base64, collections, datetime, hashlib, hmac, html, json, os, re, secrets, sqlite3, sys, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from zoneinfo import ZoneInfo
 
 DIR = os.environ.get('DATOS', '/data'); LLAVE = os.environ.get('CLAVE', os.path.join(DIR, 'clave')); BASE = os.environ.get('URL', 'http://localhost:8080').rstrip('/'); PORT = int(os.environ.get('PUERTO', 8080))
 GID, GSEC = os.environ.get('GOOGLE_ID', ''), os.environ.get('GOOGLE_SECRETO', '')
@@ -19,8 +21,8 @@ RESP, CONT, COPIAS = (os.environ.get(x, '').strip() for x in ('RESPONSABLE', 'CO
 ADMIN = os.environ.get('ADMIN', '')       # archivo con la clave de administración; sin él, /api/admin no existe
 AUTH, TOKEN = os.environ.get('GOOGLE_AUTH', 'https://accounts.google.com/o/oauth2/v2/auth'), os.environ.get('GOOGLE_TOKEN', 'https://oauth2.googleapis.com/token')
 SECURE = BASE.startswith('https://'); COOKIE = '__Host-sesion' if SECURE else 'sesion'
-DIA = 86400; OLVIDO = 180 * DIA; MAX_BODY = 4 << 20; MAX_VAL = 64 << 10; MAX_ITEMS = 20000
-MAIL = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$')
+DIA = 86400; OLVIDO = 180 * DIA; MAX_BODY = 4 << 20; MAX_VAL = 64 << 10; MAX_ITEMS = 20000; DIAS_REG = 14; MAX_REG = 3000
+HORA = ZoneInfo('Europe/Madrid'); MAIL = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$')
 
 SQL = '''
 create table if not exists usuario(id integer primary key autoincrement, correo text unique not null, clave text, admin int not null default 0, rev int not null default 0, creado int not null);
@@ -30,6 +32,8 @@ create table if not exists invitacion(h text primary key, correo text not null, 
 create table if not exists enlace(h text primary key, codigo text unique not null, nombre text not null, tipo text not null, caduca int not null, usuario int, aparato int, equipo text, listas int);
 create table if not exists cifrado(usuario int not null, h blob not null, b blob not null, t int not null, rev int not null, primary key(usuario, h)) without rowid;
 create index if not exists cifrado_rev on cifrado(usuario, rev);
+create table if not exists registro(id integer primary key autoincrement, usuario int not null, t int not null, b blob not null);
+create index if not exists registro_t on registro(usuario, t);
 '''
 now = lambda: int(time.time())
 sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
@@ -102,7 +106,7 @@ FALSA = hash_clave(secrets.token_hex(8))
 def clave_ok(p, h): b = base64.b64decode(h or FALSA); return hmac.compare_digest(scrypt(p, b[:16]), b[16:]) and bool(h)
 def baja(c, uid, correo):
     """Elimina una cuenta con todo lo suyo, y su invitación si queda alguna."""
-    for t in ('cifrado', 'aparato', 'sesion', 'enlace'): c.execute(f'delete from {t} where usuario=?', (uid,))
+    for t in ('cifrado', 'aparato', 'sesion', 'enlace', 'registro'): c.execute(f'delete from {t} where usuario=?', (uid,))
     c.execute('delete from invitacion where correo=?', (correo,)); c.execute('delete from usuario where id=?', (uid,))
 def invitar(c, correo, admin=False, dias=7):
     t = secrets.token_urlsafe(24); c.execute('delete from invitacion where correo=?', (correo,)); c.execute('insert into invitacion values(?,?,?,?)', (sha(t), correo, int(admin), now() + dias * DIA)); return f'{BASE}/invitacion/{t}'
@@ -124,7 +128,30 @@ class Freno:
         with self.l: len(self.m) > 20000 and self.m.clear(); self.m[k].append(time.time())
     def limpia(self, k):
         with self.l: self.m.pop(k, None)
-fallos, altas = Freno(8), Freno(30)
+fallos, altas, envios = Freno(8), Freno(30), Freno(120)
+
+# ---- Registro de errores: solo de quien activa «Enviar errores» en la app. Cifrado, por cuenta, y se borra solo a las dos semanas.
+TAPA = [(re.compile(a, re.I), b) for a, b in ((r'(username|password|api_key|apikey|token|privatekey|presharedkey)(\s*[=:]\s*)[^&\s]+', r'\1\2…'), (r'/(live|movie|series|timeshift)/[^/\s]+/[^/\s]+/', r'/\1/…/…/'), (r'(https?://)[^/\s@]+@', r'\1…@'), (r'(https?://[^/\s]+)/[^/\s]+/[^/\s]+/(\d+)', r'\1/…/…/\2'))]
+def caduca(c): c.execute('delete from registro where t<?', (now() - DIAS_REG * DIA,))
+def apunta(c, a, o):
+    """Las apps ya tapan usuarios y contraseñas; aquí se tapan otra vez por si acaso."""
+    l = o.get('lineas'); ah = o.get('ahora'); ms = int(time.time() * 1000); d = ms - ah if isinstance(ah, int) and abs(ms - ah) > 5000 else 0; v = re.sub(r'[^\w.-]', '', str(o.get('version') or ''))[:20]
+    if not isinstance(l, list) or len(l) > 200: raise ValueError('registro no válido')
+    for x in l:
+        if not isinstance(x, list) or len(x) != 2 or not isinstance(x[0], int) or not isinstance(x[1], str): raise ValueError('registro no válido')
+        s = re.sub(r'[\x00-\x1f\x7f]+', ' ', x[1]).strip()[:600]
+        for r, w in TAPA: s = r.sub(w, s)
+        if s: c.execute('insert into registro(usuario,t,b) values(?,?,?)', (a['usuario'], min(max(x[0] + d, 0), ms) // 1000, bd.enc(a['usuario'], 'registro', [a['nombre'], a['tipo'], v, s])))
+    caduca(c); c.execute('delete from registro where usuario=? and id not in (select id from registro where usuario=? order by t desc, id desc limit ?)', (a['usuario'], a['usuario'], MAX_REG))
+def registro(c, u, n=300):
+    """Lo más nuevo primero: hora, dispositivo, tipo, versión y texto."""
+    caduca(c); return [(x['t'], *bd.dec(u, x['b'])[1]) for x in c.execute('select t, b from registro where usuario=? order by t desc, id desc limit ?', (u, n))]
+def barre():
+    while True:
+        try:
+            with bd as c: caduca(c)
+        except Exception as x: print('registro:', type(x).__name__, flush=True)
+        time.sleep(3600)
 
 # ---- Sincronización
 def aplicar(c, u, cambios, ahora):
@@ -193,7 +220,7 @@ def quitar_perfil(c, u, i):
     aplicar(c, u, [{'k': x, 'v': None, 't': int(time.time() * 1000)} for x in k], None)
 # ---- Claves de API y PIN del control parental: ajustes comunes, «aj/<clave>». La web nunca enseña una clave guardada ni conoce el PIN; solo puede quitarlos.
 APIS = (('tmdb', 'TMDB', 'Imágenes, reparto, Top 10 y recomendaciones.', 'https://www.themoviedb.org/settings/api'), ('omdb', 'OMDb', 'Notas de IMDb y Rotten Tomatoes. Necesita también la de TMDB.', 'https://www.omdbapi.com/apikey.aspx'), ('osub', 'OpenSubtitles', 'Subtítulos de internet para películas y series.', 'https://www.opensubtitles.com/consumers'))
-def comunes(c, u): return {x['k'][3:] for x in leer(c, u, 0)[1] if x['k'] in ('aj/tmdb', 'aj/omdb', 'aj/osub', 'aj/pin') and x['v']}
+def comunes(c, u): return {x['k'][3:] for x in leer(c, u, 0)[1] if x['k'] in ('aj/tmdb', 'aj/omdb', 'aj/osub', 'aj/pin', 'aj/sendLog') and x['v']}
 def limpia_foto(s):
     """Comprueba que es un JPEG pequeño y le quita lo que no es imagen (ubicación, cámara, comentarios)."""
     mal = ValueError('La foto no es válida. Prueba con otra.')
@@ -376,9 +403,18 @@ def p_claves(hay, e=''):
     return pagina('Claves de API', f'<h1>Claves de API</h1><p>Opcionales, gratuitas y personales. Llegan solas a tus dispositivos.</p>{aviso(e)}<form method="post" action="/claves" style="margin-top:8px">{"".join(campo(*x) for x in APIS)}<button>Guardar</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
 def p_quitar_pin():
     return pagina('Quitar el PIN', '<h1>¿Quitar el PIN?</h1><p>Lo bloqueado quedará abierto en todos tus dispositivos hasta que crees otro PIN en la app.</p><form method="post" action="/quitar-pin"><button>Quitar el PIN</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
+def cuando(t): x = datetime.datetime.fromtimestamp(t, HORA); return f'{x.day} {MES[x.month - 1][:3]}, {x:%H:%M}'
+def p_registro(l, si):
+    por = collections.OrderedDict()
+    for t, n, ti, v, s in l: por.setdefault((n, ti), []).append((t, v, s))
+    cu = ''.join(f'<section class="rg"><h2>{esc(n)}</h2><p class="y">{TIPOS.get(ti, "Otro")}, versión {esc(z[0][1] or "desconocida")}</p><ul>' + ''.join(f'<li><small>{cuando(t)}</small><div>{esc(s)}</div></li>' for t, v, s in z) + '</ul></section>' for (n, ti), z in por.items())
+    bo = lambda q, t: f'<form method="post" action="/registro"><button class="s" name="q" value="{q}" style="margin-top:10px">{t}</button></form>'
+    return pagina('Registro de errores', '<style>.rg{margin-top:36px}.rg li{display:block;padding:12px 0}.rg small{display:block}.rg li div{overflow-wrap:anywhere;font-size:15px}</style><h1>Registro de errores</h1><p>Lo que ha fallado en tus dispositivos. Cada línea se borra a las 2 semanas.</p>' + ('' if si else '<p>El envío está desactivado. Actívalo en la app, en Ajustes, Acerca de.</p>')
+        + (cu or ('<p>Todavía no hay nada.</p>' if si else '')) + '<div style="margin-top:32px">' + (bo('borrar', 'Borrar el registro') if l else '') + (bo('parar', 'Dejar de enviar errores') if si else '') + '<a class="b s" href="/" style="margin-top:10px">Volver a la cuenta</a></div>')
 def p_quitar_perfil(p):
     return pagina('Eliminar perfil', f'<h1>¿Eliminar el perfil?</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(p["n"])}</p><p>Se borrarán sus favoritos, su progreso y su foto en todos tus dispositivos. No se puede deshacer.</p><form method="post" action="/quitar-perfil"><button name="id" value="{esc(p["id"])}">Eliminar el perfil</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
-def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=(), ps=(), hay=()):
+def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=(), ps=(), hay=(), reg=0):
+    reg = '<section class="z"><h2>Registro de errores</h2><p>' + (f'{reg} {"línea" if reg == 1 else "líneas"} de las últimas 2 semanas.' if reg else 'Nada en las últimas 2 semanas.') + '</p><a class="b s" href="/registro">Ver el registro</a></section>' if reg or 'sendLog' in hay else ''
     cla = ' y '.join(', '.join(n for k, n, *_ in APIS if k in hay).rsplit(', ', 1)); cla = f'<h2>Claves de API</h2><p>{"Guardadas: " + cla + "." if cla else "Opcionales. Añaden imágenes, reparto, notas y subtítulos a las películas y series."}</p><a class="b s" href="/claves">{"Cambiar las claves" if cla else "Añadir claves"}</a>'
     pin = '<section class="z"><h2>Control parental</h2><p>Hay un PIN puesto. Si lo has olvidado, quítalo aquí.</p><a class="b s" href="/quitar-pin">Quitar el PIN</a></section>' if 'pin' in hay else ''
     per = '<h2>Perfiles</h2>' + ('<ul class="pf">' + ''.join(f'<li><a class="p" href="/perfil?id={urllib.parse.quote(p["id"], safe="")}">{cara(p)}<span>{esc(p["n"])}</span></a></li>' for p in ps) + '</ul>' + ('<a class="b s" href="/perfil">Añadir un perfil</a>' if len(ps) < MAX_PERF else '') if ps else '<p>Conecta un dispositivo y aquí verás los perfiles de la app.</p>')
@@ -386,18 +422,18 @@ def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=(), ps=(), hay=()):
     l = ''.join(f'<li><div>{esc(a["nombre"])}<small>{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></div><form method="post" action="/quitar"><button class="s" name="id" value="{a["id"]}">Quitar</button></form></li>' for a in ap)
     adm = '' if not u['admin'] else '<div class="col"><section class="z"><h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(persona(u, x) for x in us) + '</ul></section></div>'
     sal = '<form class="sal" method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form>'      # arriba en el ordenador, al final en el móvil: el CSS enseña uno
-    return pagina('Cuenta', f'<div class="tit"><div><h1>Cuenta</h1><p>{esc(u["correo"])}</p></div>{sal}</div>{aviso(e, k)}{inv}<div class="re"><div class="col"><section class="z">{lis}</section><section class="z">{per}</section>{pin}<section class="z">{cla}</section></div><div class="col"><section class="z"><h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctalos en la app, en Ajustes, Cuenta.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a></section></div>{adm}<div class="col">{sal}<section class="z"><h2>Eliminar la cuenta</h2><p>Borra del servidor tus listas, perfiles, favoritos y progreso. En tus dispositivos no se borra nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Escribe tu correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form></section></div></div>', True, cl='an')
+    return pagina('Cuenta', f'<div class="tit"><div><h1>Cuenta</h1><p>{esc(u["correo"])}</p></div>{sal}</div>{aviso(e, k)}{inv}<div class="re"><div class="col"><section class="z">{lis}</section><section class="z">{per}</section>{pin}<section class="z">{cla}</section></div><div class="col"><section class="z"><h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctalos en la app, en Ajustes, Cuenta.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a></section>{reg}</div>{adm}<div class="col">{sal}<section class="z"><h2>Eliminar la cuenta</h2><p>Borra del servidor tus listas, perfiles, favoritos y progreso. En tus dispositivos no se borra nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Escribe tu correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form></section></div></div>', True, cl='an')
 
 # ---- Privacidad (RGPD, artículos 12 a 14). Dice lo que hace este código: si cambia qué se guarda, cuánto tiempo o con quién se habla, cambia también esto y el resumen de las apps (F.PRIV en settings.js y PRIVACY en SettingsUi.kt).
 ACTUALIZADO = '26 de diciembre de 2026'
 def p_privacidad(yo):
     escribe = f'escribe a <a href="mailto:{esc(CONT)}">{esc(CONT)}</a>' if CONT else 'escribe a quien te invitó'
     return pagina('Privacidad', '<h1>Privacidad</h1><p>Solo se guarda lo necesario para sincronizar tus dispositivos. Sin cuenta, todo se queda en el tuyo.</p><div class="tx">' + ''.join(f'<section><h2>{t}</h2><p>{x}</p></section>' for t, x in (
-        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos, tu progreso y, si usas Fútbol, tus equipos, tus ligas y tus avisos. Si los pones, también tus claves de API, el PIN del control parental y los archivos de WireGuard de tus listas, que llevan tu clave. Por seguridad, también la dirección IP de las visitas recientes.'),
-        ('Para qué', 'Para darte el servicio y proteger el servidor (artículos 6.1.b y 6.1.f del RGPD). Sin publicidad, sin seguimiento y sin vender nada.'),
-        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos, progreso, preferencias de Fútbol, claves de API, PIN y archivos de WireGuard se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
+        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos, tu progreso y, si usas Fútbol, tus equipos, tus ligas y tus avisos. Si los pones, también tus claves de API, el PIN del control parental y los archivos de WireGuard de tus listas, que llevan tu clave. Y, solo si activas «Enviar errores», lo que falla en tus dispositivos, sin usuarios ni contraseñas. Por seguridad, también la dirección IP de las visitas recientes.'),
+        ('Para qué', 'Para darte el servicio y proteger el servidor (artículos 6.1.b y 6.1.f del RGPD). El registro de errores, para arreglar fallos y con tu permiso (6.1.a), que puedes retirar cuando quieras. Sin publicidad, sin seguimiento y sin vender nada.'),
+        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos, progreso, preferencias de Fútbol, claves de API, PIN, archivos de WireGuard y registro de errores se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
         ('Quién más interviene', 'Tu proveedor de IPTV y GitHub, para las actualizaciones, reciben tu dirección IP. ' + ('Google, solo si entras con tu cuenta de Google, y YouTube, si abres un tráiler. ' if GID else 'YouTube, solo si abres un tráiler. ') + 'TMDB, OMDb y OpenSubtitles, solo si pones sus claves: reciben tu dirección IP y el título de lo que abres, nunca tu lista. ESPN, solo si usas Fútbol: recibe tu dirección IP, el día que miras, los equipos y jugadores que abres o sigues y lo que buscas. Wikimedia, solo si abres la ficha de un club o de un jugador, o buscas uno: recibe tu dirección IP y qué fotos se piden. ' + (f'Las copias de seguridad se guardan {esc(COPIAS)}. ' if COPIAS else '') + 'Algunos pueden tratar datos fuera de la Unión Europea.'),
-        ('Cuánto tiempo', 'Hasta que elimines tu cuenta. Las copias de seguridad tardan algo más en caducar. Solo se usan cookies para iniciar sesión.'),
+        ('Cuánto tiempo', 'Hasta que elimines tu cuenta. El registro de errores, 2 semanas. Las copias de seguridad tardan algo más en caducar. Solo se usan cookies para iniciar sesión.'),
         ('Tus derechos', f'Puedes ver, corregir, borrar o llevarte tus datos, y limitar su uso u oponerte: {escribe}. La cuenta la eliminas tú en <a href="/">Cuenta</a>. También puedes reclamar ante la <a href="https://www.aepd.es" rel="noopener">Agencia Española de Protección de Datos</a>.'),
         ('Responsable', f'{esc(RESP)}, que administra este servidor.' if RESP else 'La persona que administra este servidor, la misma que te invitó.')))
         + f'</div><p class="y" style="margin-top:32px">Actualizado el {ACTUALIZADO}.</p>', pie='', cl='an')
@@ -471,7 +507,7 @@ class W(BaseHTTPRequestHandler):
             if p == '/acceso' and yo and yo['admin']:
                 m = q.get('correo', ''); x = self.otro(c, yo, m)
                 return self.out(200, p_acceso(m, x)) if x is not None else self.ir('/')
-            if p not in ('/', '/enlazar', '/lista', '/quitar-lista', '/perfil', '/quitar-perfil', '/foto', '/claves', '/quitar-pin'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
+            if p not in ('/', '/enlazar', '/lista', '/quitar-lista', '/perfil', '/quitar-perfil', '/foto', '/claves', '/quitar-pin', '/registro'): return self.out(404, pagina('No encontrada', '<h1>Página no encontrada</h1><a class="b" href="/">Ir a la cuenta</a>'))
             if not yo: return self.out(200, p_entrar(sano(self.path)))
             if p in ('/perfil', '/quitar-perfil', '/foto'):
                 ps = perfiles(c, yo['id']); x = next((x for x in ps if x['id'] == q.get('id')), None)
@@ -480,6 +516,7 @@ class W(BaseHTTPRequestHandler):
                 if not x and (q.get('id') or not ps or len(ps) >= MAX_PERF): return self.ir('/')
                 return self.perfil(200, x or {'n': '', 'c': next((i for i in range(len(TONOS)) if i not in [z['c'] for z in ps]), len(TONOS) - 1)}, len(ps) == 1)
             if p == '/claves': return self.out(200, p_claves(comunes(c, yo['id'])))
+            if p == '/registro': return self.out(200, p_registro(registro(c, yo['id']), 'sendLog' in comunes(c, yo['id'])))
             if p == '/quitar-pin': return self.out(200, p_quitar_pin()) if 'pin' in comunes(c, yo['id']) else self.ir('/')
             if p == '/': return self.out(200, self.cuenta(c, yo))
             if p == '/quitar-lista': x = next((x for x in listas(c, yo['id']) if x['id'] == q.get('id')), None); return self.out(200, p_quitar_lista(x)) if x else self.ir('/')
@@ -498,7 +535,7 @@ class W(BaseHTTPRequestHandler):
         x = c.execute('select id from usuario where correo=?', (m,)).fetchone()
         if x: return x['id'] if x['id'] != yo['id'] else None
         return 0 if c.execute('select 1 from invitacion where correo=?', (m,)).fetchone() else None
-    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']), perfiles(c, yo['id']), comunes(c, yo['id']))
+    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']), perfiles(c, yo['id']), comunes(c, yo['id']), c.execute('select count(*) from registro where usuario=? and t>=?', (yo['id'], now() - DIAS_REG * DIA)).fetchone()[0])
 
     def post(self, u):
         p = u.path; raw = self.cuerpo()
@@ -553,6 +590,10 @@ class W(BaseHTTPRequestHandler):
             if p == '/quitar-pin':
                 if 'pin' not in comunes(c, yo['id']): return self.ir('/')
                 aplicar(c, yo['id'], [{'k': 'aj/' + k, 'v': None, 't': int(time.time() * 1000)} for k in ('pin', 'pinWord', 'pinSet')], None); pag = self.cuenta(c, yo, k='PIN quitado.')
+            if p == '/registro':
+                if f.get('q') == 'borrar': c.execute('delete from registro where usuario=?', (yo['id'],))
+                elif f.get('q') == 'parar': aplicar(c, yo['id'], [{'k': 'aj/sendLog', 'v': None, 't': int(time.time() * 1000)}], None)
+                pag = p_registro(registro(c, yo['id']), 'sendLog' in comunes(c, yo['id']))
             if p == '/perfil':
                 ps = perfiles(c, yo['id']); i = f.get('id', ''); x = next((x for x in ps if x['id'] == i), None); nom = re.sub(r'[\x00-\x1f\x7f]', '', f.get('nombre', '')).strip()[:24]; tono = int(f.get('c') or 0)
                 if not x and (i or not ps or len(ps) >= MAX_PERF) or tono not in range(len(TONOS)): return self.ir('/')
@@ -590,7 +631,7 @@ class W(BaseHTTPRequestHandler):
                 falta = si and not en['listas'] and not listas(c, yo['id'])
                 if falta and en['listas'] == 0: return self.ir('/lista?n=1' + ('&a=1' if f.get('a') == '1' else ''))
                 return self.out(200, pagina('Conectado', f'<h1>{"Listo" if si else "No se ha conectado"}</h1><p>{"«" + esc(en["nombre"]) + "» se ha conectado. " + ("Vuelve a la app para continuar." if f.get("a") == "1" else "Ya puedes cerrar esta página.") if si else "El código ha caducado."}</p>{VOLVER if si and f.get("a") == "1" else ""}' + ('<p>Si aún no tienes ninguna lista, añádela aquí.</p><a class="b s" href="/lista">Añadir una lista</a>' if falta else '') + '<a class="b s" href="/">Ver la cuenta</a>'))
-        if p in ('/quitar-lista', '/perfil', '/quitar-perfil', '/claves', '/quitar-pin'):
+        if p in ('/quitar-lista', '/perfil', '/quitar-perfil', '/claves', '/quitar-pin', '/registro'):
             with bd.news: bd.news.notify_all()
             return self.out(200, pag)
         if p == '/lista' and not nueva:
@@ -628,6 +669,13 @@ class W(BaseHTTPRequestHandler):
         def ap(c): return c.execute('select * from aparato where h=?', (h,)).fetchone()
         if p == '/api/salir':
             with bd as c: c.execute('delete from aparato where h=?', (h,))
+            return self.js(200, {})
+        if p == '/api/registro':
+            with bd as c:
+                a = ap(c)
+                if not a: return self.js(401, {'error': 'Este dispositivo ya no está conectado a la cuenta'})
+                if envios.lleno(a['id']): return self.js(429, {'error': 'Demasiados envíos. Espera unos minutos.'})
+                envios.suma(a['id']); apunta(c, a, o)
             return self.js(200, {})
         if p != '/api/sync': return self.js(404, {'error': 'no existe'})
         desde = int(o.get('desde') or 0); cambios = o.get('cambios') or []; fin = time.time() + min(max(int(o.get('espera') or 0), 0), 25)
@@ -700,7 +748,7 @@ class W(BaseHTTPRequestHandler):
             t = sesion(c, uid)
         self.out(303, '', h=(('Location', sano(sig)), self.galleta(COOKIE, t, 30 * DIA), self.galleta('google', '', 0)))
 
-def sano(s): return s if s and re.fullmatch(r'/(claves|enlazar(\?c=[A-Za-z-]{0,9}(&a=1)?)?|lista(\?t=(m3u|xtream)(&a=1)?|\?id=[\w-]{1,60})?)?', s) else '/'
+def sano(s): return s if s and re.fullmatch(r'/(claves|registro|enlazar(\?c=[A-Za-z-]{0,9}(&a=1)?)?|lista(\?t=(m3u|xtream)(&a=1)?|\?id=[\w-]{1,60})?)?', s) else '/'
 def codigo(s): s = re.sub(r'[^A-Z]', '', (s or '').upper()); return s[:4] + '-' + s[4:] if len(s) == 8 else ''
 
 if __name__ == '__main__':
@@ -709,6 +757,10 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['invitar'] and len(sys.argv) > 2:
         m = sys.argv[2].strip().lower(); MAIL.match(m) or sys.exit('Ese correo no es válido')
         with bd as c: print(invitar(c, m, '--admin' in sys.argv))
+    elif sys.argv[1:2] == ['registro'] and len(sys.argv) > 2:
+        with bd as c:
+            x = c.execute('select id from usuario where correo=?', (sys.argv[2].strip().lower(),)).fetchone() or sys.exit('No hay ninguna cuenta con ese correo')
+            for t, n, ti, v, s in registro(c, x['id'], MAX_REG)[::-1]: print(f'{cuando(t)}  {n} {v}  {s}')
     else:
-        ver = Version(DIR); threading.Thread(target=ver.vigila, daemon=True).start()
+        threading.Thread(target=barre, daemon=True).start(); ver = Version(DIR); threading.Thread(target=ver.vigila, daemon=True).start()
         s = ThreadingHTTPServer(('0.0.0.0', PORT), W); s.daemon_threads = True; print('VINIPTV cuenta en', BASE, flush=True); s.serve_forever()

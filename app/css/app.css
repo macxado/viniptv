@@ -378,7 +378,7 @@ svg { display: block; fill: currentColor; }
 .modal { position: absolute; z-index: 20; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(13,12,11,.78); }
 .dlg { position: absolute; left: 540px; width: 840px; border-radius: 20px; padding: 42px 30px 30px; }
 .dlg h2 { font-size: 38px; line-height: 50px; margin: 0 26px 14px; }
-.dlg.read { left: 440px; width: 1040px; } .dlg .sub { margin: -14px 26px 18px; font-size: 26px; } .dlg.read p { max-height: 656px; }
+.dlg.read { left: 340px; width: 1240px; } .dlg .sub { margin: -14px 26px 18px; font-size: 26px; } .dlg.read p { max-height: 684px; }
 .dlg.news p { white-space: pre-wrap; line-height: 38px; } .dlg.news p b { font-weight: 600; color: #f1eae0; } .dlg.xl { left: 420px; width: 1080px; }
 .dlg p { color: #cfc8bc; line-height: 41px; margin: 0 26px 24px; max-height: 420px; overflow: hidden; }
 /* Cada opción es un botón. La última que cabe, cortada, avisa de que la lista sigue */

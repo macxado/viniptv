@@ -1,11 +1,12 @@
 /* VINIPTV · servicio web de la TV (Node 4 en Tizen 3.0: solo ES5 y módulos del sistema).
    Sirve al móvil la página de configuración mientras la pantalla del QR está abierta.
    - /tv/…      solo desde la propia TV
+   - /tv/youtube abre un vídeo en la aplicación de YouTube
    - /tv/wire/… los túneles WireGuard de las listas (wg.js, que empaquetar.py mete en este mismo archivo)
    - /<código>  solo con el código de un uso que muestra el QR */
 'use strict';
 var http = require('http'), crypto = require('crypto'), os = require('os');
-var PORTS = [8741, 8742, 8743], PAGE = '__PAGE__';
+var PORTS = [8741, 8742, 8743], DIAL = 8080, PAGE = '__PAGE__';
 var server = null, port = 0, S = null, timer = null, heard = 0;
 /*__WG__*/
 
@@ -47,6 +48,18 @@ function clean(o) { var r = {}; TXT.forEach(function (k) { if (typeof o[k] === '
   /* El archivo de WireGuard lleva varias líneas */
   if (typeof o.wg === 'string' && o.wg.trim()) r.wg = o.wg.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trim().slice(0, 8000); if (typeof o.wgName === 'string') r.wgName = o.wgName.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 80); return r; }
 
+/* YouTube atiende en el puerto 8080 de la TV (DIAL) y solo a quien no se presenta como una página de la propia TV: por eso va desde aquí, sin Origin. */
+function youtube(id, res) {
+  var at = ['127.0.0.1'].concat(ips().slice(0, 2)), why = [], b = new Buffer('v=' + id, 'utf8'); heard = Date.now();
+  if (!/^[\w-]{6,20}$/.test(id)) return send(res, 200, { ok: false, msg: 'vídeo no válido' });
+  (function next() {
+    var h = at.shift(), over = false, q; if (!h) return send(res, 200, { ok: false, msg: why.join(', ') });
+    function end(r) { if (over) return; over = true; if (r === 200 || r === 201) return send(res, 200, { ok: true }); why.push(String(r)); next(); }
+    q = http.request({ host: h, port: DIAL, path: '/ws/apps/YouTube', method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': b.length } }, function (r) { r.resume(); end(r.statusCode); });
+    q.on('error', function (e) { end(e.code || 'sin conexión'); }); q.setTimeout(2500, function () { end('sin respuesta'); q.abort(); }); q.end(b);
+  })();
+}
+
 function tv(path, req, res) {
   if (!local(req)) return send(res, 403, { error: 'Solo desde la TV' });
   if (req.headers.origin) res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
@@ -56,6 +69,7 @@ function tv(path, req, res) {
     send(res, 200, { code: S.code, port: port, ips: ips() });
   });
   if (path.indexOf('/tv/wire/') === 0 && req.method === 'POST') return body(req, res, function (o) { wire(path.slice(9), res, o); });
+  if (path === '/tv/youtube' && req.method === 'POST') return body(req, res, function (o) { youtube(String(o.v || ''), res); });
   if (!S) return send(res, 410, { error: 'Sesión cerrada' });
   S.poll = Date.now();
   if (path === '/tv/poll') return send(res, 200, { seen: S.seen, item: S.queue.shift() || null });

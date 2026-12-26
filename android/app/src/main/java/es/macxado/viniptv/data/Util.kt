@@ -94,18 +94,25 @@ fun langName(c: String?): String { val x = c.orEmpty().lowercase().substringBefo
 
 /** Registro de errores para Ajustes. Nunca guarda credenciales. */
 object Log {
-    private val lines = ArrayDeque<String>()
+    /** [n]: número de orden, para saber qué falta por enviar a la cuenta (`Sync`). */
+    class Line(val n: Long, val t: Long, val s: String)
+    private val lines = ArrayDeque<Line>(); private var count = 0L
+    /** Se llama con cada línea nueva, desde cualquier hilo. */
+    @Volatile var heard: (() -> Unit)? = null
     private val HIDE = listOf(
         Regex("(username|password|api_key|apikey)=[^&\\s]*", RegexOption.IGNORE_CASE) to "$1=…",
         Regex("/(live|movie|series|timeshift)/[^/\\s]+/[^/\\s]+/") to "/$1/…/…/",
         Regex("(https?://[^/\\s]+)/[^/\\s]+/[^/\\s]+/(\\d+)") to "$1/…/…/$2",
     )
     fun clean(s: String) = HIDE.fold(s) { a, (r, w) -> r.replace(a, w) }
-    fun add(what: String, e: Throwable? = null) = synchronized(this) {
+    fun add(what: String, e: Throwable? = null) { synchronized(this) {
         val s = clean(what + (e?.let { " — " + (it.message ?: it.javaClass.simpleName) } ?: ""))
-        lines.addFirst(time(System.currentTimeMillis()) + "  " + s)
+        lines.addFirst(Line(++count, System.currentTimeMillis(), s))
         while (lines.size > 60) lines.removeLast()
-        android.util.Log.i("viniptv", s)
+        android.util.Log.i("viniptv", s) }
+        heard?.invoke()
     }
-    fun all() = synchronized(this) { lines.toList() }
+    fun all() = synchronized(this) { lines.map { time(it.t) + "  " + it.s } }
+    /** Lo apuntado después de la línea [n], de más antiguo a más nuevo. */
+    fun after(n: Long) = synchronized(this) { lines.filter { it.n > n }.reversed() }
 }

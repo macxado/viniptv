@@ -60,9 +60,10 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     var err by mutableStateOf(""); private set
     var at by mutableStateOf(0L); private set
     private val kick = Queue<Unit>(Queue.CONFLATED); private var job: Job? = null; private var soon: Job? = null; private var awake = false
-    init { store.dirty = ::touched; bell?.dirty = ::touched
+    private var told = 0L; private var tale: Job? = null
+    init { store.dirty = ::touched; bell?.dirty = ::touched; Log.heard = { scope.launch { tell() } }
         // Las versiones anteriores daban por recibido lo que no conocían: se pide otra vez, una sola.
-        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || ball(k) || k.startsWith("wg/")) })); keepSeat(seat.copy(v = V)) } }
+        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || seat.v < 5 && (ball(k) || k.startsWith("wg/")) || k == "aj/sendLog") })); keepSeat(seat.copy(v = V)) } }
 
     private fun now() = System.currentTimeMillis() + seat.off
     private fun keep(s: Shadow) { if (s != sh) { sh = s; store.save("sombra", Shadow.serializer(), s) } }
@@ -201,9 +202,15 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     /** Cuántos datos quedan por enviar. */
     fun changed(): Int { diff(); return sh.p.size }
     internal fun pending() = sh.p.toString().take(600)
-    private fun touched() { if (!on) return; soon?.cancel(); soon = scope.launch { delay(900); diff(); if (sh.p.isNotEmpty()) run() } }
+    /** Registro de errores: con «Enviar errores», lo nuevo se manda a la cuenta en grupos. Un envío fallido no se apunta: se llamaría a sí mismo. */
+    private fun tell() { fun fresh() = if (on && store.settings.sendLog) Log.after(told) else emptyList()
+        if (tale?.isActive == true || fresh().isEmpty()) return
+        tale = scope.launch { delay(5000); while (true) { val l = fresh(); if (l.isEmpty()) break
+            val b = buildJsonObject { put("version", BuildConfig.VERSION_NAME); put("ahora", System.currentTimeMillis()); put("lineas", JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.t), JsonPrimitive(it.s))) })) }.toString()
+            try { post("/api/registro", b); told = l.last().n } catch (e: CancellationException) { throw e } catch (e: Exception) { delay(300_000) } } } }
+    private fun touched() { if (!on) return; tell(); soon?.cancel(); soon = scope.launch { delay(900); diff(); if (sh.p.isNotEmpty()) run() } }
     /** Con la app a la vista se escucha al servidor; al salir se envía lo pendiente y se para. */
-    fun wake() { awake = true; run() }
+    fun wake() { awake = true; run(); tell() }
     fun rest() { awake = false; run() }
 
     suspend fun code(name: String, kind: String) = json.decodeFromString(LinkCode.serializer(), post("/api/enlace", buildJsonObject { put("nombre", name); put("tipo", kind); put("equipo", device); put("listas", store.settings.playlists.size) }.toString()))
@@ -236,8 +243,8 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         private fun ball(k: String) = k.split('/').let { it.size > 2 && it[0] == "aj" && (it.size == 3 && it[2] in BALL || it.size > 3 && (it[2] in SETS || it[2] == "av" || it[2] == "no")) }
         val HOUSE = listOf("ua", "refreshHours", "epgHours", "backup", "epgSource", "epgOffset")
         /** De toda la casa también, pero solo se envían si tienen valor. */
-        val EXTRA = listOf("tmdb", "omdb", "osub", "pin", "pinWord", "pinFor", "pinSet")
-        private const val V = 5; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
+        val EXTRA = listOf("tmdb", "omdb", "osub", "pin", "pinWord", "pinFor", "pinSet", "sendLog")
+        private const val V = 6; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
         private val LISTA = listOf<Pair<String, (Playlist) -> String>>("type" to { it.type }, "name" to { it.name }, "server" to { it.server }, "user" to { it.user }, "pass" to { it.pass }, "url" to { it.url }, "epgUrl" to { it.epgUrl }, "ua" to { it.ua }, "fmt" to { it.fmt }, "alt" to { it.alt })
         private fun same(a: Playlist, b: Playlist) = a.type == b.type && (if (a.xtream) a.server == b.server && a.user == b.user && a.pass == b.pass else a.url == b.url)
         private fun hash(v: JsonElement): Long { var a = -0x340d631b7bdddcdbL; for (c in v.toString()) { a = a xor c.code.toLong(); a *= 0x100000001b3L }; return if (a == 0L) 1 else a }
@@ -253,13 +260,13 @@ fun ukey(list: String, pid: String) = if (pid == "p1") list else "$list@$pid"
 fun Settings.aj(k: String): JsonPrimitive? = when (k) {
     "theme" -> JsonPrimitive(theme); "mode" -> JsonPrimitive(mode); "tint" -> JsonPrimitive(tint); "seed" -> JsonPrimitive(seed); "h12" -> JsonPrimitive(h12); "audioLang" -> JsonPrimitive(audioLang); "resumeLast" -> JsonPrimitive(resumeLast); "autoNext" -> JsonPrimitive(autoNext); "seekStep" -> JsonPrimitive(seekStep)
     "ua" -> JsonPrimitive(ua); "refreshHours" -> JsonPrimitive(refreshHours); "epgHours" -> JsonPrimitive(epgHours); "backup" -> JsonPrimitive(backup); "epgSource" -> JsonPrimitive(epgSource); "epgOffset" -> JsonPrimitive(epgOffset)
-    "tmdb" -> JsonPrimitive(tmdb); "omdb" -> JsonPrimitive(omdb); "osub" -> JsonPrimitive(osub); "pin" -> JsonPrimitive(pin); "pinWord" -> JsonPrimitive(pinWord); "pinFor" -> JsonPrimitive(pinFor); "pinSet" -> JsonPrimitive(pinSet)
+    "tmdb" -> JsonPrimitive(tmdb); "omdb" -> JsonPrimitive(omdb); "osub" -> JsonPrimitive(osub); "pin" -> JsonPrimitive(pin); "pinWord" -> JsonPrimitive(pinWord); "pinFor" -> JsonPrimitive(pinFor); "pinSet" -> JsonPrimitive(pinSet); "sendLog" -> JsonPrimitive(sendLog)
     "vch" -> JsonPrimitive(vch); "vca" -> JsonPrimitive(vca); "vvod" -> JsonPrimitive(vvod); "aspect" -> JsonPrimitive(aspect); "pip" -> JsonPrimitive(pip); "noBar" -> JsonPrimitive(noBar); "listName" -> JsonPrimitive(listName); "home" -> JsonPrimitive(home); "noScore" -> JsonPrimitive(noScore); "subSize" -> JsonPrimitive(subSize); "finds" -> JsonPrimitive(finds); "football" -> JsonPrimitive(football); "teams" -> JsonPrimitive(teams); "noComps" -> JsonPrimitive(noComps); "kick" -> JsonPrimitive(kick); "kickMin" -> JsonPrimitive(kickMin); else -> null
 }
 fun Settings.withAj(k: String, v: JsonPrimitive): Settings = when (k) {
     "theme" -> copy(theme = v.content); "mode" -> copy(mode = v.content); "tint" -> copy(tint = v.content); "seed" -> copy(seed = v.content); "h12" -> copy(h12 = v.booleanOrNull ?: h12); "audioLang" -> copy(audioLang = v.content); "resumeLast" -> copy(resumeLast = v.booleanOrNull ?: resumeLast); "autoNext" -> copy(autoNext = v.booleanOrNull ?: autoNext); "seekStep" -> copy(seekStep = v.intOrNull ?: seekStep)
     "ua" -> copy(ua = v.content); "refreshHours" -> copy(refreshHours = v.intOrNull ?: refreshHours); "epgHours" -> copy(epgHours = v.intOrNull ?: epgHours); "backup" -> copy(backup = v.content); "epgSource" -> copy(epgSource = v.content); "epgOffset" -> copy(epgOffset = v.intOrNull ?: epgOffset)
-    "tmdb" -> copy(tmdb = v.content); "omdb" -> copy(omdb = v.content); "osub" -> copy(osub = v.content); "pin" -> copy(pin = v.content); "pinWord" -> copy(pinWord = v.content); "pinFor" -> copy(pinFor = v.intOrNull ?: pinFor); "pinSet" -> copy(pinSet = v.booleanOrNull ?: pinSet)
+    "tmdb" -> copy(tmdb = v.content); "omdb" -> copy(omdb = v.content); "osub" -> copy(osub = v.content); "pin" -> copy(pin = v.content); "pinWord" -> copy(pinWord = v.content); "pinFor" -> copy(pinFor = v.intOrNull ?: pinFor); "sendLog" -> copy(sendLog = v.booleanOrNull ?: sendLog); "pinSet" -> copy(pinSet = v.booleanOrNull ?: pinSet)
     "vch" -> copy(vch = v.content); "vca" -> copy(vca = v.content); "vvod" -> copy(vvod = v.content); "aspect" -> copy(aspect = v.content); "pip" -> copy(pip = v.booleanOrNull ?: pip); "noBar" -> copy(noBar = v.booleanOrNull ?: noBar); "listName" -> copy(listName = v.booleanOrNull ?: listName); "home" -> copy(home = v.booleanOrNull ?: home); "noScore" -> copy(noScore = v.booleanOrNull ?: noScore); "subSize" -> copy(subSize = v.intOrNull ?: subSize); "finds" -> copy(finds = v.content); "football" -> copy(football = v.booleanOrNull ?: football); "teams" -> copy(teams = v.content); "noComps" -> copy(noComps = v.content); "kick" -> copy(kick = v.booleanOrNull ?: kick); "kickMin" -> copy(kickMin = v.intOrNull ?: kickMin); else -> this
 }
 /** Un ajuste de un perfil cualquiera. */

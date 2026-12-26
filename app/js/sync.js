@@ -198,17 +198,27 @@
   sy.now = function () { if (!on) return; if (poll) { poll.stop(); poll = null; } fails = 0; go(); };
   F.on('dirty', F.debounce(function () { if (!on) return; diff(); if (Object.keys(sh.p).length && !sy.busy) sy.now(); }, 900));
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sy.now(); });
+  /* Registro de errores: con «Enviar errores», lo nuevo se manda a la cuenta en grupos. Un envío fallido no se apunta: se llamaría a sí mismo. */
+  var told = 0, wait = 0;
+  function tell(ms) {
+    if (wait || !on || !S().sendLog || !F.logAfter(told).length) return;
+    wait = setTimeout(function () {
+      var l = F.logAfter(told); if (!on || !S().sendLog || !l.length) { wait = 0; return; }
+      call('/api/registro', { version: F.VERSION, ahora: Date.now(), lineas: l.map(function (x) { return [x.t, x.s]; }) }, 15000, function (e) { wait = 0; if (!e) told = l[l.length - 1].n; tell(e ? 3e5 : 0); });
+    }, typeof ms === 'number' && ms || 5000);
+  }
+  F.logged = tell; F.on('dirty', tell); F.on('sync', tell);
   /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves, fútbol): se pide otra vez, una sola */
-  function fresh(k) { if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
+  function fresh(k) { if (k === 'aj/sendLog') return true; if (acc.v === 5) return false; if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
   sy.init = function () {
     on = !!acc.token; if (!on) return;
-    if (acc.v !== 5) { Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 5; keep(); keepAcc(); }
-    go(1500);
+    if (acc.v !== 6) { Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 6; keep(); keepAcc(); }
+    go(1500); tell();
   };
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail, v: 5 }; sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 6 }; sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });

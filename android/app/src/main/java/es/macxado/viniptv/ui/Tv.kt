@@ -14,6 +14,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
@@ -290,7 +294,7 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
         val armed = remember { BooleanArray(1) }
         val calm = Modifier.onPreviewKeyEvent { e -> if (e.key !in OKS || armed[0]) false else if (e.type == KeyEventType.KeyDown && !e.repeats) { armed[0] = true; false } else true }
         TvScale { Box(calm.fillMaxSize().background(if (veil) Color.Transparent else Color.Black.copy(alpha = .5f)), Alignment.Center) {
-            Surface(Modifier.padding(vertical = 24.dp).width(if (s.demo != null) 780.dp else if (s.body.length > 240 || s.grid) 580.dp else 440.dp).pane(RoundedCornerShape(26.dp), if (veil) a else { { .84f } }), color = Color.Transparent, contentColor = color.onSurface) { InPane { key(s) { TvSheetBody(s, close) } } }
+            Surface(Modifier.padding(vertical = 24.dp).width(if (s.demo != null) 780.dp else if (s.body.length > 700) 860.dp else if (s.body.length > 240 || s.grid) 580.dp else 440.dp).pane(RoundedCornerShape(26.dp), if (veil) a else { { .84f } }), color = Color.Transparent, contentColor = color.onSurface) { InPane { key(s) { TvSheetBody(s, close) } } }
         } }
     }
 }
@@ -300,14 +304,17 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
     val win = LocalWindowInfo.current.isWindowFocused; LaunchedEffect(win) { repeat(10) { withFrameNanos {}; if (runCatching { fr.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
     // Sin opciones no hay nada que enfocar: las flechas desplazan el texto y OK cierra.
     val read = if (s.options.isEmpty()) Modifier.focusRequester(fr).remote @DontMemoize { p -> when (p.k) { K.UP -> { scope.launch { st.animateScrollBy(-260f) }; true }; K.DOWN -> { scope.launch { st.animateScrollBy(260f) }; true }; K.OK -> { close(); true }; else -> false } }.focusable() else Modifier
+    // Con un texto largo y botones, los botones no se van de la pantalla: abajo desplaza el texto hasta el final y luego pasa de botón; arriba, al revés.
+    val far = s.body.length > 600 && s.options.isNotEmpty(); val bs = rememberScrollState(); val fm = LocalFocusManager.current
+    val pan = if (far) Modifier.onPreviewKeyEvent { e -> if (e.type != KeyEventType.KeyDown) false else when (e.key) { Key.DirectionDown -> bs.canScrollForward.also { if (it) scope.launch { bs.animateScrollBy(200f) } }; Key.DirectionUp -> fm.moveFocus(FocusDirection.Up) || bs.canScrollBackward.also { if (it) scope.launch { bs.animateScrollBy(-200f) } }; else -> false } } else Modifier
     // Con muestra, va al lado de las opciones y cambia al pasar por ellas.
     var see by remember { mutableIntStateOf(at) }
     Row(verticalAlignment = Alignment.CenterVertically) { s.demo?.let { d -> Box(Modifier.padding(start = 24.dp).width(380.dp)) { d(see) } }
-    LazyColumn(Modifier.weight(1f).then(read), st, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 14.dp)) {
+    LazyColumn(Modifier.weight(1f).then(read).then(pan), st, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 14.dp)) {
         item { Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp)) {
             Text(s.title, style = type.headlineSmallEmphasized, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (s.sub.isNotEmpty()) Text(s.sub, Modifier.padding(top = 6.dp), color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM))
-            if (s.body.isNotEmpty()) Text(rich(s.body), Modifier.padding(top = 12.dp), color.secondary, style = type.bodyMedium)
+            if (s.body.isNotEmpty()) Text(rich(s.body), Modifier.padding(top = 12.dp).then(if (far) Modifier.heightIn(max = if (s.options.size > 1) 250.dp else 342.dp).verticalScroll(bs) else Modifier), color.secondary, style = type.bodyMedium)
         } }
         if (s.qr.isNotEmpty()) item { Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), Alignment.Center) { Box(Modifier.background(Color.White, RoundedCornerShape(20.dp)).padding(16.dp)) { Qr(s.qr, Modifier.size(216.dp)) } } }
         items(s.facts) { (k, v) -> Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp), Arrangement.spacedBy(16.dp)) { Text(k, Modifier.width(124.dp), color.onSurfaceVariant, style = type.bodyMedium); Text(v, Modifier.weight(1f), style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }

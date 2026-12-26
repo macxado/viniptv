@@ -301,7 +301,7 @@
      y si no, cada opción en su propio botón, con una marca en la elegida («cur»). part: título de grupo encima. wide: a todo lo ancho. logo: [dirección, nombre] en lugar de icono */
   ui.choose = function (title, opts, text, onBack) {
     var m = el('div', 'modal'), d = el('div', 'dlg'), box = el('div', 'opts'), o = { el: m }, at = 0, art = opts.every(function (x) { return x.art; }), n = opts.filter(function (x) { return x.ic || x.logo || x.crest; }).length, grid = !art && n > 2 && n >= opts.length - 1, few = !art && !grid && opts.length < 4 && !opts.some(function (x) { return x.cur || x.v || x.dot; });
-    add(d, el('h2', null, title), text ? el('p', null, text) : null, box);
+    var tx = text ? el('p', null, text) : null; add(d, el('h2', null, title), tx, box);
     if (art) { d.classList.add(opts.length > 6 ? 'xxl' : 'xl'); box.className = 'opts ar n' + (opts.length > 6 ? 4 : opts.length === 4 ? 2 : Math.min(3, opts.length)); } else if (grid) { d.classList.add('xl'); box.className = 'opts gr'; } else if (few) box.className = 'opts few';
     var ns = opts.map(function (x, i) {
       var n = el('div', 'o' + (x.cur ? ' cur' : '') + (x.bad ? ' bad' : '') + (x.main ? ' main' : '') + (x.wide ? ' wide' : '')), t = el('div', 't'), q; if (x.part) box.appendChild(el('div', 'pt', x.part));
@@ -325,6 +325,8 @@
       return best;
     }
     o.key = function (k) {
+      /* Un texto que no cabe se desplaza: abajo hasta el final y luego pasa de botón; arriba, al revés */
+      if (tx && (k === 'down' ? tx.scrollTop + tx.clientHeight < tx.scrollHeight - 2 : k === 'up' && tx.scrollTop > 0 && near(k) < 0)) { tx.scrollTop += k === 'down' ? 152 : -152; return; }
       if (k === 'up' || k === 'down' || k === 'left' || k === 'right') { var i = near(k); if (i < 0 && !art && (k === 'up' || k === 'down')) i = k === 'up' ? ns.length - 1 : 0; if (i >= 0) sel(i); }
       else if (k === 'back') { ui.pop(o); if (onBack) onBack(); }
       else if (k === 'ok') { ui.pop(o); if (opts[at].act) opts[at].act(); }

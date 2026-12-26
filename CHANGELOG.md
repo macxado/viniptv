@@ -2,6 +2,17 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.17.0
+
+### Nuevo
+
+- Enviar errores a tu cuenta: actívalo en Ajustes › Acerca de y míralos en la web. Se borran solos a las 2 semanas.
+
+### Arreglado
+
+- Samsung: los tráileres vuelven a abrirse en YouTube.
+- TV: los textos largos, como las novedades, se leen enteros con las flechas.
+
 ## 2.16.0
 
 ### Nuevo

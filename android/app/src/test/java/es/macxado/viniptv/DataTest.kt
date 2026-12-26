@@ -150,7 +150,8 @@ class DataTest {
     /** Cambiar a una lista que no abre: se sigue en la de antes, con el motivo a la vista. */
     @Test fun otraListaQueNoAbre() {
         val net = DemoNet(); val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val slow = object : Net by net { override suspend fun <T> stream(url: String, ua: String, prog: ((Long, Long) -> Unit)?, read: (java.io.InputStream) -> T): T { if ("mala" in url) gate.await(); return net.stream(url, ua, prog, read) } }
+        val slow = object : Net by net { override fun via(list: String): Net = this
+            override suspend fun <T> stream(url: String, ua: String, prog: ((Long, Long) -> Unit)?, read: (java.io.InputStream) -> T): T { if ("mala" in url) gate.await(); return net.stream(url, ua, prog, read) } }
         val m = demoModel(app, slow); val old = m.src.playlist!!; val p = Playlist("mala", "xtream", "Mala", server = "http://mala", user = "a", pass = "b"); m.store.savePlaylist(p); net.fail = 403
         m.use(p); assertEquals("mientras, se dice cuál se abre", "mala", m.entering); assertNotNull(m.busy); assertNull(m.sheet); gate.complete(Unit); until { m.sheet != null }
         assertNull(m.busy); assertNull(m.entering); assertEquals(old.id, m.src.playlist!!.id); assertEquals(old.id, m.store.active!!.id); assertEquals("", m.problem); assertEquals("No se pudo abrir «Mala»", m.sheet!!.title); assertTrue(m.sheet!!.body, m.sheet!!.body.contains("403")); assertEquals(listOf("Reintentar", "Cerrar"), m.sheet!!.options.map { it.label })
