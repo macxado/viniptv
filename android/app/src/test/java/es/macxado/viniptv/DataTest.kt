@@ -147,6 +147,16 @@ class DataTest {
         assertEquals("http://s/live/…/…/5.ts y ?username=…&password=…", Log.clean("http://s/live/ana/clave/5.ts y ?username=ana&password=clave"))
     }
 
+    /** Cambiar a una lista que no abre: se sigue en la de antes, con el motivo a la vista. */
+    @Test fun otraListaQueNoAbre() {
+        val net = DemoNet(); val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slow = object : Net by net { override suspend fun <T> stream(url: String, ua: String, prog: ((Long, Long) -> Unit)?, read: (java.io.InputStream) -> T): T { if ("mala" in url) gate.await(); return net.stream(url, ua, prog, read) } }
+        val m = demoModel(app, slow); val old = m.src.playlist!!; val p = Playlist("mala", "xtream", "Mala", server = "http://mala", user = "a", pass = "b"); m.store.savePlaylist(p); net.fail = 403
+        m.use(p); assertEquals("mientras, se dice cuál se abre", "mala", m.entering); assertNotNull(m.busy); assertNull(m.sheet); gate.complete(Unit); until { m.sheet != null }
+        assertNull(m.busy); assertNull(m.entering); assertEquals(old.id, m.src.playlist!!.id); assertEquals(old.id, m.store.active!!.id); assertEquals("", m.problem); assertEquals("No se pudo abrir «Mala»", m.sheet!!.title); assertTrue(m.sheet!!.body, m.sheet!!.body.contains("403")); assertEquals(listOf("Reintentar", "Cerrar"), m.sheet!!.options.map { it.label })
+        net.fail = 0; m.sheet!!.options[0].act(); m.sheet = null; until { m.src.playlist?.id == "mala" && m.busy == null }; assertEquals("mala", m.store.active!!.id); assertNull(m.sheet)
+    }
+
     @Test fun ajustesPersisten() {
         val dir = java.io.File(app.cacheDir, "p"); val s = Store(dir, kotlinx.coroutines.MainScope()); s.savePlaylist(demoList()); s.update { it.copy(theme = "glass") }; s.openUser(DEMO); s.updateUser { it.copy(fav = listOf("x1")) }
         until { runCatching { Store(dir, kotlinx.coroutines.MainScope()).run { openUser(DEMO); settings.theme == "glass" && user.fav == listOf("x1") } }.getOrDefault(false) }

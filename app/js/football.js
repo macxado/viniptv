@@ -351,7 +351,7 @@
     var l; if (!S().football || !F.src.live || document.hidden) return; bell.fresh(); if (!(l = bell.ring()).length) return;
     if (F.ui.modal() || !F.app.calm()) return F.ui.toast(l[0].home + ' – ' + l[0].away + ': ' + bell.text(l[0]).replace(/^./, function (c) { return c.toLowerCase(); }), 6000);
     var no = { n: 'Ahora no' };
-    if (l.length === 1) F.ui.choose(l[0].home + ' – ' + l[0].away, [{ n: 'Ver el partido', act: function () { F.openMatch(l[0]); } }, no], bell.text(l[0]) + '.');
+    if (l.length === 1) F.ui.choose(l[0].home + ' – ' + l[0].away, [{ ic: 'play', n: 'Ver el partido', act: function () { F.openMatch(l[0]); } }, no], bell.text(l[0]) + '.');
     else F.ui.choose('Tus partidos', l.map(function (k) { return { n: k.home + ' – ' + k.away, v: F.time(k.at), act: function () { F.openMatch(k); } }; }).concat([no]));
   };
 })(window.F);

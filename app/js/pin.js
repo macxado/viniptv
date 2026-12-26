@@ -2,7 +2,7 @@
    Protege los grupos y canales bloqueados, la salida de un perfil infantil y, si se quiere, Ajustes. Son cuatro cifras: frena a un niño, no cifra nada. */
 (function (F) {
   'use strict';
-  var P = F.pin = {}, S = F.store.set, el = F.el, add = F.add, ui = F.ui, grants = {}, until = 0, timer = 0, TRIES = 5, PAUSE = 6e4;
+  var P = F.pin = {}, S = F.store.set, el = F.el, add = F.add, ui = F.ui, grants = {}, until = 0, timer = 0, asking = null, TRIES = 5, PAUSE = 6e4;
   P.SET = '@ajustes';
 
   /* Misma huella que digest() en Sync.kt: un PIN puesto en el móvil vale en la TV */
@@ -72,8 +72,14 @@
   /* Hace «then» ya o, si «key» está cerrado, cuando se escriba el PIN */
   P.ask = function (key, why, then, quit) {
     if (P.free(key)) return then();
-    pad('Escribe el PIN', why || '', true, function (o, v) { if (P.enter(v, key)) { o.close(); then(); } else o.bad(P.wait() ? '' : 'El PIN no es correcto.'); }, quit);
+    asking = { key: key, then: then, o: pad('Escribe el PIN', why || '', true, function (o, v) { if (P.enter(v, key)) { o.close(); then(); } else o.bad(P.wait() ? '' : 'El PIN no es correcto.'); }, quit) };
   };
+  /* Si desde otro dispositivo se quita el PIN o el bloqueo, la ventana se cierra sola y se sigue */
+  function moot() {
+    var a = asking; if (!a) return; if (!a.o.el.parentNode) { asking = null; return; }
+    if (P.free(a.key) || /^[gc]\//.test(a.key) && !(S().locks[F.src.pl && F.src.pl.id] || {})[a.key]) { asking = null; a.o.close(); a.then(); }
+  }
+  F.on('user', moot); F.on('sync', moot);
   P.create = function (then) {
     var one = '', T = 'Crea un PIN', W = F.sync.on() ? 'Cuatro cifras. Lo tendrán todos los dispositivos de tu cuenta.' : 'Cuatro cifras.';
     pad(T, W, false, function (o, v) {
@@ -99,7 +105,7 @@
     var id = F.src.pl.id, on = P.on() && !!(S().locks[id] || {})[key], g = key.charAt(0) === 'g';
     P.adult(function () { P.block(id, [key], !on); ui.toast((g ? 'Grupo ' : 'Canal ') + (on ? 'desbloqueado' : 'bloqueado')); then(); }, true);
   };
-  P.option = function (key, then) { var on = P.on() && !!(S().locks[F.src.pl.id] || {})[key]; return { n: on ? (key.charAt(0) === 'g' ? 'Desbloquear el grupo' : 'Desbloquear el canal') : 'Bloquear con PIN', act: function () { P.toggle(key, then); } }; };
+  P.option = function (key, then) { var on = P.on() && !!(S().locks[F.src.pl.id] || {})[key]; return { ic: 'lock', n: on ? (key.charAt(0) === 'g' ? 'Desbloquear el grupo' : 'Desbloquear el canal') : 'Bloquear con PIN', act: function () { P.toggle(key, then); } }; };
   /* Canal: hace «go» si se puede ver o cuando se escriba el PIN */
   P.channel = function (c, go) { if (F.src.kid() && !F.src.sees(c.g)) return; var k = F.src.lockOf(c), it = F.player.mode === 'live' && F.player.item; if (!k || it && it.k === c.k) go(); else P.ask(k, '«' + c.n + '» está bloqueado.', go); };
   /* Ficha de una película o serie. Lo que llega de otros dispositivos no trae su grupo: se busca antes */

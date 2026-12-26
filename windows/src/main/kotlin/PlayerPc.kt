@@ -143,27 +143,38 @@ private fun loudIcon(pb: Playback) = if (pb.mute || pb.volume == 0f) Icons.AutoM
                 Rule((t.toFloat() / d).coerceIn(0f, 1f), "Posición", Modifier.weight(1f), { clock((it * d).toLong()) }, { setScrub(null); pb.seek((it * d).toLong()); poke() }) { setScrub(it) }
                 Text(clock(pb.duration), color = soft, style = num)
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) { val roomy = maxWidth > 760.dp; Row(verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) { val roomy = maxWidth > 1040.dp; Row(verticalAlignment = Alignment.CenterVertically) {
                 val on = pb.state == PState.PLAYING || pb.state == PState.BUFFERING || pb.state == PState.OPENING
                 FilledIconButton({ pb.toggle() }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(56.dp)) { Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (on) "Pausar" else "Reanudar", Modifier.size(30.dp)) }
                 Spacer(Modifier.width(8.dp))
                 if (p.channel != null && live) { RoundIcon(Icons.Rounded.SkipPrevious, "Canal anterior", tint = white) { m.step(-1) }; RoundIcon(Icons.Rounded.SkipNext, "Canal siguiente", tint = white) { m.step(1) } }
                 else { RoundIcon(Icons.Rounded.FastRewind, "Retroceder", tint = white) { pb.skip(-1) }; RoundIcon(Icons.Rounded.FastForward, "Avanzar", tint = white) { pb.skip(1) } }
                 RoundIcon(loudIcon(pb), if (pb.mute) "Activar el sonido" else "Silenciar", tint = white) { pb.hush() }
-                Rule(if (pb.mute) 0f else pb.volume, "Volumen", Modifier.width(if (roomy) 104.dp else 72.dp)) { pb.loud(it) }
+                if (this@BoxWithConstraints.maxWidth > 600.dp) Rule(if (pb.mute) 0f else pb.volume, "Volumen", Modifier.width(if (roomy) 104.dp else 72.dp)) { pb.loud(it) }
                 Spacer(Modifier.width(8.dp))
                 if (roomy) { if (live && pb.lagging) FilledTonalButton({ pb.toLive() }, shapes = ButtonDefaults.shapes()) { Text("Volver al directo") }
                     else if (live && pr != null && m.src.canArchive(p.channel!!, pr)) TextButton({ m.playArchive(p.channel, pr) }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.Replay, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Desde el principio", color = white) }
                     if (p.mode == Mode.ARCHIVE) { TextButton({ m.nextProgramme() }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.SkipNext, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Siguiente", color = white) }; TextButton({ m.tune(p.channel!!) }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.LiveTv, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Directo", color = white) } }
                     p.vod?.next?.let { n -> TextButton({ m.nextEpisode() }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.SkipNext, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Siguiente, E${n.e}", color = white) } } }
                 Spacer(Modifier.weight(1f))
-                if ((p.channel?.a ?: 0) > 0) RoundIcon(Icons.Rounded.EventRepeat, "Programas anteriores", tint = white) { m.showArchive(p.channel!!) }
+                if (roomy && (p.channel?.a ?: 0) > 0) RoundIcon(Icons.Rounded.EventRepeat, "Programas anteriores", tint = white) { m.showArchive(p.channel!!) }
                 if (p.channel != null) RoundIcon(Icons.AutoMirrored.Rounded.ViewList, "Lista de canales", tint = white) { playerKeys.list = true }
                 if (!pb.cast.on) RoundIcon(Icons.Rounded.GraphicEq, "Audio", tint = white) { tracks(m, AUDIO) }
                 if (!pb.cast.on) RoundIcon(if (pb.subsOn || m.subOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", tint = white) { tracks(m, TEXT) }
-                if (live) RoundIcon(Icons.Rounded.SwapHoriz, "Emisiones alternativas", tint = white) { m.chooseCopy() }
+                if (roomy && live) RoundIcon(Icons.Rounded.SwapHoriz, "Emisiones alternativas", tint = white) { m.chooseCopy() }
                 CastButton(m, white)
-                if (roomy) { if (!pb.cast.on) RoundIcon(Icons.Rounded.AspectRatio, "Imagen", tint = white) { picture(m) }; RoundIcon(Icons.Rounded.Info, "Información de la emisión", tint = white) { info(m) } }
+                if (roomy) { RoundIcon(Icons.Rounded.Bedtime, if (m.nap == null) "Temporizador" else "Temporizador: ${m.napText().lowercase()}", tint = if (m.nap == null) white else color.primary) { m.chooseNap() }
+                    if (!pb.cast.on) RoundIcon(Icons.Rounded.AspectRatio, "Imagen", tint = white) { picture(m) }; RoundIcon(Icons.Rounded.Info, "Información de la emisión", tint = white) { info(m) } }
+                // En una ventana estrecha no cabe todo: a la vista queda lo que más se usa
+                else RoundIcon(Icons.Rounded.MoreHoriz, "Más opciones", tint = white) { m.sheet = Sheet("Más opciones", buildList {
+                    if (live && pb.lagging) add(Option("Volver al directo", icon = Icons.Rounded.LiveTv) { pb.toLive() }) else if (live && pr != null && m.src.canArchive(p.channel!!, pr)) add(Option("Desde el principio", icon = Icons.Rounded.Replay) { m.playArchive(p.channel, pr) })
+                    if (p.mode == Mode.ARCHIVE) { add(Option("Programa siguiente", icon = Icons.Rounded.SkipNext) { m.nextProgramme() }); add(Option("Directo", icon = Icons.Rounded.LiveTv) { m.tune(p.channel!!) }) }
+                    p.vod?.next?.let { n -> add(Option("Episodio siguiente", "E${n.e}", icon = Icons.Rounded.SkipNext) { m.nextEpisode() }) }
+                    if ((p.channel?.a ?: 0) > 0) add(Option("Programas anteriores", m.daysText(p.channel!!), icon = Icons.Rounded.EventRepeat) { m.showArchive(p.channel) })
+                    if (live) add(Option("Emisiones alternativas", if (p.via != null) "En uso" else "", icon = Icons.Rounded.SwapHoriz) { m.chooseCopy() })
+                    add(Option("Temporizador", m.napText(), icon = Icons.Rounded.Bedtime) { m.chooseNap() })
+                    if (!pb.cast.on) add(Option("Imagen", ASPECTS.first { it.first == (pb.aspect ?: m.store.settings.aspect) }.second, icon = Icons.Rounded.AspectRatio) { picture(m) })
+                    add(Option("Información de la emisión", icon = Icons.Rounded.Info) { info(m) }) }) }
                 if (!pb.cast.on) RoundIcon(Icons.Rounded.PictureInPictureAlt, "Ventana flotante", tint = white) { m.pipMode = true }
                 RoundIcon(if (m.host.filled) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (m.host.filled) "Salir de pantalla completa" else "Pantalla completa", tint = white) { m.host.fill(!m.host.filled) }
             } }

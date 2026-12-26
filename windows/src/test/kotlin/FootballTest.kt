@@ -46,6 +46,16 @@ class FootballTest {
             run(); ui { t += 16_000_000; File("build/capturas").mkdirs(); File("build/capturas/$name.png").writeBytes(scene.render(t).encodeToData()!!.bytes) } } finally { ui { scene.close() }; scope.cancel(); dir.deleteRecursively() }
     }
     @Test fun partidos() = open("futbol", 1280, 800, 1f) { m, _ -> assertTrue(Tab.FOOTBALL in m.tabs); assertEquals("Costa Deportes", m.foot.on["1"]!![0].ch.n) }
+    /** Los mandos del reproductor caben en cualquier ventana: el de pantalla completa está a la vista y, en las estrechas, lo demás va en «Más opciones». */
+    private fun mandos(w: Int) = open("reproductor-$w", w, 800, 1f) { m, click -> ui { m.tune(m.src.live!!.chans.first { it.a > 0 }); m.full = true }; var n = 0; until("el reproductor, ya pintado") { m.pb.play != null && n++ > 12 }
+        if (w <= 1040) { click(w - 24f - 96f - 24f, 800f - 24f - 28f); assertEquals("Más opciones", m.sheet?.title); assertTrue(m.sheet!!.options.any { it.label == "Temporizador" }); ui { m.sheet = null }; n = 0; until("el panel, cerrado") { n++ > 25 } }
+        assertTrue(!m.host.filled); click(w - 24f - 24f, 800f - 24f - 28f); assertTrue("el botón de pantalla completa no está en su sitio", m.host.filled)
+        // Un mpv sin cerrar se queda con los mensajes de FFmpeg y PlaybackTest no los recibe
+        ui { m.pb.release() } }
+    @Test fun mandosAnchos() = mandos(1280)
+    @Test fun mandosMedios() = mandos(1000)
+    @Test fun mandosEstrechos() = mandos(660)
+    @Test fun mandosMinimos() = mandos(610)
     @Test fun ancho() = open("futbol-ancho", 3440, 1440, 1.35f) { _, _ -> }
     @Test fun estrecho() = open("futbol-estrecho", 520, 800, 1f) { _, _ -> }
     private fun club(m: AppModel, i: Int) = Page.Club(m.foot.list!!.flatMap { listOf(it.home, it.away) }.first { it.id == "${100 + i}" }, COMPS[0])

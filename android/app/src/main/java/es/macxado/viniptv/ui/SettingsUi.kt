@@ -32,7 +32,9 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
 @Composable fun SettingsPart(m: AppModel, part: Part, bottom: Dp, top: Dp = 0.dp, title: (@Composable () -> Unit)? = null) {
     val s = m.store.settings; val u = m.store.user; val st = m.epg.state; /* User-Agent propio: vacío, el general; si no, el de esa lista */ var ask by remember { mutableStateOf<String?>(null) }; var name by remember { mutableStateOf<String?>(null) }; var word by remember { mutableStateOf(false) }; val tv = LocalTv.current
     fun set(f: (Settings) -> Settings) = m.store.update(f)
-    @Composable fun <T> pick(title: String, now: T, opts: List<Pair<T, String>>, help: String = "", put: (T) -> Unit) = Row_(title, opts.firstOrNull { it.first == now }?.second ?: "$now", help) { m.sheet = Sheet(title, opts.map { (k, n) -> Option(n, on = k == now) { put(k) } }, body = help) }
+    @Composable fun <T> pick(title: String, now: T, opts: List<Pair<T, String>>, help: String = "", art: (@Composable (T) -> Unit)? = null, demo: (@Composable (T) -> Unit)? = null, note: String = help, put: (T) -> Unit) = Row_(title, opts.firstOrNull { it.first == now }?.second ?: "$now", help) { m.sheet = Sheet(title, opts.map { (k, n) -> Option(n, on = k == now, art = art?.let { a -> { a(k) } }) { put(k) } }, body = note, demo = demo?.let { d -> { i -> d(opts[i].first) } }) }
+    /** Un interruptor que se ve: en vez de cambiar a ciegas, enseña cómo queda sin él y con él. [art]: su muestra en `Samples.kt`. */
+    @Composable fun flip(title: String, on: Boolean, help: String, art: String, put: (Boolean) -> Unit) = pick(title, on, listOf(false to "Desactivado", true to "Activado"), help, art = { Sample(art + if (it) 1 else 0) }, put = put)
     fun epg(f: (Settings) -> Settings) { set(f); m.scope.launch { m.epg.restart() } }
 
     LaunchedEffect(s.playlists.map { it.id to it.updated }) { m.tally() }
@@ -47,25 +49,33 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
             } }
             if (m.src.live != null) item { Row_("Gestionar grupos", if (u.hidden.isEmpty()) "" else many(u.hidden.size, "oculto", "ocultos"), "Ocultar, ordenar y renombrar los grupos de la lista en uso.") { m.pages += Page.Groups(LIVE) } }
             item { pick("Actualizar canales, películas y series", s.refreshHours, EVERY, "No se actualiza durante la reproducción a pantalla completa.") { v -> set { it.copy(refreshHours = v) } } }
+            if (m.wires.able && s.playlists.isNotEmpty()) { head("WireGuard"); items(s.playlists, { "wg" + it.id }) { p -> val w = m.wires.of(p.id); Row_("Lista «${p.name}»", if (w?.on == true) w.name else "Desactivado", "") { m.pages += Page.Tunnel(p.id) } } }
             head("User-Agent")
             item { Row_("General", if (s.ua.isEmpty()) "Predeterminado" else uaName(s.ua), "Identificación enviada a los servidores. El de cada lista tiene prioridad.") { m.sheet = uaSheet(s.ua, "Predeterminado", { ask = "" }) { v -> set { it.copy(ua = v) } } } }
             items(s.playlists, { "ua" + it.id }) { p -> Row_("Lista «${p.name}»", if (p.ua.isEmpty()) "El general" else uaName(p.ua), "") { m.sheet = uaSheet(p.ua, "El general", { ask = p.id }) { v -> m.listUa(p.id, v) } } }
         }
+        Part.HOME -> {
+            item { flip("Pantalla de inicio", s.home, "La app se abre con tus canales, lo que dejaste a medias, los partidos de hoy y lo último añadido." + if (!tv && !PC) " En el móvil, Buscar pasa a la parte de arriba." else "", "home") { v -> set { it.copy(home = v) } } }
+            if (s.home && s.football) item { flip("Ocultar el marcador", s.noScore, "En los partidos de Inicio no se ve el resultado.", "score") { v -> set { it.copy(noScore = v) } } }
+            if (m.host.isTv) item { flip("Continuar viendo en la TV", s.tvHome, "Lo que dejas a medias sale también en la pantalla de inicio de tu TV. Nunca lo de perfiles infantiles o con PIN ni lo de grupos bloqueados.", "row") { v -> set { it.copy(tvHome = v) } } }
+        }
         Part.LIVE -> {
             val boot = m.host.boot; if (tv && boot != null) item { Toggle("Abrir al encender la TV", boot.on, "Al encenderla desde cero. Al salir del reposo, la TV vuelve a donde estaba.") { v -> boot.turn(v)?.let(m::say) } }
-            item { Toggle("Abrir con el último canal", s.resumeLast) { v -> set { it.copy(resumeLast = v) } } }
-            item { pick("Vista de los canales", m.chView(tv), CH_VIEWS) { v -> set { it.copy(vch = v) } } }
-            item { pick("Vista de TV a la carta", s.vca, CA_VIEWS) { v -> set { it.copy(vca = v) } } }
+            item { flip("Abrir con el último canal", s.resumeLast, "Al abrir la app se pone el último canal que viste.", "last") { v -> set { it.copy(resumeLast = v) } } }
+            item { pick("Vista de los canales", m.chView(tv), CH_VIEWS, art = { ViewArt(it) }) { v -> set { it.copy(vch = v) } } }
+            item { pick("Vista de TV a la carta", s.vca, CA_VIEWS, art = { ViewArt(m.caArt(it)) }) { v -> set { it.copy(vca = v) } } }
+            item { val n = m.src.channels(Source.FAV).size; Row_("Ordenar favoritos", if (n == 0) "Sin favoritos" else "$n", "El orden en el que salen tus canales.") { m.pages += Page.Favs } }
             head("Guía")
             item { pick("Guía en listas Xtream", s.epgSource, listOf("api" to "Canal a canal", "xmltv" to "Completa (XMLTV)"), "La guía completa permite buscar programas, pero consume más datos.") { v -> epg { it.copy(epgSource = v) } } }
             item { pick("Días de guía", s.epgDays, listOf(1 to "1 día", 2 to "2 días", 3 to "3 días")) { v -> epg { it.copy(epgDays = v) } } }
             item { pick("Ajuste horario", s.epgOffset, listOf(-12, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 12).map { it to if (it == 0) "Ninguno" else (if (it > 0) "+" else "−") + "${kotlin.math.abs(it)} h" }, "Corrige el desfase horario de la guía.") { v -> epg { it.copy(epgOffset = v) } } }
+            item { val n = m.bell.shows().size; Row_("Avisos de programas", if (n == 0) "Ninguno" else "$n", "Para añadir uno, abre un programa que aún no ha empezado y pulsa «Avisarme cuando empiece».") { m.showBells(true) } }
             item { pick("Actualizar la guía", s.epgHours, EVERY) { v -> set { it.copy(epgHours = v) } } }
             item { Row_("Actualizar la guía ahora", if (st.busy) "Descargando…" else if (st.t > 0) "${num(st.n)} programas" else "", st.err.ifEmpty { if (m.epg.perChannel) "Se descarga al recorrer los canales." else if (st.t > 0) "Última descarga: ${date(st.t)} a las ${time(st.t)}" else "" }) { m.say("Actualizando la guía…"); m.scope.launch { m.epg.restart() } } }
         }
         Part.VOD -> {
-            item { pick("Vista de películas y series", s.vvod, VOD_VIEWS) { v -> set { it.copy(vvod = v) } } }
-            item { Toggle("Encadenar episodios", s.autoNext, "También los programas anteriores de un canal.") { v -> set { it.copy(autoNext = v) } } }
+            item { pick("Vista de películas y series", s.vvod, VOD_VIEWS, art = { ViewArt(m.vodArt(it)) }) { v -> set { it.copy(vvod = v) } } }
+            item { flip("Encadenar episodios", s.autoNext, "Al terminar uno, empieza el siguiente. También en los programas anteriores de un canal.", "next") { v -> set { it.copy(autoNext = v) } } }
             item { val n = keyCount(s); Row_("Claves de API", if (n == 0) "Sin claves" else "$n de 3", "Opcional. Añaden imágenes, reparto, notas, recomendaciones y subtítulos de internet.") { m.pages += Page.Keys } }
         }
         Part.FOOTBALL -> { val many = COMPS.count { it.slug !in m.foot.hidden }; val teams = m.foot.teams.size
@@ -77,7 +87,7 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
                 item { Toggle("Avisar de los partidos de mis equipos", s.kick, if (teams == 0) "Primero elige tus equipos." else if (tv && !PC) "En la TV, el aviso sale con la app abierta." else if (PC) "El aviso sale con la app abierta." else "También con la app cerrada.") { v -> set { it.copy(kick = v) }; if (v && teams == 0) m.pages += Page.Teams } }
                 item { pick("Cuándo avisar", s.kickMin, Bell.LEADS) { v -> set { it.copy(kickMin = v) } } }
                 val r = m.bell.ringer; if (!tv && r != null && !r.allowed && m.bell.wants) item { Row_("Permitir los avisos", "", "Este dispositivo no deja que VINIPTV te avise.") { if (!r.open()) m.say("Actívalos en los ajustes del dispositivo") } }
-                item { val n = m.bell.coming().size; Row_("Próximos avisos", if (n == 0) "Ninguno" else "$n", "Para añadir otro partido, ábrelo en Fútbol y pulsa «Avisarme».") { m.showBells() } }
+                item { val n = m.bell.matches().size; Row_("Próximos avisos", if (n == 0) "Ninguno" else "$n", "Para añadir otro partido, ábrelo en Fútbol y pulsa «Avisarme».") { m.showBells() } }
             }
         }
         Part.DOWNLOADS -> {
@@ -87,19 +97,19 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
         Part.PROFILES -> {
             item { Toggle("Usar perfiles", s.people, "Cada persona tiene sus favoritos, su progreso y sus grupos. Se elige en cada dispositivo." + if (!s.people && s.profs.size > 1) " Ya hay ${s.profs.size} creados." else "") { v -> m.useProfiles(v) } }
             if (s.people) { items(s.profs, { "perfil" + it.id }) { p -> ItemRow(click = { m.sheet = Sheet(p.n, buildList {
-                if (p.id != s.pid) add(Option("Usar este perfil", main = true) { m.profile(p.id) }); add(Option("Cambiar el nombre") { name = p.id })
-                add(Option("Cambiar el color") { m.sheet = Sheet("Color", TINTS.mapIndexed { i, (n, _) -> Option(n, on = i == p.c) { set { x -> x.copy(profs = x.profs.map { if (it.id == p.id) it.copy(c = i) else it }) } } }) })
-                val child = p.id in s.kids; if (child) add(Option("Elegir lo que puede ver") { m.asPin(AJUSTES) { m.pages += Page.Groups(LIVE, p.id) } })
-                add(Option(if (child) "Quitar el modo infantil" else "Convertir en perfil infantil") { if (child) m.makeKid(p.id, false) else m.sheet = Sheet("¿Convertir «${p.n}» en perfil infantil?", listOf(Option("Convertir", main = true) { m.makeKid(p.id, true) }, Option("Cancelar")), body = "Solo verá los grupos que elijas. Para salir de él hará falta el PIN.") })
-                if (!child) add(Option(if (p.id in s.shut) "Entrar sin PIN" else "Pedir el PIN para entrar") { m.shutProfile(p.id, p.id !in s.shut) })
-                if (p.id in m.store.photos) add(Option("Quitar la foto") { m.store.savePhoto(p.id, "") })
-                if (s.profs.size > 1) add(Option("Eliminar", danger = true) { m.sheet = Sheet("¿Eliminar el perfil «${p.n}»?", listOf(Option("Eliminar", danger = true) { m.dropProfile(p.id) }, Option("Cancelar")), body = "Se eliminarán sus favoritos y su progreso" + everywhere(m)) })
+                if (p.id != s.pid) add(Option("Usar este perfil", main = true, icon = Icons.Rounded.Check) { m.profile(p.id) }); add(Option("Cambiar el nombre", icon = Icons.Rounded.Edit) { name = p.id })
+                add(Option("Cambiar el color", icon = Icons.Rounded.Palette) { m.sheet = Sheet("Color", TINTS.mapIndexed { i, (n, c) -> Option(n, on = i == p.c, art = { Box(Modifier.size(40.dp).background(c, androidx.compose.foundation.shape.CircleShape)) }) { set { x -> x.copy(profs = x.profs.map { if (it.id == p.id) it.copy(c = i) else it }) } } }) })
+                val child = p.id in s.kids; if (child) add(Option("Elegir lo que puede ver", icon = Icons.Rounded.Tune) { m.asPin(AJUSTES) { m.pages += Page.Groups(LIVE, p.id) } })
+                add(Option(if (child) "Quitar el modo infantil" else "Convertir en perfil infantil", icon = Icons.Rounded.ChildCare) { if (child) m.makeKid(p.id, false) else m.sheet = Sheet("¿Convertir «${p.n}» en perfil infantil?", listOf(Option("Convertir", main = true) { m.makeKid(p.id, true) }, Option("Cancelar")), body = "Solo verá los grupos que elijas. Para salir de él hará falta el PIN.") })
+                if (!child) add(Option(if (p.id in s.shut) "Entrar sin PIN" else "Pedir el PIN para entrar", icon = if (p.id in s.shut) Icons.Rounded.LockOpen else Icons.Rounded.Lock) { m.shutProfile(p.id, p.id !in s.shut) })
+                if (p.id in m.store.photos) add(Option("Quitar la foto", icon = Icons.Rounded.HideImage) { m.store.savePhoto(p.id, "") })
+                if (s.profs.size > 1) add(Option("Eliminar", danger = true, icon = Icons.Rounded.Delete) { m.sheet = Sheet("¿Eliminar el perfil «${p.n}»?", listOf(Option("Eliminar", danger = true) { m.dropProfile(p.id) }, Option("Cancelar")), body = "Se eliminarán sus favoritos y su progreso" + everywhere(m)) })
             }) }) { Face(p, 36.dp, m.store.photos[p.id]); Column(Modifier.weight(1f)) { Line(p.n, type.titleMedium); val t = if (p.id in s.kids) "Infantil" else if (m.guard.on && p.id in s.shut) "Pide el PIN" else ""; if (t.isNotEmpty()) Text(t, color = color.onSurfaceVariant, style = type.bodySmall) }; if (p.id == s.pid) Text("En uso", color = color.secondary, style = type.bodyMedium) } }
             if (s.profs.size < 8) item { Row_("Añadir perfil", "", "Cada perfil guarda sus favoritos, progreso, grupos, vistas y aspecto. Las listas y los ajustes técnicos son comunes." + if (m.sync.on) " La foto se pone en viniptv.macxado.wtf." else "") { name = "" } }
-            if (s.profs.size > 1) item { Toggle("Elegir perfil al abrir", s.askWho) { v -> set { it.copy(askWho = v) } } } }
+            if (s.profs.size > 1) item { flip("Elegir perfil al abrir", s.askWho, "Pregunta quién eres cada vez que abres la app.", "who") { v -> set { it.copy(askWho = v) } } } }
         }
         Part.PARENTAL -> {
-            val adult = { f: () -> Unit -> m.asPin(AJUSTES, "", f) }; val locked = s.locks[m.src.playlist?.id].orEmpty()
+            val adult = { f: () -> Unit -> m.asPin(AJUSTES, "", then = f) }; val locked = s.locks[m.src.playlist?.id].orEmpty()
             if (!m.guard.on) item { Row_("Crear un PIN", "", "Bloquea grupos y canales, y protege los perfiles infantiles.") { m.newPin() } }
             else {
                 if (m.src.live != null) item { Row_("Grupos bloqueados", locked.count { it.startsWith("g/") }.let { if (it == 0) "Ninguno" else "$it" }, "Piden el PIN y no salen en las búsquedas.") { adult { m.pages += Page.Groups(LIVE, lock = true) } } }
@@ -120,10 +130,11 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
         }
         }
         Part.PLAYBACK -> {
-            item { pick("Imagen", s.aspect, ASPECTS) { v -> set { it.copy(aspect = v) } } }
+            item { pick("Imagen", s.aspect, ASPECTS, art = { Sample(it) }, note = "Así queda una película panorámica.") { v -> set { it.copy(aspect = v) } } }
             item { pick("Salto al avanzar o retroceder", s.seekStep, listOf(10 to "10 segundos", 30 to "30 segundos", 60 to "1 minuto")) { v -> set { it.copy(seekStep = v) } } }
             item { pick("Idioma de audio", s.audioLang, listOf("" to "El de la emisión", "spa" to "Español", "glg" to "Gallego", "cat" to "Catalán", "eus" to "Euskera", "eng" to "Inglés", "por" to "Portugués", "fra" to "Francés", "qaa" to "Versión original")) { v -> set { it.copy(audioLang = v) } } }
-            if (!tv && !PC) item { Toggle("Ventana flotante al salir", s.pip, "El vídeo continúa en una ventana al cambiar de aplicación.") { v -> set { it.copy(pip = v) } } }
+            item { pick("Tamaño de los subtítulos", s.subSize, listOf(75 to "Pequeño", 0 to "Normal", 130 to "Grande", 160 to "Muy grande"), demo = { SubDemo(it) }, note = "Así se ven a pantalla completa.") { v -> set { it.copy(subSize = v) } } }
+            if (!tv && !PC) item { flip("Ventana flotante al salir", s.pip, "El vídeo continúa en una ventana al cambiar de aplicación.", "pip") { v -> set { it.copy(pip = v) } } }
             head("Conexión")
             item { pick("Canal alternativo si falla la emisión", s.backup, listOf("all" to "Cualquier lista", "list" to "Misma lista", "off" to "Desactivado"), "Busca el mismo canal en otra calidad o en otra lista.") { v -> set { it.copy(backup = v) } } }
             item { pick("Búfer contra cortes", s.buffer, listOf(0 to "Automático", 5 to "5 segundos", 10 to "10 segundos", 20 to "20 segundos"), "Evita cortes breves. Un valor alto retrasa la apertura del canal.") { v -> set { it.copy(buffer = v) } } }
@@ -131,15 +142,15 @@ private val EVERY = listOf(-1 to "Al abrir la app", 1 to "Cada hora", 3 to "Cada
         }
         Part.LOOK -> {
             item { ThemePicker(m) }
-            item { pick("Modo", s.mode, listOf("dark" to "Oscuro", "light" to "Claro", "auto" to "El del sistema"), "Los controles del vídeo son siempre oscuros.") { v -> set { it.copy(mode = v) } } }
+            item { pick("Modo", s.mode, listOf("dark" to "Oscuro", "light" to "Claro", "auto" to "El del sistema"), "Los controles del vídeo son siempre oscuros.", art = { Sample(it) }) { v -> set { it.copy(mode = v) } } }
             item { ColorPicker(m) }
             head("Pantalla")
-            if (m.lists) item { Toggle("Mostrar el nombre de la lista", s.listName, "En pequeño, con el logo. Pulsa el logo para cambiar de lista.") { v -> set { it.copy(listName = v) } } }
-            item { pick("Reloj", s.h12, listOf(false to "24 horas", true to "12 horas")) { v -> set { it.copy(h12 = v) } } }
-            if (!tv && !PC) item { Toggle("Ocultar la barra de estado", s.noBar, "Se muestra al deslizar desde el borde superior.") { v -> set { it.copy(noBar = v) } } }
-            item { Toggle("Desenfoque", s.blur, "Difumina el fondo de los menús en los temas translúcidos. Desactivarlo mejora el rendimiento.") { v -> set { it.copy(blur = v) } } }
+            if (m.lists) item { flip("Mostrar el nombre de la lista", s.listName, "En pequeño, con el logo. Pulsa el logo para cambiar de lista.", "name") { v -> set { it.copy(listName = v) } } }
+            item { pick("Reloj", s.h12, listOf(false to "24 horas", true to "12 horas"), art = { Sample(if (it) "clock1" else "clock0") }, note = "Así se ven las horas en toda la app.") { v -> set { it.copy(h12 = v) } } }
+            if (!tv && !PC) item { flip("Ocultar la barra de estado", s.noBar, "Se muestra al deslizar desde el borde superior.", "bar") { v -> set { it.copy(noBar = v) } } }
+            item { flip("Desenfoque", s.blur, "Difumina el fondo de los menús en los temas translúcidos. Desactivarlo mejora el rendimiento.", "blur") { v -> set { it.copy(blur = v) } } }
             item { pick("Animaciones", s.motion, listOf("auto" to "Automáticas", "full" to "Completas", "lite" to "Reducidas"), "Automáticas respeta el ajuste de accesibilidad del dispositivo.") { v -> set { it.copy(motion = v) } } }
-            if (!IOS) item { pick("Interfaz", s.tv, listOf("auto" to "Automática", "on" to "TV, con mando", "off" to if (PC) "Escritorio" else "Táctil"), "Automática selecciona la adecuada para cada dispositivo.") { v -> set { it.copy(tv = v) } } }
+            if (!IOS) item { pick("Interfaz", s.tv, listOf("auto" to "Automática", "on" to "TV, con mando", "off" to if (PC) "Escritorio" else "Táctil"), "Automática selecciona la adecuada para cada dispositivo.", art = { Sample(when (it) { "on" -> "remote"; "off" -> if (PC) "desk" else "touch"; else -> "either" }) }) { v -> set { it.copy(tv = v) } } }
         }
         Part.ABOUT -> {
             item { val up = m.update; val r = up.found; Row_(if (r != null) "Versión ${r.v} disponible" else "Actualizaciones", when (up.state) { Update.S.CHECKING -> "Buscando…"; Update.S.LOADING -> "Descargando ${(up.part * 100).toInt()} %"; Update.S.READY -> "Instalar"; Update.S.NEW -> "Instalar"; else -> if (up.checked > 0) "Al día" else BuildVersion },
@@ -177,15 +188,16 @@ private class SettingRows { val all = ArrayList<Pair<Any?, @Composable () -> Uni
 @Composable private fun ListCard(m: AppModel, p: Playlist) {
     val on = m.src.playlist?.id == p.id; val i = p.info; val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc
     fun options() { m.sheet = Sheet(p.name, buildList {
-        if (!on) add(Option("Usar esta lista") { m.use(p) }); add(Option("Actualizar") { m.refresh(p) }); if (tv) add(Option("Editar con el móvil") { m.pages += Page.Pair(p) }); add(Option("Editar") { m.pages += Page.Form(p, false) })
-        add(Option("Eliminar", danger = true) { m.sheet = Sheet("¿Eliminar «${p.name}»?", listOf(Option("Eliminar", danger = true) { m.remove(p) }, Option("Cancelar")), body = "Se eliminarán también sus favoritos y su progreso" + everywhere(m) + if (m.dl.all.any { it.list == p.id && it.done }) " Las descargas se conservan en este dispositivo." else "") })
+        if (!on) add(Option("Usar esta lista", icon = Icons.Rounded.Check) { m.use(p) }); add(Option("Actualizar", icon = Icons.Rounded.Refresh) { m.refresh(p) }); if (tv) add(Option("Editar con el móvil", icon = Icons.Rounded.Smartphone) { m.pages += Page.Pair(p) }); add(Option("Editar", icon = Icons.Rounded.Edit) { m.pages += Page.Form(p, false) }); if (m.wires.able) add(Option("WireGuard", if (m.wires.on(p.id)) "Activado" else "Desactivado", icon = Icons.Rounded.VpnKey) { m.pages += Page.Tunnel(p.id) })
+        add(Option("Eliminar", danger = true, icon = Icons.Rounded.Delete) { m.sheet = Sheet("¿Eliminar «${p.name}»?", listOf(Option("Eliminar", danger = true) { m.remove(p) }, Option("Cancelar")), body = "Se eliminarán también sus favoritos y su progreso" + everywhere(m) + if (m.dl.all.any { it.list == p.id && it.done }) " Las descargas se conservan en este dispositivo." else "") })
     }) }
-    Lit(lit) { Column(Modifier.fillMaxWidth().padding(horizontal = if (tv) 0.dp else 20.dp, vertical = 5.dp).picked(lit, if (tv) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge, if (on) color.surfaceContainerHigh else color.surfaceContainerLow).clickable(src, if (tv) null else LocalIndication.current, enabled = tv || !on, onClickLabel = if (tv) "Opciones" else "Usar esta lista") { if (tv) options() else m.use(p) }.padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 16.dp)) {
+    Lit(lit) { Column(Modifier.fillMaxWidth().padding(horizontal = if (tv) 0.dp else 20.dp, vertical = 5.dp).picked(lit, if (tv) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge, if (on) color.surfaceContainerHigh else color.surfaceContainerLow).clickable(src, if (tv) null else LocalIndication.current, enabled = tv || !on && m.entering != p.id, onClickLabel = if (tv) "Opciones" else "Usar esta lista") { if (tv) options() else m.use(p) }.padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Line(p.name, type.titleLargeEmphasized, modifier = Modifier.weight(1f)); if (on) Text("En uso", Modifier.clip(CircleShape).background(if (lit) color.outlineVariant else color.surfaceContainerHighest).padding(horizontal = 12.dp, vertical = 5.dp), style = type.labelMedium)
+            Line(p.name, type.titleLargeEmphasized, modifier = Modifier.weight(1f)); val now = if (m.entering == p.id) "Abriendo…" else if (on) "En uso" else ""; if (now.isNotEmpty()) Text(now, Modifier.clip(CircleShape).background(if (lit) color.outlineVariant else color.surfaceContainerHighest).padding(horizontal = 12.dp, vertical = 5.dp), style = type.labelMedium)
             if (!tv) RoundIcon(Icons.Rounded.MoreVert, "Opciones de ${p.name}") { options() }
         }
-        Text(if (p.xtream) "Xtream Codes" else "Lista M3U", color = color.secondary, style = type.bodyMedium)
+        Text((if (p.xtream) "Xtream Codes" else "Lista M3U") + if (m.wires.on(p.id)) ", por WireGuard" else "", color = color.secondary, style = type.bodyMedium)
+        if (m.entering == p.id) Text(m.busy.orEmpty(), Modifier.padding(top = 4.dp), color.primary, style = type.bodySmall)
         if (p.updated > 0) Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp)) {
             val known = p.counted > 0; Stat(num(p.count), if (p.count == 1) "Canal" else "Canales"); Stat(if (known) num(p.movies) else "…", if (known && p.movies == 1) "Película" else "Películas"); Stat(if (known) num(p.shows) else "…", if (known && p.shows == 1) "Serie" else "Series")
         }
@@ -195,4 +207,4 @@ private class SettingRows { val all = ArrayList<Pair<Any?, @Composable () -> Uni
     }
 }}
 /** Resumen de `servidor/cuenta.py` (`p_privacidad`). El mismo texto que `F.PRIV` en `settings.js`. */
-val PRIVACY = "Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API y tu PIN. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad"
+val PRIVACY = "Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API, tu PIN y el WireGuard de tus listas. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nEn Android TV, lo que dejas a medias sale en la pantalla de inicio de la TV. Puedes quitarlo en Ajustes, Inicio.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad"

@@ -39,9 +39,9 @@
   N.show = function () {
     function how() { F.ui.choose('Cómo instalar la versión ' + N.found, [{ n: 'Cerrar' }], 'Samsung no deja que una app se actualice sola. Entra en viniptv.macxado.wtf/descargas desde el móvil o el ordenador y sigue los pasos de «TV Samsung». Conservas tus listas y tus ajustes.'); }
     if (!N.notes) return how();
-    var q = F.ui.choose('Versión ' + N.found + ' disponible', [{ n: 'Cómo instalarla', act: how }, { n: 'Más tarde' }], N.notes).el.firstChild;
+    var o = F.ui.choose('Versión ' + N.found + ' disponible', [{ n: 'Cómo instalarla', act: how }, { n: 'Más tarde' }], N.notes), q = o.el.firstChild;
     var p = q.querySelector('p'); p.textContent = ''; N.notes.split('\n').forEach(function (l) { var b = document.createElement(l && l.charAt(0) !== '•' ? 'b' : 'span'); b.textContent = l + '\n'; p.appendChild(b); });
-    q.classList.add('read', 'news'); q.style.top = (1080 - q.offsetHeight) / 2 + 'px';
+    F.ui.mid(o, 'read news');
   };
   N.check = function () {
     asked = Date.now();

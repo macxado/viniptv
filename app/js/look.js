@@ -67,7 +67,7 @@
   function day(l) { for (var i = 1; i < DAY.length; i++) if (l <= DAY[i][0]) { var a = DAY[i - 1], b = DAY[i]; return a[1] + (b[1] - a[1]) * (l - a[0]) / (b[0] - a[0]); } return 8; }
 
   /* Van sobre el vídeo o una carátula: oscuros también en modo claro */
-  var VIDEO = /\.hud|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\.poster|\.fv\b|\.po(\.sm)? \.(st|bar|rk)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)|\.mt\b|\.ft-(top|ts|pitch|let|mid|cir|b0|b1|shirt|goal|out|mk)\b/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
+  var VIDEO = /\.hud|\.ntc|\.ib\b|\.pill|\.subs|\.acts|\.big|\.state|\.lg\.poster|\.fv\b|\.po(\.sm)? \.(st|bar|rk)|\.rs\b|\.pv\b|#toast|\.face(?!\.plus)|\.mt\b|\.ft-(top|ts|pitch|let|mid|cir|b0|b1|shirt|goal|out|mk)\b/, KEEP = /\.bad\.sel|\.qr|\.code/, WHITE = '255,255,255';
   function color(P, sel, prop, src) {
     var c = parse(src), a, L, t, dark, ink = prop === 'color'; if (!c || KEEP.test(sel) || (P.glass && /\.cnr/.test(sel))) return src;
     a = c.length > 3 ? c[3] : 1; if (a === 0) return P.dark || VIDEO.test(sel) ? src : 'rgba(' + WHITE + ',0)';
@@ -137,7 +137,11 @@
     return o;
   };
   /* Muestra para elegir: fondo y color de «ahora» */
+  /* Los colores de un tema, para su muestra */
+  look.tones = function (T, dark) { var P = palette(T, dark, ''); return { paper: P.base, ink: P.n(dark ? 93 : 10), mark: P.now, glows: P.glows }; };
   look.dot = function (T, dark) { var P = palette(T, dark, ''), a = hex(P.glass ? P.glows[0][0] : P.n(dark ? T.card + 6 : 88)), b = hex(P.now); return 'linear-gradient(135deg,' + a + ' 50%,' + b + ' 50%)'; };
+  /* Fondo, letra y logo del tema en uso, para las muestras de Ajustes */
+  look.inks = function () { var s = F.store.set(), P = palette(look.theme(s.theme), !look.light(s), look.seed(s)); return { paper: P.base, ink: P.n(P.dark ? 93 : 10), mark: P.own ? P.now : P.pri }; };
   var was = null;
   look.apply = function () {
     var s = F.store.set(), dark = !look.light(s), k = [s.theme, dark, look.seed(s)].join(), n = document.getElementById('look');

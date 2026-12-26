@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
     override fun onRequestPermissionsResult(code: Int, names: Array<String>, got: IntArray) { super.onRequestPermissionsResult(code, names, got); m.bell.ringer?.look(); if (m.pb.cast.on && m.pb.play != null) es.macxado.viniptv.sys.CastService.sync(this, true); if (m.dl.run != null) es.macxado.viniptv.sys.DownloadService.sync(this, true) }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); opened(i) }
     /** Se ha tocado un aviso. */
-    private fun opened(i: android.content.Intent?) { es.macxado.viniptv.sys.DownloadService.opened(this, i); es.macxado.viniptv.sys.Ringer.opened(this, i) }
+    private fun opened(i: android.content.Intent?) { es.macxado.viniptv.sys.DownloadService.opened(this, i); es.macxado.viniptv.sys.Ringer.opened(this, i); es.macxado.viniptv.sys.TvHome.opened(this, i) }
     /** Las teclas de volumen son las de la TV mientras se transmite. */
     private fun loud(e: android.view.KeyEvent): Boolean { val c = m.pb.cast; if (!c.on || c.fixed || m.pb.play == null || e.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_UP && e.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return false
         if (e.action == android.view.KeyEvent.ACTION_DOWN) { c.loud(c.volume + if (e.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) .05f else -.05f); m.say("Volumen de ${c.dev?.name}: ${(c.volume * 100).toInt()} %") }; return true }

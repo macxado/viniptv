@@ -80,6 +80,12 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
         if (playlist?.id == p.id && !places.containsKey(kind)) { places[kind] = m; placed++ }; return m[x.id].orEmpty() }
     /** Favoritos, a medias y descargas en un perfil infantil: solo lo que está en un grupo permitido. Mientras no se sepa, no se enseña. */
     fun seesItem(kind: String, x: VodItem): Boolean { if (!kid) return true; placed; return "$kind/" + x.g.ifEmpty { places[kind]?.get(x.id).orEmpty() } in allow }
+    /** Está en un grupo bloqueado, o aún no se sabe en cuál está habiendo grupos bloqueados. */
+    fun lockedItem(kind: String, x: VodItem): Boolean { if (locks.none { it.startsWith("g/$kind/") }) return false; placed; val g = x.g.ifEmpty { places[kind]?.get(x.id).orEmpty() }; return g.isEmpty() || locked("$kind/$g") }
+    /** Se puede enseñar fuera de su grupo: ni lo tapa el perfil infantil ni está bloqueado sin abrir. */
+    fun openItem(kind: String, x: VodItem): Boolean = seesItem(kind, x) && (!lockedItem(kind, x) || (x.g.ifEmpty { places[kind]?.get(x.id).orEmpty() }).let { it.isNotEmpty() && !closed("$kind/$it") })
+    /** Hace falta saber el grupo de cada título ([place]) para decidir lo anterior, y todavía no se sabe. */
+    val unsure: Boolean get() { placed; return listOf(MOVIE, SERIES).any { k -> (kid || locks.any { it.startsWith("g/$k/") }) && !places.containsKey(k) } }
     private val mem = HashMap<String, List<VodItem>>()
 
     fun ua(p: Playlist?) = p?.ua?.ifEmpty { null } ?: store.settings.ua.ifEmpty { DEFAULT_UA }
@@ -100,7 +106,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
         srv + "/player_api.php?username=" + enc(p.user) + "&password=" + enc(p.pass) + (if (action.isEmpty()) "" else "&action=$action") + extra
 
     suspend fun api(p: Playlist, action: String, extra: String = ""): JsonElement {
-        val t = any(bases(p), { worked(p, it) }) { net.text(apiUrl(p, it, action, extra), ua(p)) }
+        val t = any(bases(p), { worked(p, it) }) { net.via(p.id).text(apiUrl(p, it, action, extra), ua(p)) }
         if (t.isBlank()) throw NetError("El servidor devolvió una respuesta vacía")
         return runCatching { json.parseToJsonElement(t) }.recoverCatching {
             json.parseToJsonElement(t.substring(t.indexOfFirst { it == '[' || it == '{' }))      // paneles que anteponen avisos de PHP
@@ -109,7 +115,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
 
     /** Listas largas: se leen por flujo y solo se guardan los campos que hacen falta. */
     private suspend fun <T> rows(p: Playlist, action: String, extra: String = "", make: (Map<String, String>, Int) -> T?): List<T> =
-        any(bases(p), { worked(p, it) }) { b -> net.stream(apiUrl(p, b, action, extra), ua(p)) { readRows(it, make) } }
+        any(bases(p), { worked(p, it) }) { b -> net.via(p.id).stream(apiUrl(p, b, action, extra), ua(p)) { readRows(it, make) } }
 
     private fun <T> readRows(s0: InputStream, make: (Map<String, String>, Int) -> T?): List<T> {
         val s = PushbackInputStream(s0.buffered(), 1); var b: Int; var skipped = 0
@@ -181,7 +187,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     private suspend fun refreshM(p: Playlist, prog: (String) -> Unit): LiveData {
         prog("Descargando la lista…")
         var m = M3u()
-        any(listOf(p.url) + p.alts) { url -> m = M3u(); net.stream(url, ua(p), { got, total -> prog("Descargando la lista… " + if (total > 0) "${got * 100 / total} %" else "${got / 1048576} MB") }) { s0 ->
+        any(listOf(p.url) + p.alts) { url -> m = M3u(); net.via(p.id).stream(url, ua(p), { got, total -> prog("Descargando la lista… " + if (total > 0) "${got * 100 / total} %" else "${got / 1048576} MB") }) { s0 ->
             val s = s0.buffered(); s.mark(2048); val head = ByteArray(1024); val n = s.read(head); s.reset()
             if ((0 until n).any { head[it] == 0.toByte() }) throw NetError("La dirección corresponde a un vídeo, no a una lista M3U")
             s.bufferedReader().forEachLine { m.line(it) } } }
@@ -300,7 +306,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     suspend fun vodItems(kind: String, cat: String?): List<VodItem> {
         val p = playlist ?: return emptyList()
         if (cat == null && !p.xtream) return vodCats(kind).flatMap { vodItems(kind, it.id) }
-        val key = vodKey(p, kind, if (cat == null) "todo2" else "c$cat".takeIf { p.xtream } ?: cat)
+        val key = vodKey(p, kind, if (cat == null) "todo3" else "c$cat".takeIf { p.xtream } ?: cat)
         synchronized(mem) { mem[key] }?.let { return it }
         val hit = store.get(key, VodCache.serializer())
         val l = if (hit != null && (!p.xtream || fresh(hit.t))) (if (p.xtream) hit.d else vodCats(kind).firstOrNull { it.id == cat }?.n.orEmpty().let { n -> hit.d.map { it.copy(g = n) } }) else {       // en una M3U el grupo es su nombre
@@ -311,6 +317,11 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
         synchronized(mem) { mem[key] = l }
         return l
     }
+    /** El catálogo entero ya está en el dispositivo: usarlo no descarga nada. */
+    suspend fun hasAll(kind: String): Boolean { val p = playlist ?: return false; if (!p.xtream) return true; val key = vodKey(p, kind, "todo3"); return synchronized(mem) { key in mem } || store.dated(key)?.let(::fresh) == true }
+    /** Lo último que ha añadido el proveedor, si lo dice: un título por nombre, aunque esté en varias calidades. */
+    suspend fun newest(kind: String, max: Int = 24, days: Int = 60): List<VodItem> { val from = System.currentTimeMillis() / 1000 - days * 86_400L; val l = findable(kind)
+        return withContext(Dispatchers.Default) { l.filter { it.ad > from }.sortedByDescending { it.ad }.asSequence().distinctBy { titleKey(it.n) }.take(max).toList() } }
     /** Catálogo entero sin los grupos ocultos, para buscar. */
     suspend fun findable(kind: String): List<VodItem> { val all = vodItems(kind, null)
         if (!kid && (store.user.hidden + locks.map { it.removePrefix("g/") }).none { it.startsWith("$kind/") }) return all
@@ -319,7 +330,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     private fun slim(kind: String, r: Map<String, String>, cat: String?): VodItem? {
         val id = r[if (kind == MOVIE) "stream_id" else "series_id"]?.ifEmpty { null } ?: return null
         val y = if (kind == MOVIE) r["year"] else r["releaseDate"] ?: r["release_date"]
-        return VodItem("x$id", r["name"].orEmpty().trim(), id, web(r[if (kind == MOVIE) "stream_icon" else "cover"]), r["rating"]?.toFloatOrNull() ?: 0f, if (kind == MOVIE) r["container_extension"]?.ifEmpty { null } ?: "mp4" else "", y.orEmpty().take(4), g = cat ?: r["category_id"].orEmpty())
+        return VodItem("x$id", r["name"].orEmpty().trim(), id, web(r[if (kind == MOVIE) "stream_icon" else "cover"]), r["rating"]?.toFloatOrNull() ?: 0f, if (kind == MOVIE) r["container_extension"]?.ifEmpty { null } ?: "mp4" else "", y.orEmpty().take(4), g = cat ?: r["category_id"].orEmpty(), ad = r[if (kind == MOVIE) "added" else "last_modified"]?.toLongOrNull()?.takeIf { it > 0 } ?: 0)
     }
 
     suspend fun detail(kind: String, it: VodItem): Detail {
@@ -361,7 +372,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     /** Lee la cabecera del archivo, unos 128 KB, y la recuerda. [also]: la serie a la que pertenece el episodio. */
     suspend fun probe(id: String, url: String, ua: String, also: String = "") {
         val p = playlist ?: return; if (id in tech || ".m3u8" in url) return
-        val t = try { readHeader { from, max -> net.part(url, ua, from, max) } } catch (e: java.io.IOException) { Log.add("Datos del vídeo", e); null } ?: return
+        val t = try { readHeader { from, max -> net.via(p.id).part(url, ua, from, max) } } catch (e: java.io.IOException) { Log.add("Datos del vídeo", e); null } ?: return
         withContext(Dispatchers.Main) { if (playlist?.id != p.id) return@withContext
             val l = (tech - id - also).entries.toList().takeLast(800).associateTo(LinkedHashMap()) { it.key to it.value }; l[id] = t; if (also.isNotEmpty()) l[also] = t
             tech = l; store.save(p.id + "-tecnica", techs, l) }

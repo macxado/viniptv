@@ -2,7 +2,7 @@
    Todo lo que se comparte se aplana en claves; se guarda una huella con fecha de cada una y se envían las que cambian.
    Gana siempre el cambio más reciente. Android usa las mismas claves (data/Sync.kt): si cambias una, cambia la otra.
      perfil/<perfil>                 {n, c}                      foto/<perfil>          su foto, JPEG en base64
-     lista/<lista>                   datos de acceso
+     lista/<lista>                   datos de acceso     wg/<lista>  {n, t, off}  su WireGuard, si está en la cuenta (wire.js)
      aj/<ajuste>                     ajustes de la casa          aj/<perfil>/<ajuste>   ajustes del perfil
      aj/<perfil>/eq/<equipo>, liga/<liga>, av/<partido>, no/<partido>   fútbol: equipos, ligas ocultas, partidos con aviso y los que no avisan
      d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go orden de los grupos (solo el principio)
@@ -35,7 +35,7 @@
     var o = {}, s = S();
     function put(k, v) { if (k.length <= MAX && v !== undefined && v !== null) o[k] = v; }
     s.profs.forEach(function (p) { put('perfil/' + p.id, { n: p.n, c: p.c }); put('foto/' + p.id, store.photo(p.id) || null); });
-    s.playlists.forEach(function (p) { var l = {}; LF.forEach(function (k) { if (p[k]) l[k] = p[k]; }); put('lista/' + p.id, l); });
+    s.playlists.forEach(function (p) { var l = {}; LF.forEach(function (k) { if (p[k]) l[k] = p[k]; }); put('lista/' + p.id, l); var w = F.wire.house(p.id); if (w) put('wg/' + p.id, w.on ? { n: w.n, t: w.t } : { n: w.n, t: w.t, off: 1 }); });
     store.HOUSE.forEach(function (k) { put('aj/' + k, s[k]); });
     store.EXTRA.forEach(function (k) { if (s[k] !== store.base(k)) put('aj/' + k, s[k]); });
     s.profs.forEach(function (p) { if (s.kids[p.id]) put('kid/' + p.id, 1); if (s.shut[p.id]) put('pide/' + p.id, 1); s.playlists.forEach(function (l) { Object.keys(s.allow[p.id + '/' + l.id] || {}).forEach(function (g) { put('k/' + p.id + '/' + l.id + '/' + g, 1); }); }); });
@@ -74,8 +74,9 @@
   function drop(l, x) { var i = l.indexOf(x); if (i >= 0) l.splice(i, 1); }
   function apply(l) {
     var s = S(), did = { user: false, open: false, look: false, epg: false, who: false }, users = {}, order = {}, all = false, cur = F.src.pl && F.src.pl.id;
-    function rank(k) { return k.indexOf('perfil/') === 0 ? 0 : k.indexOf('lista/') === 0 ? 1 : 2; }
-    l = l.slice().sort(function (a, b) { return rank(a.k) - rank(b.k); });
+    /* El WireGuard va antes que su lista: así no se llega a abrir sin él */
+    function rank(x) { return x.k.indexOf('perfil/') === 0 ? 0 : x.k.indexOf('wg/') === 0 && x.v ? 1 : x.k.indexOf('lista/') === 0 ? 2 : 3; }
+    l = l.slice().sort(function (a, b) { return rank(a) - rank(b); });
     l.forEach(function (x) { try { one(x.k, x.v); } catch (e) { F.log('Dato sincronizado', e); } });
     Object.keys(order).forEach(function (b) { var o = order[b], ix = {}; (o.v || []).forEach(function (k, i) { ix[k] = i; }); o.l.map(function (y, i) { return [y, ix[o.id(y)] === undefined ? 1e6 + i : ix[o.id(y)]]; }).sort(function (a, c) { return a[1] - c[1]; }).forEach(function (y, i) { o.l[i] = y[0]; }); });
     Object.keys(users).forEach(function (k) { store.saveUser(users[k][0], users[k][1]); });
@@ -98,6 +99,8 @@
         LF.forEach(function (q) { if (v[q]) n[q] = String(v[q]); else if (q === 'ua' || q === 'fmt' || q === 'alt' || q === 'epgUrl') n[q] = ''; else delete n[q]; });
         store.savePlaylist(n); if (!s.active) s.active = n.id;
         if (!cur) did.open = did.open || s.playlists.length === 1; else if (cur === n.id) { if (same(was, n)) F.src.pl = n; else { did.open = true; store.del(n.id + ':live'); } }
+      } else if (a[0] === 'wg') {
+        if ((v || store.playlist(a[1])) && F.wire.take(a[1], v) && cur === a[1]) did.open = true;
       } else if (a[0] === 'aj' && a.length === 2 && store.EXTRA.indexOf(a[1]) >= 0) {
         u = store.base(a[1]); s[a[1]] = v !== null && typeof v === typeof u ? v : u; if (a[1] === 'pin') { s.pinBad = 0; F.pin.lock(); } did.user = did.set = true;
       } else if (a[0] === 'kid' || a[0] === 'pide') {
@@ -167,7 +170,7 @@
   /* Huella del equipo, igual aunque se reinstale la app: así la cuenta no lo muestra dos veces */
   var eq = ''; try { eq = webapis.productinfo.getDuid(); } catch (e) {} eq = eq ? 'tizen-' + hash('viniptv ' + eq) + '-' + hash(eq + ' viniptv') : '';
   sy.device = function () { return eq; };
-  function lost() { on = false; acc = {}; sh = { rev: 0, m: {}, p: {} }; keepAcc(); keep(); F.emit('sync'); }
+  function lost() { F.wire.leave(); on = false; acc = {}; sh = { rev: 0, m: {}, p: {} }; keepAcc(); keep(); F.emit('sync'); }
   function go(ms) { clearTimeout(turn); turn = setTimeout(cycle, ms || 0); }
   function cycle() {
     if (!on || poll || document.hidden) return;
@@ -196,16 +199,16 @@
   F.on('dirty', F.debounce(function () { if (!on) return; diff(); if (Object.keys(sh.p).length && !sy.busy) sy.now(); }, 900));
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sy.now(); });
   /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves, fútbol): se pide otra vez, una sola */
-  function fresh(k) { if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
+  function fresh(k) { if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
   sy.init = function () {
     on = !!acc.token; if (!on) return;
-    if (acc.v !== 4) { Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 4; keep(); keepAcc(); }
+    if (acc.v !== 5) { Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 5; keep(); keepAcc(); }
     go(1500);
   };
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail, v: 4 }; sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 5 }; sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });
@@ -219,7 +222,7 @@
         if (a[3] === 'r') x.v = x.v.concat(m.filter(function (k) { return x.v.indexOf(k) < 0; })).slice(0, 40);
         return true;
       });
-      apply(l); diff(true); sh.rev = r.rev; keepAcc(); keep(); on = true; sy.at = Date.now(); sy.err = ''; F.ui.fx(); F.ui.rail.refresh(); F.foot.bell.follow(); go(200);
+      apply(l); F.wire.join(); diff(true); sh.rev = r.rev; keepAcc(); keep(); on = true; sy.at = Date.now(); sy.err = ''; F.ui.fx(); F.ui.rail.refresh(); F.foot.bell.follow(); go(200);
     }).catch(function (e) { acc = {}; throw e; });
   };
   sy.leave = function () { if (poll) { poll.stop(); poll = null; } call('/api/salir', {}, 8000, F.noop); lost(); };

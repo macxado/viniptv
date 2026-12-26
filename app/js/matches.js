@@ -51,27 +51,27 @@
     if (x.pens) o.push(dash(x.pens) + ' en los penaltis.'); if (x.state !== 'done' && !foot.off(x) && !(foot.on[x.id] || []).length) o.push(foot.searching() ? 'Buscando el canal…' : 'Ningún canal de tu lista lo anuncia en la guía.');
     return cap(o);
   }
-  function sheet(title, opts, text) { var d = ui.choose(title, opts, text).el.firstChild; d.classList.add('fut'); d.style.top = Math.max(40, (1080 - d.offsetHeight) / 2) + 'px'; }
+  function sheet(title, opts, text) { ui.mid(ui.choose(title, opts, text), 'fut'); }
   /* Todo lo de un partido: dónde verlo, goles, equipos que se siguen y clasificación */
   function open(x, redo) {
     var l = foot.on[x.id] || [], now = Date.now(), on = x.state === 'live' || foot.soon(x, now), mine = foot.teams(), o = [], past = l.filter(function (s) { return s.pr && F.src.canArchive(s.ch, s.pr); })[0], b;
     function old(s) { return function () { F.pin.channel(s.ch, function () { F.playArchive(s.ch, s.pr); }); }; }
-    if (x.state === 'done') { if (past) o.push({ n: 'Ver el partido', v: past.ch.n, act: old(past) }); }
+    if (x.state === 'done') { if (past) o.push({ ic: 'play', main: true, wide: true, n: 'Ver el partido', v: past.ch.n, act: old(past) }); }
     else {
-      l.slice(0, l.length > 4 ? 3 : 4).forEach(function (s) { o.push({ n: (on ? 'Ver en ' : 'Abrir ') + s.ch.n, act: function () { tune(s.ch); } }); });
-      if (l.length > 4) o.push({ n: 'Todos los canales', v: String(l.length), act: function () { sheet('Dónde verlo', l.map(function (s) { return { n: s.ch.n, act: function () { tune(s.ch); } }; }), names(x)); } });
-      if (on && past) o.push({ n: 'Ver desde el principio', v: past.ch.n, act: old(past) });
-      if (!foot.off(x)) o.push({ n: l.length ? 'Elegir otro canal' : 'Elegir canal', act: function () { choose(x, redo); } });
+      if (on && l.length) o.push({ ic: 'play', main: true, wide: true, n: 'Ver el partido', v: l[0].ch.n, act: function () { tune(l[0].ch); } }); if (on && past) o.push({ ic: 'rew', wide: true, n: 'Ver desde el principio', v: past.ch.n, act: old(past) });
+      l.slice(0, l.length > 5 ? 4 : 5).forEach(function (s, i) { o.push({ part: i ? '' : 'Dónde verlo', logo: [s.ch.l, s.ch.n], n: s.ch.n, act: function () { tune(s.ch); } }); });
+      if (l.length > 5) o.push({ ic: 'list', n: 'Todos los canales', v: l.length + ' canales', act: function () { sheet('Dónde verlo', l.map(function (s) { return { logo: [s.ch.l, s.ch.n], n: s.ch.n, act: function () { tune(s.ch); } }; }), names(x)); } });
+      if (!foot.off(x)) o.push({ ic: 'tv', part: l.length ? '' : 'Dónde verlo', n: l.length ? 'Elegir otro canal' : 'Elegir canal', act: function () { choose(x, redo); } });
     }
-    if (x.state === 'next' && !foot.off(x) && x.timed) { b = bell.has(x); o.push({ n: b ? 'Quitar el aviso' : 'Avisarme', act: function () { var m = S().kickMin; bell.set(x, !b, l[0] ? l[0].ch.n : ''); ui.toast(b ? 'Aviso quitado' : 'Te avisaremos ' + (m ? F.pickName(bell.LEADS, m) : 'cuando empiece') + ', con la app abierta', 4000); redo(); } }); }
-    [x.home, x.away].forEach(function (t) { o.push({ n: (mine[t.id] ? 'Dejar de seguir: ' : 'Seguir: ') + t.s, act: function () { var was = mine[t.id]; foot.follow(t); ui.toast(was ? 'Ya no sigues a este equipo' : 'Sus partidos saldrán los primeros'); redo(); } }); });
-    if (x.comp.table) o.push({ n: 'Clasificación', v: x.comp.n, act: function () { F.app.go('table', { comp: x.comp }); } });
+    if (x.state === 'next' && !foot.off(x) && x.timed) { b = bell.has(x); o.push({ ic: 'bell', part: 'Partido', n: b ? 'Quitar el aviso' : 'Avisarme', act: function () { var m = S().kickMin; bell.set(x, !b, l[0] ? l[0].ch.n : ''); ui.toast(b ? 'Aviso quitado' : 'Te avisaremos ' + (m ? F.pickName(bell.LEADS, m) : 'cuando empiece') + ', con la app abierta', 4000); redo(); } }); }
+    if (x.comp.table) o.push({ ic: 'table', part: b === undefined ? 'Partido' : '', n: 'Clasificación', v: x.comp.n, act: function () { F.app.go('table', { comp: x.comp }); } });
+    [x.home, x.away].forEach(function (t, i) { var cr = shield(); cr.put(t); o.push({ part: i ? '' : 'Equipos', crest: cr, n: t.s, v: mine[t.id] ? 'Dejar de seguir' : 'Seguir', act: function () { var was = mine[t.id]; foot.follow(t); ui.toast(was ? 'Ya no sigues a este equipo' : 'Sus partidos saldrán los primeros'); redo(); } }); });
     sheet(x.score ? x.home.n + ' ' + dash(x.score) + ' ' + x.away.n : x.home.n + ' – ' + x.away.n, o, story(x));
   }
   F.pickName = function (l, v) { var i; for (i = 0; i < l.length; i++) if (l[i][0] === v) return l[i][1]; return ''; };
   function choose(x, redo) {
     var my = foot.picked(x), l = foot.sports().slice(0, 200); if (!l.length) return ui.toast('Tu lista no tiene canales de deportes');
-    sheet('Canal del partido', (my ? [{ n: 'Quitar el canal elegido', act: function () { foot.pick(x, null); foot.find().then(redo); } }] : []).concat(l.map(function (c) { return { n: c.n, cur: c.k === my, act: function () { foot.pick(x, c); if (x.state === 'live' || foot.soon(x, Date.now())) tune(c); else { ui.toast('Canal guardado para este partido'); redo(); } } }; })), names(x));
+    sheet('Canal del partido', (my ? [{ ic: 'close', n: 'Quitar el canal elegido', act: function () { foot.pick(x, null); foot.find().then(redo); } }] : []).concat(l.map(function (c) { return { logo: [c.l, c.n], n: c.n, cur: c.k === my, act: function () { foot.pick(x, c); if (x.state === 'live' || foot.soon(x, Date.now())) tune(c); else { ui.toast('Canal guardado para este partido'); redo(); } } }; })), names(x));
   }
   /* Desde un aviso: se abre en cuanto se sabe en qué canal está */
   F.openMatch = function (k) { var d; if (!S().football) return; foot.slug = ''; for (d = -1; d <= foot.DAYS; d++) if (k.at >= foot.lo(d) && k.at < foot.lo(d + 1)) foot.day = d; foot.want = { id: k.id, t: Date.now() }; F.app.go('football'); };

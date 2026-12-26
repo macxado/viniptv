@@ -25,6 +25,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Check
@@ -135,7 +136,7 @@ val RAIL = 64.dp
 private val PV_X = 80.dp; private val PV_Y = 27.dp; private val PV_W = 320.dp; private val PV_H = 180.dp
 
 /** Todo lo que hay que recordar al ir y volver del reproductor o de una ficha. */
-class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to LibState()); val search = SearchState(); val guide = GuideState(); val dial = Dial(m) }
+class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to LibState()); val search = SearchState(); val home = HomeState(); val guide = GuideState(); val dial = Dial(m) }
 
 @Composable fun TvRoot(m: AppModel) = TvScale {
     // En modo táctil Android no deja enfocar botones: se pide el de teclas al abrir, también en cajas con puntero.
@@ -150,10 +151,10 @@ class TvState(m: AppModel) { val libs = mapOf(MOVIE to LibState(), SERIES to Lib
             full -> OnVideo { TvPlayer(m, s) }
             m.choosing -> { OnBack { if (!m.back()) askExit(m) { quit() } }; TvPane { WhoScreen(m) } }
             m.store.settings.playlists.isEmpty() && m.pages.isEmpty() -> { TvPane { Welcome(m, true) } }
-            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Table -> TableScreen(m, p); is Page.Club -> ClubScreen(m, p); is Page.Star -> StarScreen(m, p); is Page.Find -> FindScreen(m, p); Page.Teams -> TeamsScreen(m); Page.Comps -> CompsScreen(m); is Page.Form -> FormScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
+            m.pages.isNotEmpty() -> key(m.pages.last()) { TvPane { when (val p = m.pages.last()) { is Page.Info -> InfoScreen(m, p, true); is Page.Groups -> GroupsScreen(m, p); Page.Keys -> KeysScreen(m); is Page.Set -> SettingsPage(m, p.part); is Page.Cast -> CastScreen(m, p); is Page.Carta -> CartaScreen(m, p, true); is Page.Past -> PastScreen(m, p, true); Page.Downloads -> DownloadsScreen(m); is Page.Table -> TableScreen(m, p); is Page.Club -> ClubScreen(m, p); is Page.Star -> StarScreen(m, p); is Page.Find -> FindScreen(m, p); Page.Teams -> TeamsScreen(m); Page.Comps -> CompsScreen(m); Page.Favs -> FavsScreen(m); Page.Search -> SearchScreen(m, s.search, 0.dp); is Page.Form -> FormScreen(m, p); is Page.Tunnel -> WireScreen(m, p); is Page.Pair -> TvPair(m, p); Page.Link -> LinkScreen(m) } } }
             else -> TvMain(m, s, preview)
         }
-        DialView(s.dial, Modifier.align(Alignment.TopEnd))
+        DialView(s.dial, Modifier.align(Alignment.TopEnd)); NapNote(m, Modifier.align(Alignment.TopCenter))
         if (m.choosing) Unit else if (m.pages.isNotEmpty() || full) OnBack(!full) { m.back() } else if (m.store.settings.playlists.isEmpty()) OnBack { askExit(m) { quit() } }
         FrostLayer(frost)
     }
@@ -203,6 +204,7 @@ val TV_INFO = TvScroll(.62f, .06f)
                 m.tab == Tab.SETTINGS -> if (m.settingsShut) ShutPane(m) else TvSettings(m)
                 m.problem.isNotEmpty() && kinds == null -> Blank("No se pudo abrir la lista", m.problem + ".", action = "Reintentar", other = m.offline()) { m.start() }
                 kinds == null -> Loading(Modifier.fillMaxSize(), logo = true)
+                m.tab == Tab.HOME -> HomeScreen(m, s.home, 0.dp)
                 m.tab == Tab.LIVE -> TvGuide(m, s, preview) { rail.requestFocus() }
                 m.tab == Tab.MOVIES -> LibraryScreen(m, MOVIE, s.libs[MOVIE]!!, 0.dp)
                 m.tab == Tab.SERIES -> LibraryScreen(m, SERIES, s.libs[SERIES]!!, 0.dp)
@@ -234,7 +236,7 @@ val TV_INFO = TvScroll(.62f, .06f)
         when (e.k) {
             K.UP -> l.mi = (l.mi - 1).coerceAtLeast(0); K.DOWN -> l.mi = (l.mi + 1).coerceAtMost(rows.size - 1); K.CHUP -> l.mi = (l.mi - 7).coerceAtLeast(0); K.CHDN -> l.mi = (l.mi + 7).coerceAtMost(rows.size - 1)
             K.OK, K.RIGHT -> if (r != null) l.pick(m, kind, r); K.LEFT -> rail()
-            K.HOLD -> l.cats?.firstOrNull { it.id == r?.id && !m.kid }?.let { g -> m.sheet = Sheet(r!!.n, listOf(Option("Gestionar grupos") { l.menu = false; l.jump = true; m.pages += Page.Groups(kind) }, lockOption(m, m.src.gkey(kind, g)), Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + m.src.gkey(kind, g)) }; l.mi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar"))) }
+            K.HOLD -> l.cats?.firstOrNull { it.id == r?.id && !m.kid }?.let { g -> m.sheet = Sheet(r!!.n, listOf(Option("Gestionar grupos", icon = Icons.Rounded.Tune) { l.menu = false; l.jump = true; m.pages += Page.Groups(kind) }, lockOption(m, m.src.gkey(kind, g)), Option("Ocultar este grupo", icon = Icons.Rounded.VisibilityOff) { m.store.updateUser { it.copy(hidden = it.hidden + m.src.gkey(kind, g)) }; l.mi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar", wide = true))) }
             else -> return false
         }
         return true
@@ -288,7 +290,7 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
         val armed = remember { BooleanArray(1) }
         val calm = Modifier.onPreviewKeyEvent { e -> if (e.key !in OKS || armed[0]) false else if (e.type == KeyEventType.KeyDown && !e.repeats) { armed[0] = true; false } else true }
         TvScale { Box(calm.fillMaxSize().background(if (veil) Color.Transparent else Color.Black.copy(alpha = .5f)), Alignment.Center) {
-            Surface(Modifier.padding(vertical = 24.dp).width(if (s.body.length > 240) 580.dp else 440.dp).pane(RoundedCornerShape(26.dp), if (veil) a else { { .84f } }), color = Color.Transparent, contentColor = color.onSurface) { InPane { key(s) { TvSheetBody(s, close) } } }
+            Surface(Modifier.padding(vertical = 24.dp).width(if (s.demo != null) 780.dp else if (s.body.length > 240 || s.grid) 580.dp else 440.dp).pane(RoundedCornerShape(26.dp), if (veil) a else { { .84f } }), color = Color.Transparent, contentColor = color.onSurface) { InPane { key(s) { TvSheetBody(s, close) } } }
         } }
     }
 }
@@ -298,7 +300,10 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
     val win = LocalWindowInfo.current.isWindowFocused; LaunchedEffect(win) { repeat(10) { withFrameNanos {}; if (runCatching { fr.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
     // Sin opciones no hay nada que enfocar: las flechas desplazan el texto y OK cierra.
     val read = if (s.options.isEmpty()) Modifier.focusRequester(fr).remote @DontMemoize { p -> when (p.k) { K.UP -> { scope.launch { st.animateScrollBy(-260f) }; true }; K.DOWN -> { scope.launch { st.animateScrollBy(260f) }; true }; K.OK -> { close(); true }; else -> false } }.focusable() else Modifier
-    LazyColumn(Modifier.fillMaxWidth().then(read), st, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 14.dp)) {
+    // Con muestra, va al lado de las opciones y cambia al pasar por ellas.
+    var see by remember { mutableIntStateOf(at) }
+    Row(verticalAlignment = Alignment.CenterVertically) { s.demo?.let { d -> Box(Modifier.padding(start = 24.dp).width(380.dp)) { d(see) } }
+    LazyColumn(Modifier.weight(1f).then(read), st, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 24.dp, bottom = 14.dp)) {
         item { Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp)) {
             Text(s.title, style = type.headlineSmallEmphasized, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (s.sub.isNotEmpty()) Text(s.sub, Modifier.padding(top = 6.dp), color.onSurfaceVariant, style = type.bodyMedium.copy(fontFeatureSettings = TNUM))
@@ -306,13 +311,15 @@ private fun late(k: Float) = ((k - .35f) / .65f).coerceIn(0f, 1f)
         } }
         if (s.qr.isNotEmpty()) item { Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), Alignment.Center) { Box(Modifier.background(Color.White, RoundedCornerShape(20.dp)).padding(16.dp)) { Qr(s.qr, Modifier.size(216.dp)) } } }
         items(s.facts) { (k, v) -> Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp), Arrangement.spacedBy(16.dp)) { Text(k, Modifier.width(124.dp), color.onSurfaceVariant, style = type.bodyMedium); Text(v, Modifier.weight(1f), style = type.bodyMedium.copy(fontFeatureSettings = TNUM)) } }
-        itemsIndexed(s.options) { i, o ->
-            ItemRow(if (i == at) Modifier.focusRequester(fr) else Modifier, click = { close(); o.act() }) {
+        if (s.deeds) itemsIndexed(s.options) { i, o -> Deed(o, Modifier.padding(horizontal = 14.dp, vertical = 4.dp).then(if (i == at) Modifier.focusRequester(fr) else Modifier)) { close(); o.act() } }
+        else if (s.grid) item { Box(Modifier.padding(top = if (s.facts.isEmpty()) 0.dp else 12.dp, bottom = 10.dp)) { TileGrid(s.options, 14.dp, at, fr) { o -> close(); o.act() } } }
+        else itemsIndexed(s.options) { i, o ->
+            ItemRow((if (i == at) Modifier.focusRequester(fr) else Modifier).onFocusChanged { if (it.hasFocus) see = i }, on = o.on, solid = true, click = { close(); o.act() }) { if (o.icon != null) Icon(o.icon, null, Modifier.size(20.dp))
                 Text(o.label, Modifier.weight(1f), if (o.danger) color.error else color.onSurface, style = if (o.on || o.main) type.titleMediumEmphasized else type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (o.value.isNotEmpty()) Line(o.value, type.bodyMedium.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.widthIn(max = 150.dp)); if (o.on) Icon(Icons.Rounded.Check, "Elegido", Modifier.size(20.dp))
             }
         }
-    }
+    } }
 }
 
 /* ---- Listas llevadas por índice ---- */
@@ -328,7 +335,7 @@ val MENU_ROW = 50.dp; const val MENU_ROWS = 6
 }
 data class GroupRow(val id: String, val n: String, val c: Int?, val lock: Boolean = false)
 /** Bloquear un grupo desde su menú. */
-internal fun lockOption(m: AppModel, key: String) = Option(if (m.src.locked(key)) "Desbloquear el grupo" else "Bloquear con PIN") { m.lockGroup(key) }
+internal fun lockOption(m: AppModel, key: String) = Option(if (m.src.locked(key)) "Desbloquear el grupo" else "Bloquear con PIN", icon = if (m.src.locked(key)) Icons.Rounded.LockOpen else Icons.Rounded.Lock) { m.lockGroup(key) }
 private fun GroupRow.icon() = if (lock) Icons.Rounded.Lock else when (id) { CATS_TOP -> Icons.Rounded.AutoAwesome; Source.ALL -> Icons.Rounded.LiveTv; Source.FAV, CATS_FAV -> Icons.Rounded.Star; CATS_DL -> Icons.Rounded.Download; Source.RECENT -> Icons.Rounded.History; Source.PAST -> Icons.Rounded.Replay; else -> null }
 fun groupRows(m: AppModel): List<GroupRow> = listOf(GroupRow(Source.ALL, "Todos los canales", m.src.channels(Source.ALL).size), GroupRow(Source.FAV, "Favoritos", if (m.kid) m.src.channels(Source.FAV).size else m.store.user.fav.size), GroupRow(Source.RECENT, "Recientes", null)) + (if (m.src.hasPast) listOf(GroupRow(Source.PAST, "TV a la carta", m.src.channels(Source.PAST).size)) else emptyList()) + m.src.shown(LIVE, m.src.groups).map { GroupRow(it.id, it.n, it.c, m.src.locked(it.id)) }
 fun groupName(m: AppModel) = when (m.gid) { Source.ALL -> "Todos los canales"; Source.FAV -> "Favoritos"; Source.RECENT -> "Recientes"; else -> m.src.groups.firstOrNull { it.id == m.gid }?.n.orEmpty() }

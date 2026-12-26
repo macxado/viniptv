@@ -13,6 +13,7 @@ import es.macxado.viniptv.data.CastEvents
 import es.macxado.viniptv.data.Log
 import es.macxado.viniptv.data.Playlist
 import es.macxado.viniptv.data.Store
+import es.macxado.viniptv.data.WireDown
 import es.macxado.viniptv.data.langName
 import es.macxado.viniptv.sys.GPU
 import es.macxado.viniptv.sys.Host
@@ -38,6 +39,8 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     var play by mutableStateOf<Play?>(null); private set
     var state by mutableStateOf(PState.IDLE); private set
     var error by mutableStateOf(""); private set
+    /** Lo que ha contestado el servidor al fallar, para «Información de la emisión». */
+    private var code = 0
     var position by mutableLongStateOf(0L); private set
     var duration by mutableLongStateOf(0L); private set
     var size by mutableStateOf(VideoSize.UNKNOWN); private set
@@ -97,10 +100,20 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     private fun open() {
         val p = play ?: return; val a = p.urls[ui]; retry?.cancel(); parked = false; turn++
         started = false; paused = false; state = PState.OPENING; fps = 0f; declared = 0f; okSince = 0
+        // Lo que no es HTTP no sabe ir por el túnel, y por fuera no puede salir.
+        val id = (p.via?.list ?: p.list).id; val wire = "://" in a.url && cast.route(id) != null; if (wire && !a.url.startsWith("http", true)) { tries = maxTries; return fail("Este tipo de enlace no puede ir por WireGuard", null) }
         if (cast.on) { mpv?.command("stop"); tracks = emptyList(); size = VideoSize.UNKNOWN; guard(75_000); ticker(); return cast.load(p, a, resumeAt, duration) }
-        val e = engine() ?: run { tries = maxTries; return fail("No se pudo iniciar el reproductor", null) }; val live = p.mode == Mode.LIVE; val b = store.settings.buffer
+        val e = engine() ?: run { tries = maxTries; return fail("No se pudo iniciar el reproductor", null) }
+        if (!wire) return go(e, p, a, 0)
+        val t = turn; guard(30_000); ticker()
+        retry = scope.launch { val px = try { cast.proxy(id) ?: 0 } catch (x: WireDown) { if (t == turn) { code = 0; fail(x.message!!, null) }; return@launch }
+            if (t == turn) if (px > 0 && System.getenv("no_proxy").isNullOrEmpty()) go(e, p, a, px) else fail("WireGuard no se puede usar en este dispositivo", null) }      // con «no_proxy», mpv se saltaría el túnel
+    }
+    /** [px]: puerto del proxy por el que tiene que ir, o 0. */
+    private fun go(e: Mpv, p: Play, a: Attempt, px: Int) {
+        val live = p.mode == Mode.LIVE; val b = store.settings.buffer; subK = store.settings.subSize
         e.load(a.url, mapOf(
-            "pause" to "no", "start" to if (resumeAt > 0) (resumeAt / 1000.0).toString() else "none", "user-agent" to p.ua, "http-header-fields" to if (p.cookie.isEmpty()) "" else "Cookie: " + p.cookie,
+            "http-proxy" to if (px > 0) "http://127.0.0.1:$px" else "", "sub-scale" to scale(), "pause" to "no", "start" to if (resumeAt > 0) (resumeAt / 1000.0).toString() else "none", "user-agent" to p.ua, "http-header-fields" to if (p.cookie.isEmpty()) "" else "Cookie: " + p.cookie,
             "alang" to store.settings.audioLang, "aid" to "auto", "sid" to if (subsOn) "auto" else "no",
             "cache-pause-initial" to if (b > 0) "yes" else "no", "cache-pause-wait" to if (b > 0) "$b" else "1", "demuxer-readahead-secs" to maxOf(if (live) 10 else 30, b + 5).toString(),
             // Un directo MPEG-TS cortado se reabre por debajo, sin que se note. En HLS no: allí el final de la lista es normal.
@@ -108,7 +121,8 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
         ))
         guard(if (live && (p.urls.size > 1 || !spare.isNullOrEmpty())) 15_000L + b * 1000 else 25_000); ticker()
     }
-    private fun guard(ms: Long) { watch?.cancel(); watch = scope.launch { delay(ms); fail("El servidor tarda demasiado en responder", null) } }
+    private var subK = 0; private fun scale() = (if (subK > 0) subK / 100.0 else 1.0).toString()
+    private fun guard(ms: Long) { watch?.cancel(); watch = scope.launch { delay(ms); code = 0; fail("Tu proveedor tarda demasiado en responder", null) } }
     private fun num(k: String) = mpv?.get(k)?.toDoubleOrNull()
     /** mpv solo avisa del tamaño si cambia: entre dos canales iguales puede no decir nada, y sin tamaño no hay imagen. Se le pregunta hasta saberlo. */
     private fun measure() { if (size != VideoSize.UNKNOWN) return; val w = num("dwidth")?.toInt() ?: return; val h = num("dheight")?.toInt() ?: return; if (w > 0 && h > 0) size = VideoSize(w, h) }
@@ -117,6 +131,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
         tick?.cancel(); tick = scope.launch {
             var saved = System.currentTimeMillis()
             while (isActive) {
+                play?.let { cast.using((it.via?.list ?: it.list).id) }; if (subK != store.settings.subSize) { subK = store.settings.subSize; mpv?.set("sub-scale", scale()) }
                 if (cast.on) { if (started) position = cast.position.let { if (duration > 0) it.coerceIn(0, duration) else it }; if (state == PState.PLAYING) { if (okSince == 0L) okSince = System.currentTimeMillis() else if (System.currentTimeMillis() - okSince > 15_000) tries = 0 } }
                 else if (started) {
                     measure()
@@ -154,12 +169,12 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     private fun sync() { if (started) state = if (paused) PState.PAUSED else PState.PLAYING }
     private fun first() { started = true; error = ""; val p = play ?: return; shown = true; readTracks()
         if (p.mode == Mode.LIVE && p.urls.size > 1) onWorked(p.via?.list ?: p.list, p.urls[ui]) }
-    private fun say(w: String): String { val c = Regex("HTTP error (\\d{3})").find(w)?.groupValues?.get(1); val t = w.lowercase(); return when {
-        c == "404" -> "El servidor no encuentra esta emisión"
-        c == "401" || c == "403" -> "El servidor rechaza la reproducción (HTTP $c). Comprueba el límite de conexiones y el User-Agent"
-        c != null -> "El servidor respondió HTTP $c"
-        "timed out" in t || "timeout" in t -> "El servidor tarda demasiado en responder"
-        "resolve" in t || "refused" in t || "unreachable" in t || "i/o" in t || "loading failed" in t || "failed to open http" in t -> "No hay conexión con el servidor"
+    private fun say(w: String): String { val c = Regex("HTTP error (\\d{3})").find(w)?.groupValues?.get(1)?.toInt() ?: 0; code = c; val t = w.lowercase(); return when {
+        c == 404 -> "Tu proveedor ya no tiene esta emisión"
+        c == 401 || c == 403 -> "Tu proveedor no permite verlo ahora. Quizá ya se esté usando la lista en otro dispositivo"
+        c != 0 -> "Tu proveedor tiene un fallo ahora mismo"
+        "timed out" in t || "timeout" in t -> "Tu proveedor tarda demasiado en responder"
+        "resolve" in t || "refused" in t || "unreachable" in t || "i/o" in t || "loading failed" in t || "failed to open http" in t -> "No se puede conectar con tu proveedor"
         "format" in t || "recogni" in t || "invalid data" in t -> "El formato de esta emisión no es válido"
         else -> "No se pudo reproducir" } }
 
@@ -235,6 +250,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
             "Formato" to if (u.hls) "HLS" else u.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5),
             "Velocidad" to if (speed > 0) String.format(java.util.Locale.GERMANY, "%.1f Mb/s", speed * 8 / 1e6) else "",
             "Emisión alternativa" to p.via?.let { it.ch.n + if (it.list.id != p.list.id) " (${it.list.name})" else "" }.orEmpty(),
+            "Último fallo" to if (code > 0) "HTTP $code" else "", "Conexión" to if ("://" in u.url && cast.route((p.via?.list ?: p.list).id) != null) "WireGuard" else "",
             "Servidor" to if (u.url.startsWith("http", true)) runCatching { java.net.URI(u.url).host }.getOrNull().orEmpty() else "Ninguno, es una descarga", "User-Agent" to p.ua,
         ).filter { it.second.isNotEmpty() }
     }

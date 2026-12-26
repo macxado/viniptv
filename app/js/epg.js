@@ -200,7 +200,7 @@
       return a.then(function () {
         if (g !== gen) return;
         var p = new epg.Parser(F.src.live || [], days);
-        return F.net.stream(u, F.src.ua(pl), function (b) { if (g !== gen) throw new Error('cancelado'); return p.bytes(b); }).then(function () {
+        return F.net.stream(u, pl, function (b) { if (g !== gen) throw new Error('cancelado'); return p.bytes(b); }).then(function () {
           p.end(); n += p.n;
           Object.keys(p.map).forEach(function (k) { if (!m[k]) m[k] = p.map[k]; });
           Object.keys(p.alias).forEach(function (k) { if (!al[k] && p.map[p.alias[k]]) al[k] = p.alias[k]; });

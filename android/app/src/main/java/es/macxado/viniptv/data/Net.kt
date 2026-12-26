@@ -14,10 +14,12 @@ import java.io.InputStream
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 
-class NetError(message: String, val status: Int = 0) : IOException(message)
+open class NetError(message: String, val status: Int = 0) : IOException(message)
 
 /** Vía única a la red, para poder probar la app con un panel inventado. */
 interface Net {
+    /** La misma red por donde va una lista: su WireGuard, si lo tiene. */
+    fun via(list: String): Net = this
     /** Entrega el cuerpo como flujo; [prog] recibe bytes leídos y total (0 si no se sabe). */
     suspend fun <T> stream(url: String, ua: String, prog: ((Long, Long) -> Unit)? = null, read: (InputStream) -> T): T
     /** Un trozo de un archivo, sin descargar el resto. Vacío si el servidor no sabe servir trozos. */
@@ -31,6 +33,8 @@ suspend fun Net.text(url: String, ua: String) = stream(url, ua) { it.readBytes()
 val DEFAULT_UA = if (PC || IOS) "VINIPTV/1.0" else "VINIPTV/1.0 (Android)"
 
 class HttpNet(client: OkHttpClient) : Net {
+    var route: (String) -> OkHttpClient? = { null }; private val made = java.util.concurrent.ConcurrentHashMap<String, Pair<OkHttpClient, HttpNet>>()
+    override fun via(list: String): Net { val c = route(list) ?: return this; return (made[list]?.takeIf { it.first === c } ?: (c to HttpNet(c)).also { made[list] = it }).second }
     private val http = client.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     private val ask = client.newBuilder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private val quick = client.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()

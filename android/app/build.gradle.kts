@@ -23,7 +23,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // Cada app lleva su versión: solo sube la de la que cambia. 2.6.0 → 20600.
-        versionName = "2.15.0"
+        versionName = "2.16.0"
         versionCode = versionName!!.split(".").fold(0) { a, n -> a * 100 + n.toInt() }
         // Servidor de cuentas. Para pruebas: -Pcuenta=http://…
         buildConfigField("String", "CUENTA", "\"" + (findProperty("cuenta") ?: "https://viniptv.macxado.wtf") + "\"")
@@ -55,6 +55,8 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    // El motor de WireGuard es un programa, no una biblioteca: tiene que quedar en disco para poder arrancarlo.
+    packaging { jniLibs.useLegacyPackaging = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -79,6 +81,9 @@ kotlin {
         )
     }
 }
+
+// Sin el motor la app compila igual, pero sin túneles: que no se publique así por descuido.
+tasks.matching { it.name == "assembleRelease" }.configureEach { doFirst { listOf("arm64-v8a", "armeabi-v7a", "x86_64").forEach { check(file("src/main/jniLibs/$it/libviniptv_wg.so").exists()) { "Falta el motor de WireGuard: ejecuta tunel/construir.sh" } } } }
 
 dependencies {
     val bom = platform("androidx.compose:compose-bom:2026.06.01")

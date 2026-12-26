@@ -61,7 +61,7 @@ val SIDE = 860.dp
         AnimatedVisibility(live != null, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
             Column(Modifier.background(color.surfaceContainerLowest)) { Spacer(Modifier.topPadding()); if (live != null) { Preview(m, Modifier); NowBlock(m, now) } }
         }
-        if (live == null) Row(Modifier.topPadding().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { HomeLogo(m) }; ViewIcon(m) }
+        if (live == null) Row(Modifier.topPadding().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { HomeLogo(m) }; LocalSeek.current?.let { RoundIcon(Icons.Rounded.Search, "Buscar", Modifier.padding(end = 8.dp), solid = true, click = it) }; ViewIcon(m) }
         Filters(m, false); Channels(m, now, bottom)
     }
 }
@@ -130,7 +130,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
             if (many) item("@grupos") { Pill("Grupos", false, icon = Icons.Rounded.UnfoldMore) { m.pickGroup(LIVE, gs, m.gid) { m.pickGid(it) } } }
             items(gs, { it.id }) { g -> Pill(g.n, m.gid == g.id, icon = Icons.Rounded.Lock.takeIf { m.src.locked(g.id) }, count = g.c.takeIf { m.gid == g.id }) { m.pickGid(g.id) } }
         }
-        if (wide) ViewIcon(m, Modifier.padding(end = 12.dp))
+        if (wide) ViewIcon(m, Modifier.padding(end = 12.dp)) else if (m.pb.play?.let { it.mode != Mode.VOD } == true) LocalSeek.current?.let { RoundIcon(Icons.Rounded.Search, "Buscar", Modifier.padding(start = 4.dp, end = 12.dp), solid = true, click = it) }
     }
 }
 

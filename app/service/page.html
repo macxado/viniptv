@@ -23,6 +23,9 @@ h1{font-size:34px;line-height:1.12;letter-spacing:-.02em;font-weight:600}
 .f:last-child,.f.end{border:0}
 .f span{display:block;font-size:14px;color:#9c958a}
 .f small{display:block;font-size:14px;line-height:1.35;color:#847e73;margin-top:4px}
+.pick{display:block;width:100%;height:56px;margin:12px 0 6px;border:0;border-radius:14px;background:#2a2622;color:#efe9df;font-family:inherit;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 16px!important}
+textarea{display:block;width:100%;height:92px;border:0;background:none;color:#efe9df;font:14px/1.4 ui-monospace,monospace;outline:0;padding:4px 0;resize:none}
+textarea::placeholder{color:#8f897e}
 input,select{width:100%;min-height:34px;border:0;background:none;color:#efe9df;font-family:inherit;font-size:18px;line-height:1.3;outline:0;padding:2px 0;border-radius:0}
 select{margin-left:-4px;width:calc(100% + 4px)}
 input::placeholder{color:#8f897e}
@@ -50,6 +53,7 @@ button:focus-visible{outline:3px solid #c8a46a;outline-offset:3px}
 <div class="card glass" id="which" hidden><label class="f"><span>Lista</span><select id="id"></select></label></div>
 <div class="seg glass" id="seg"><button type="button" data-t="xtream" aria-pressed="true">Xtream Codes</button><button type="button" data-t="m3u" aria-pressed="false">Lista M3U</button></div>
 <div class="card glass">
+<label class="f"><span>Nombre (opcional)</span><input id="name" placeholder="Mi lista"></label>
 <label class="f x"><span>Servidor</span><input id="server" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="http://servidor:puerto"><small>Admite la dirección completa con get.php.</small></label>
 <label class="f x"><span>Usuario</span><input id="user" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
 <div class="f x end"><label for="pass"><span>Contraseña</span></label><div class="row"><input id="pass" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"><button type="button" id="eye">Mostrar</button></div></div>
@@ -58,10 +62,12 @@ button:focus-visible{outline:3px solid #c8a46a;outline-offset:3px}
 <div class="card glass">
 <label class="f"><span>User-Agent</span><select id="uas"></select></label>
 <label class="f" id="uaf" hidden><span>User-Agent personalizado</span><input id="ua" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
-<label class="f"><span>Nombre (opcional)</span><input id="name" placeholder="Mi lista"></label>
 <label class="f x"><span>Formato de los canales</span><select id="fmt"><option value="">Automático</option><option value="m3u8">HLS (.m3u8)</option><option value="ts">MPEG-TS (.ts)</option></select></label>
 <label class="f"><span>Servidores de reserva (opcional)</span><input id="alt" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="http://otro-servidor:puerto"><small>Separados por comas. Se usan si el principal no responde.</small></label>
 <label class="f"><span>Guía XMLTV (opcional)</span><input id="epgUrl" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="http://…/guia.xml.gz"></label>
+</div>
+<div class="card glass" id="wgc" hidden>
+<div class="f end"><label for="wg"><span>WireGuard (opcional)</span></label><textarea id="wg" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="[Interface]…"></textarea><div class="row"><button type="button" id="wgb" style="padding-left:0">Elegir archivo .conf</button></div><input id="wgf" type="file" hidden><small>Para que la lista vaya por tu VPN.</small></div>
 </div>
 <p class="priv">Los datos se envían sin cifrar por la red local. No uses una wifi pública.</p>
 <div class="go"><button id="go">Enviar a la TV</button></div>
@@ -76,18 +82,21 @@ all('#seg button').forEach(function(b){b.onclick=function(){setType(b.dataset.t)
 $('eye').onclick=function(){var p=$('pass'),s=p.type==='password';p.type=s?'text':'password';this.textContent=s?'Ocultar':'Mostrar'};
 function opt(s,v,t){var o=document.createElement('option');o.value=v;o.textContent=t;s.appendChild(o)}
 function split(v){var m=/^(https?:\/\/.+?)\/(?:get|player_api|xmltv)\.php\?(.*)$/i.exec(v.trim()),q={};if(!m)return false;m[2].split('&').forEach(function(p){var i=p.indexOf('=');try{q[p.slice(0,i)]=decodeURIComponent(p.slice(i+1))}catch(e){}});if(!q.username||!q.password)return false;$('server').value=m[1];$('user').value=q.username;$('pass').value=q.password;return true}
+function solo(l){info.only=true;all('.card,#seg').forEach(function(e){e.hidden=true});$('wgc').hidden=false;$('wg').value='';document.querySelector('h1').textContent='WireGuard';document.querySelector('.sub').textContent='Elige el archivo .conf para «'+l.name+'». Se envía directamente a la TV.';document.querySelector('#wgc small').hidden=true;document.querySelector('#wgc span').textContent='O pega aquí su contenido';var b=$('wgb');b.className='pick';$('wgc').insertBefore(b,$('wgc').firstChild)}
+var wgName='';$('wgb').onclick=function(){$('wgf').click()};$('wgf').onchange=function(){var f=this.files[0];if(!f)return;if(f.size>30000)return say('Este archivo no es de WireGuard.','bad');var r=new FileReader();r.onload=function(){$('wg').value=r.result;wgName=f.name;say('');$('wgb').textContent=f.name};r.readAsText(f);this.value=''};
 $('server').oninput=function(){split(this.value)};
 $('url').onchange=function(){if(!$('id').value&&split(this.value)){this.value='';setType('xtream');say('Dirección de Xtream Codes detectada. Los datos se han completado.')}};
 $('uas').onchange=function(){$('uaf').hidden=this.value!=='*';if(this.value==='*')$('ua').focus()};
 function setUa(v){var k=info.uas.some(function(u){return u[1]===v});$('uas').value=k?v:'*';$('ua').value=k?'':v;$('uaf').hidden=k}
 $('id').onchange=function(){var l=info.lists.filter(function(x){return x.id===$('id').value})[0]||{};
  $('seg').hidden=!!l.id;setType(l.type||'xtream');$('server').value=l.server||'';$('user').value=l.user||'';$('pass').value='';$('url').value='';$('name').value=l.name||'';$('epgUrl').value='';$('fmt').value=l.fmt||'';$('alt').value=l.alt||'';setUa(l.ua||'');
- $('pass').placeholder=l.id?'Vacío: sin cambios':'';$('url').placeholder=l.id?'Vacío: sin cambios':'http://…/lista.m3u';$('epgUrl').placeholder=l.epg?'Vacío: sin cambios':'http://…/guia.xml.gz';document.querySelector('h1').textContent=l.id?'Editar lista':'Añadir una lista'};
+ $('pass').placeholder=l.id?'Vacío: sin cambios':'';$('url').placeholder=l.id?'Vacío: sin cambios':'http://…/lista.m3u';$('wg').value='';wgName='';$('wg').placeholder=l.wg?'Vacío: sin cambios':'[Interface]…';$('epgUrl').placeholder=l.epg?'Vacío: sin cambios':'http://…/guia.xml.gz';document.querySelector('h1').textContent=l.id?'Editar lista':'Añadir una lista'};
 function lists(){var s=$('id'),v=s.value;s.textContent='';opt(s,'','Lista nueva');info.lists.forEach(function(l){opt(s,l.id,'Editar «'+l.name+'»')});s.value=v;if(s.selectedIndex<0)s.value='';$('which').hidden=!info.lists.length}
 function get(p){return fetch(B+p,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status===403?'El código ha caducado. Escanea otra vez el QR de la TV.':'La TV no responde');return r.json()})}
-get('/info').then(function(d){info=d;d.uas.forEach(function(u){opt($('uas'),u[1],u[0])});opt($('uas'),'*','Escribir otro');setUa('');lists();var f=d.lists.filter(function(l){return l.sel})[0];if(f)$('id').value=f.id,$('id').onchange()}).catch(function(e){say(e.message,'bad')});
-$('form').onsubmit=function(e){e.preventDefault();var id=$('id').value,d={type:type,id:id,name:$('name').value,epgUrl:$('epgUrl').value,fmt:$('fmt').value,alt:$('alt').value,ua:$('uas').value==='*'?$('ua').value:$('uas').value};
- if(type==='xtream'){d.server=$('server').value;d.user=$('user').value;d.pass=$('pass').value;if(!d.server||!d.user||(!d.pass&&!id))return say('Escribe el servidor, el usuario y la contraseña.','bad')}
+get('/info').then(function(d){info=d;if(d.only)return solo(d.lists.filter(function(l){return l.sel})[0]);$('wgc').hidden=!d.wire;d.uas.forEach(function(u){opt($('uas'),u[1],u[0])});opt($('uas'),'*','Escribir otro');setUa('');lists();var f=d.lists.filter(function(l){return l.sel})[0];if(f)$('id').value=f.id,$('id').onchange()}).catch(function(e){say(e.message,'bad')});
+$('form').onsubmit=function(e){e.preventDefault();var id=$('id').value,d={type:type,id:id,name:$('name').value,epgUrl:$('epgUrl').value,fmt:$('fmt').value,alt:$('alt').value,ua:$('uas').value==='*'?$('ua').value:$('uas').value,wg:$('wg').value,wgName:wgName};
+ if(info.only){if(!d.wg)return say('Elige el archivo de WireGuard.','bad')}
+ else if(type==='xtream'){d.server=$('server').value;d.user=$('user').value;d.pass=$('pass').value;if(!d.server||!d.user||(!d.pass&&!id))return say('Escribe el servidor, el usuario y la contraseña.','bad')}
  else{d.url=$('url').value;if(!d.url&&!id)return say('Escribe la dirección de la lista.','bad')}
  var b=$('go');b.disabled=true;b.textContent='Enviando…';say('');
  function end(t,c){b.disabled=false;b.textContent='Enviar a la TV';say(t,c)}

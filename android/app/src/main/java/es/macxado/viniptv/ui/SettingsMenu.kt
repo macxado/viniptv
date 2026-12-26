@@ -43,11 +43,11 @@ import es.macxado.viniptv.data.*
 /** Con este ancho, los apartados van a la izquierda y el elegido al lado. Por debajo, cada uno se abre en su página. */
 private val SPLIT = 680.dp
 /** Apartados que van juntos: lo que se ve, quién lo ve, cómo se ve y lo demás. */
-private val BLOCKS = listOf(listOf(Part.LISTS, Part.LIVE, Part.VOD, Part.FOOTBALL, Part.DOWNLOADS), listOf(Part.PROFILES, Part.PARENTAL, Part.ACCOUNT), listOf(Part.PLAYBACK, Part.LOOK), listOf(Part.ABOUT))
-private fun Part.icon(): ImageVector = when (this) { Part.LISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay; Part.LIVE -> Icons.Rounded.LiveTv; Part.VOD -> Icons.Rounded.Movie; Part.FOOTBALL -> Icons.Rounded.SportsSoccer; Part.DOWNLOADS -> Icons.Rounded.Download; Part.PROFILES -> Icons.Rounded.People; Part.PARENTAL -> Icons.Rounded.Lock; Part.ACCOUNT -> Icons.Rounded.Sync; Part.PLAYBACK -> Icons.Rounded.PlayCircle; Part.LOOK -> Icons.Rounded.Palette; Part.ABOUT -> Icons.Rounded.Info }
+private val BLOCKS = listOf(listOf(Part.LISTS, Part.HOME, Part.LIVE, Part.VOD, Part.FOOTBALL, Part.DOWNLOADS), listOf(Part.PROFILES, Part.PARENTAL, Part.ACCOUNT), listOf(Part.PLAYBACK, Part.LOOK), listOf(Part.ABOUT))
+private fun Part.icon(): ImageVector = when (this) { Part.LISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay; Part.HOME -> Icons.Rounded.Home; Part.LIVE -> Icons.Rounded.LiveTv; Part.VOD -> Icons.Rounded.Movie; Part.FOOTBALL -> Icons.Rounded.SportsSoccer; Part.DOWNLOADS -> Icons.Rounded.Download; Part.PROFILES -> Icons.Rounded.People; Part.PARENTAL -> Icons.Rounded.Lock; Part.ACCOUNT -> Icons.Rounded.Sync; Part.PLAYBACK -> Icons.Rounded.PlayCircle; Part.LOOK -> Icons.Rounded.Palette; Part.ABOUT -> Icons.Rounded.Info }
 /** Cómo está, sin tener que entrar. */
 private fun Part.state(m: AppModel): String { val s = m.store.settings; return when (this) {
-    Part.LISTS -> m.store.active?.name.orEmpty(); Part.FOOTBALL -> if (s.football) "" else "Desactivado"; Part.DOWNLOADS -> if (m.dl.all.isEmpty()) "" else bytes(m.dl.used); Part.PROFILES -> if (s.people) s.profile.n else "Desactivados"
+    Part.LISTS -> m.store.active?.name.orEmpty(); Part.HOME -> if (s.home) "" else "Desactivado"; Part.FOOTBALL -> if (s.football) "" else "Desactivado"; Part.DOWNLOADS -> if (m.dl.all.isEmpty()) "" else bytes(m.dl.used); Part.PROFILES -> if (s.people) s.profile.n else "Desactivados"
     Part.PARENTAL -> if (m.guard.on) "Con PIN" else ""; Part.ACCOUNT -> if (m.sync.on) "Conectada" else ""; Part.ABOUT -> if (m.update.found != null) "Actualización" else BuildVersion; else -> "" } }
 
 @Composable private fun Title(m: AppModel) = Row(verticalAlignment = Alignment.CenterVertically) { val s = m.store.settings; Head("Ajustes", Modifier.weight(1f))
@@ -81,9 +81,10 @@ private fun Part.state(m: AppModel): String { val s = m.store.settings; return w
 @Composable fun TvSettings(m: AppModel) { val menu = remember { FocusRequester() }; val body = remember { FocusRequester() }; var inside by remember { mutableStateOf(false) }
     OnBack(inside) { menu.requestFocus() }
     Row(Modifier.fillMaxSize().focusProperties { onEnter = { menu.requestFocus() } }.focusGroup()) {
-        Column(Modifier.width(258.dp).padding(start = 12.dp, top = 24.dp)) { Text("Ajustes", Modifier.padding(start = 14.dp, bottom = 12.dp), style = type.headlineMediumEmphasized)
+        // Los doce caben en 540 dp; con la letra del sistema más grande, el menú se desplaza en vez de aplastar el último.
+        Column(Modifier.width(258.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 12.dp, top = 20.dp, bottom = 16.dp)) { Text("Ajustes", Modifier.padding(start = 14.dp, bottom = 8.dp), style = type.headlineMediumEmphasized)
             Part.entries.forEach { p -> val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState(); val on = p == m.part
-                Row(Modifier.fillMaxWidth().padding(vertical = .5.dp).height(40.dp).glow(f, RoundedCornerShape(12.dp), if (on) color.onSurface.copy(alpha = .09f) else Color.Transparent).then(if (on) Modifier.focusRequester(menu) else Modifier)
+                Row(Modifier.fillMaxWidth().padding(vertical = .5.dp).heightIn(min = 37.dp).glow(f, RoundedCornerShape(12.dp), if (on) color.onSurface.copy(alpha = .09f) else Color.Transparent).then(if (on) Modifier.focusRequester(menu) else Modifier)
                     .onFocusChanged { if (it.isFocused) m.part = p }.focusProperties { right = body; if (p == Part.entries.first()) up = FocusRequester.Cancel; if (p == Part.entries.last()) down = FocusRequester.Cancel }
                     .semantics { selected = on }.clickable(src, null, role = Role.Tab) { runCatching { body.requestFocus() } }.padding(horizontal = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     Icon(p.icon(), null, Modifier.size(20.dp), tint = if (f || on) color.onSurface else color.onSurfaceVariant); Line(p.label, if (f || on) type.titleSmallEmphasized else type.titleSmall, if (f || on) color.onSurface else color.secondary) } } }

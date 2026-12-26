@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -154,7 +155,7 @@ fun keyCount(s: Settings) = KEYS.count { it.get(s).isNotEmpty() }
     fun check() { busy = true; scope.launch { val r = coroutineScope { KEYS.indices.map { i -> async { val k = v[i]; if (k.isEmpty()) "" else m.extra.check(i, k) } }.awaitAll() }
         r.forEachIndexed { i, e -> val refused = e.startsWith("El servicio no acepta"); say[i] = if (v[i].isEmpty()) "" else e.ifEmpty { OK }; if (!refused) m.store.update { KEYS[i].put(it, v[i]) } }
         busy = false; m.say(if (r.all { it.isEmpty() }) (if (v.all { it.isEmpty() }) "Sin claves" else "Claves guardadas") else "Revisa las claves") } }
-    fun help() { m.sheet = Sheet("Cómo conseguir las claves", listOf("TMDB" to "https://www.themoviedb.org/settings/api", "OMDb" to "https://www.omdbapi.com/apikey.aspx", "OpenSubtitles" to "https://www.opensubtitles.com/consumers").let { l -> if (tv) listOf(Option("Cerrar", main = true)) else l.map { (n, u) -> Option("Abrir $n") { if (!m.host.open(u)) m.say("No hay ningún navegador instalado") } } },
+    fun help() { m.sheet = Sheet("Cómo conseguir las claves", listOf("TMDB" to "https://www.themoviedb.org/settings/api", "OMDb" to "https://www.omdbapi.com/apikey.aspx", "OpenSubtitles" to "https://www.opensubtitles.com/consumers").let { l -> if (tv) listOf(Option("Cerrar", main = true)) else l.map { (n, u) -> Option("Abrir $n", icon = Icons.Rounded.Language) { if (!m.host.open(u)) m.say("No hay ningún navegador instalado") } } },
         body = "Son gratuitas y personales.\n\n• TMDB: crea una cuenta en themoviedb.org y pide la clave en Ajustes › API.\n• OMDb: pídela en omdbapi.com. Llega por correo y se activa con su enlace.\n• OpenSubtitles: crea una cuenta en opensubtitles.com y añade una aplicación en API consumers." + if (tv && m.sync.on) "\n\nMás cómodo: escríbelas en viniptv.macxado.wtf y llegan solas a esta TV." else "") }
     Column(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.page()).topPadding().padding(top = if (tv) 14.dp else 0.dp, start = if (tv) 28.dp else 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { if (!tv) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", Modifier.padding(start = 8.dp)) { m.back() }; Head("Claves de API", Modifier.weight(1f)) }
@@ -206,6 +207,6 @@ fun Detail.with(i: Info?): Detail = if (i == null) this else copy(plot = plot.if
         LazyRow(Modifier.bleed(20.dp, if (tv) 40.dp else 20.dp).sideways(ls), ls, contentPadding = PaddingValues(20.dp, if (tv) 6.dp else 0.dp, if (tv) 40.dp else 20.dp, if (tv) 6.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp)) { itemsIndexed(s.items, { _, x -> x.id }) { i, x ->
             Row(verticalAlignment = Alignment.Top) {
                 if (s.ranked) Text("${i + 1}", Modifier.padding(end = 6.dp, top = w * 1.5f - (if (tv) 58.dp else 64.dp)).semantics { contentDescription = "Puesto ${i + 1}" }, color.onSurfaceVariant, style = type.displayMediumEmphasized.copy(fontFeatureSettings = TNUM))
-                PosterCard(x, m.isFav(kind, x), st.last == s.title + x.id, { m.sheet = Sheet(x.n, listOf(Option(if (m.isFav(kind, x)) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(kind, x) })) }, Modifier.width(w).then(if (i == 0) first else Modifier), res = m.res(x)) { st.last = s.title + x.id; m.openInfo(kind, x) }
+                PosterCard(x, m.isFav(kind, x), st.last == s.title + x.id, { m.sheet = Sheet(x.n, listOf(Option(if (m.isFav(kind, x)) "Quitar de favoritos" else "Añadir a favoritos", icon = if (m.isFav(kind, x)) Icons.Rounded.Star else Icons.Rounded.StarBorder) { m.toggleFav(kind, x) })) }, Modifier.width(w).then(if (i == 0) first else Modifier), res = m.res(x)) { st.last = s.title + x.id; m.openInfo(kind, x) }
             } } } }
 }

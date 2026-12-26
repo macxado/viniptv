@@ -53,8 +53,8 @@ class PlaybackTest {
     @Test fun otroFormato() = player { pb -> val ok = CopyOnWriteArrayList<Attempt>(); on { pb.onWorked = { _, a -> ok += a }; pb.start(play(Mode.LIVE, "no-existe.m3u8", "vivo.ts")) }
         until("la segunda dirección") { pb.state == PState.PLAYING && pb.frame != null }; assertEquals("$base/vivo.ts", ok.single().url) }
 
-    @Test fun noExiste() = player { pb -> on { pb.start(play(Mode.VOD, "no-existe.mkv")) }; until("aviso") { pb.state == PState.ERROR }; on { assertEquals("El servidor no encuentra esta emisión", pb.error); assertFalse(pb.shown) } }
-    @Test fun rechazada() = player { pb -> on { pb.start(play(Mode.VOD, "prohibido.mkv")) }; until("aviso") { pb.state == PState.ERROR }; on { assertTrue(pb.error, "403" in pb.error) } }
+    @Test fun noExiste() = player { pb -> on { pb.start(play(Mode.VOD, "no-existe.mkv")) }; until("aviso") { pb.state == PState.ERROR }; on { assertEquals("Tu proveedor ya no tiene esta emisión", pb.error); assertFalse(pb.shown) } }
+    @Test fun rechazada() = player { pb -> on { pb.start(play(Mode.VOD, "prohibido.mkv")) }; until("aviso") { pb.state == PState.ERROR }; on { assertTrue(pb.error, "no permite verlo ahora" in pb.error); assertTrue(("Último fallo" to "HTTP 403") in pb.facts()) } }
 
     /** Un directo que el servidor corta: tiene que seguir solo. */
     @Test fun corte() = player { pb -> cuts.set(0); on { pb.start(play(Mode.LIVE, "corta.ts")) }; until("imagen") { pb.state == PState.PLAYING }

@@ -6,7 +6,7 @@ plugins {
 }
 
 // Cada app lleva su versión: solo sube la de la que cambia. La lee también herramientas/instalador.sh.
-val appVersion = "2.15.0"
+val appVersion = "2.16.0"
 val android = file("../android/app")
 val cuenta = (findProperty("cuenta") ?: "https://viniptv.macxado.wtf").toString()
 val receptor = (findProperty("receptor") ?: "").toString()

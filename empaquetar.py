@@ -7,8 +7,8 @@ from notas import MAX, notas
 R = os.path.dirname(os.path.abspath(__file__)); A = os.path.join(R, 'app'); fallos = []
 leer = lambda p: open(p, encoding='utf-8').read()
 
-# El servicio va en un solo archivo: la página del móvil se incrusta dentro
-svc = leer(A + '/service/src.js').replace("'__PAGE__'", json.dumps(leer(A + '/service/page.html')))
+# El servicio va en un solo archivo: la página del móvil y el motor de WireGuard se incrustan dentro
+svc = leer(A + '/service/src.js').replace("'__PAGE__'", json.dumps(leer(A + '/service/page.html'))).replace('/*__WG__*/', leer(A + '/service/wg.js'))
 
 # 1. JavaScript ES5: la TV de 2017 lleva Chromium 47
 js = {'js/' + f: leer(A + '/js/' + f) for f in sorted(os.listdir(A + '/js')) if f.endswith('.js')}; js['service/service.js'] = svc

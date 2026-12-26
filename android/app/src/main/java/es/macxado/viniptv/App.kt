@@ -29,12 +29,14 @@ class App : Application(), SingletonImageLoader.Factory {
     val bell by lazy { Bell(File(filesDir, "datos"), HttpNet(http), Ringer(this), MainScope()) }
     /** Ha llegado la hora de un partido. Con la app a la vista en una TV, donde los avisos del sistema no se ven, lo dice ella. */
     fun ring() { val l = bell.ring(); if (l.isEmpty()) return; bell.ringer?.look(); if (made.isInitialized() && !model.away && (model.tv || bell.ringer?.allowed == false)) model.kickoff(l) else l.forEach { bell.ringer?.show(it) } }
-    private val made = lazy { AppModel(Host(this), File(filesDir, "datos"), http, bell = bell).also { m -> m.boot()
+    private val made = lazy { AppModel(Host(this), File(filesDir, "datos"), http, bell = bell).also { m -> m.boot(); shelf(m)
         m.scope.launch { snapshotFlow { val c = m.pb.cast.dev; Triple(c?.name, m.pb.play?.let { it.vod?.title ?: it.name }?.takeIf { c != null }, m.pb.state == PState.PAUSED) }.distinctUntilChanged().drop(1).collect { (d, p, _) -> CastService.sync(this@App, d != null && p != null) } }
         m.scope.launch { snapshotFlow { m.dl.pending && (m.dl.run != null || !m.dl.stuck) }.distinctUntilChanged().collectLatest { on -> if (!on) kotlinx.coroutines.delay(1500); DownloadService.sync(this@App, on) } } } }
     val model by made
-    // Los logos vienen del mismo proveedor: van con el mismo User-Agent.
+    /** «Continuar viendo» en la pantalla de inicio de Android TV. */
+    fun shelf(m: AppModel) { if (m.host.isTv) m.scope.launch { es.macxado.viniptv.sys.TvHome(this@App, m).watch() } }
+    // Los logos vienen del mismo proveedor: van con el mismo User-Agent y por el mismo WireGuard.
     override fun newImageLoader(context: coil3.PlatformContext) = ImageLoader.Builder(context).crossfade(true).components {
-        add(OkHttpNetworkFetcherFactory(callFactory = { http.newBuilder().addInterceptor { c -> c.proceed(c.request().newBuilder().header("User-Agent", if (c.request().url.host.endsWith("wikimedia.org")) DEFAULT_UA else model.src.ua(model.src.playlist)).build()) }.build() }))
+        add(OkHttpNetworkFetcherFactory(callFactory = { okhttp3.Call.Factory { r -> (model.wires.image(r.url, model.src.playlist?.id) ?: http).newCall(r.newBuilder().header("User-Agent", if (r.url.host.endsWith("wikimedia.org")) DEFAULT_UA else model.src.ua(model.src.playlist)).build()) } }))
     }.build()
 }

@@ -104,6 +104,8 @@ class Host(val dir: File) {
     val packageEnd = "-windows.exe"
     val cache get() = dir
     val metered get() = false
+    /** Motor de los túneles WireGuard (`android/tunel/`): va junto a mpv. En las pruebas, el de Linux. */
+    val tunnel: File? = (System.getProperty("viniptv.tunel")?.let(::File) ?: System.getProperty("viniptv.mpv")?.let { File(it, "viniptv-wg.exe") })?.absoluteFile?.takeIf { it.exists() }
     /** Abrirse al encender el dispositivo: solo en Android TV. */
     val boot: Boot? = null
     val ringer: Ringer? = Ringer()
@@ -116,10 +118,15 @@ class Host(val dir: File) {
 /** App de escritorio, con ratón y teclado. */
 const val PC = true
 const val IOS = false
-const val ENGINE = "Reproducción con mpv y FFmpeg (GPL)."
+const val ENGINE = "Reproducción con mpv y FFmpeg (GPL). Túneles con wireguard-go (MIT) y gVisor (Apache 2.0), a partir de VesperTV (GPL-3.0). WireGuard es una marca registrada de Jason A. Donenfeld."
 const val BLURS = true
 const val GPU = "Tarjeta gráfica"
 val OWN_COLOR = WINDOWS
+
+/** El explorador de archivos de Windows. */
+@Composable fun rememberOpen(fail: (String) -> Unit, done: (String, String) -> Unit): (() -> Unit)? { val w = LocalWin.current; val put by rememberUpdatedState(done); val say by rememberUpdatedState(fail); val sc = rememberCoroutineScope()
+    return { sc.launch { val d = java.awt.FileDialog(w as? java.awt.Frame, "Elige el archivo de WireGuard", java.awt.FileDialog.LOAD); d.isVisible = true; val f = d.files.firstOrNull(); d.dispose(); if (f != null) readOpen(f, { say(it) }) { n, t -> put(n, t) } } } }
+internal fun readOpen(f: File, fail: (String) -> Unit, done: (String, String) -> Unit) { if (f.length() > 65_536) return fail("Este archivo no es de WireGuard."); val t = runCatching { f.readText() }.getOrNull() ?: return fail("No se pudo leer el archivo."); done(f.name, t) }
 
 private fun res(p: String) = Host::class.java.getResourceAsStream("/$p")!!.readBytes()
 /** Un archivo por grosor, sacados de geist.ttf con fontTools: no todo Windows sabe usar una letra variable y la engordaría a mano. */

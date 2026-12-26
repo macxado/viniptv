@@ -2,7 +2,7 @@
 window.F = window.F || {};
 (function (F) {
   'use strict';
-  F.VERSION = '2.15.0';
+  F.VERSION = '2.16.0';
 
   F.el = function (tag, cls, text) {
     var e = document.createElement(tag);
@@ -97,7 +97,7 @@ window.F = window.F || {};
   F.log = function (what, e) {
     var m = e ? (e.name && e.name !== 'Error' ? e.name + ': ' : '') + (e.message || e) : '';
     /* Nunca se guardan credenciales en el registro. */
-    var s = (what + (m ? ' — ' + m : '')).replace(/(username|password|api_key|apikey)=[^&\s]*/gi, '$1=…').replace(/\/(live|movie|series|timeshift)\/[^\/\s]+\/[^\/\s]+\//g, '/$1/…/…/').replace(/(https?:\/\/[^\/\s]+)\/[^\/\s]+\/[^\/\s]+\/(\d+)/g, '$1/…/…/$2');
+    var s = (what + (m ? ' — ' + m : '')).replace(/(username|password|api_key|apikey)=[^&\s]*/gi, '$1=…').replace(/\/(live|movie|series|timeshift)\/[^\/\s]+\/[^\/\s]+\//g, '/$1/…/…/').replace(/http:\/\/127\.0\.0\.1:\d+\/\S*/g, 'WireGuard').replace(/(https?:\/\/[^\/\s]+)\/[^\/\s]+\/[^\/\s]+\/(\d+)/g, '$1/…/…/$2');
     lines.push(F.time(Date.now()) + '  ' + s);
     if (lines.length > 60) lines.shift();
     if (window.console) console.log('[viniptv] ' + s);

@@ -67,7 +67,7 @@ class WideShots : Shots() {
     @Test fun tabletFicha() = shot("21-tablet-ficha", demoModel(app), TABLET) { halfway(); pages += Page.Info(SERIES, kotlinx.coroutines.runBlocking { src.vodItems(SERIES, "50") }[0]) }
     @Test fun reproductor() = shot("22-reproductor", demoModel(app), LAND, ticks = 22) { watch(0, true) }
     @Test fun reproductorPeli() = shot("23-reproductor-peli", demoModel(app), LAND, ticks = 22) { val x = kotlinx.coroutines.runBlocking { src.vodItems(MOVIE, "30") }[0]; pb.fake(Play(Mode.VOD, src.playlist!!, x.n, x.l, listOf(Attempt("u")), "", vod = VodPlay(x.id, x.n, "2024 · Drama", MOVIE, x)), PState.PAUSED, 2_520_000, 6_840_000); full = true }
-    @Test fun reproductorError() = shot("24-reproductor-error", demoModel(app), LAND, ticks = 22) { watch(0, true, PState.ERROR, "El servidor rechaza la reproducción (HTTP 403). Comprueba el límite de conexiones y el User-Agent") }
+    @Test fun reproductorError() = shot("24-reproductor-error", demoModel(app), LAND, ticks = 22) { watch(0, true, PState.ERROR, "Tu proveedor no permite verlo ahora. Quizá ya se esté usando la lista en otro dispositivo") }
     @Test fun bienvenidaApaisada() = shot("25-bienvenida-tablet", demoModel(app, list = null), TABLET)
 }
 class LibraryShots : Shots() {

@@ -17,6 +17,9 @@
     <!-- Avisos de partidos a la hora justa, sin tener la app abierta. Desde Android 13 basta el segundo, que no hay que pedir. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- «Continuar viendo» en la pantalla de inicio de Android TV. En un móvil no existen y no se piden. -->
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <!-- El mismo APK sirve para móvil, tablet y Android TV. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />

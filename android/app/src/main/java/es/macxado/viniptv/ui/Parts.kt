@@ -56,6 +56,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.transformations
 import coil3.compose.AsyncImagePainter
+import es.macxado.viniptv.Option
 import es.macxado.viniptv.Sheet
 import es.macxado.viniptv.data.Channel
 import es.macxado.viniptv.data.initials
@@ -86,14 +87,14 @@ val LocalTv = staticCompositionLocalOf { false }
 @Composable private fun ink() = if (LocalTv.current) null else LocalIndication.current
 
 /** Botón con texto. En la tele, contorno que se llena al enfocarlo. */
-@Composable fun Act(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, big: Boolean = false, soft: Boolean = false, enabled: Boolean = true, left: Boolean = false, click: () -> Unit) {
+@Composable fun Act(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, big: Boolean = false, soft: Boolean = false, enabled: Boolean = true, left: Boolean = false, danger: Boolean = false, click: () -> Unit) {
     val body: @Composable RowScope.() -> Unit = { if (icon != null) { Icon(icon, null, Modifier.size(if (big) 26.dp else 18.dp)); Spacer(Modifier.width(if (left) 16.dp else 8.dp)) }; Text(text, style = if (big) type.titleMediumEmphasized else type.labelLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis); if (left) Spacer(Modifier.weight(1f)) }
     if (LocalTv.current) {
         val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState(); val sh = RoundedCornerShape(12.dp)
-        Lit(f, true) { Row(modifier.heightIn(min = 46.dp).clip(sh).background(focusFill(f)).border(1.dp, if (f) Color.Transparent else color.outline, sh).clickable(src, null, enabled, role = Role.Button, onClick = click).padding(horizontal = 20.dp).alpha(if (enabled) 1f else .45f), Arrangement.Center, Alignment.CenterVertically, body) }
+        Lit(f, true) { Row(modifier.heightIn(min = 46.dp).clip(sh).background(focusFill(f)).border(1.dp, if (f) Color.Transparent else color.outline, sh).clickable(src, null, enabled, role = Role.Button, onClick = click).padding(horizontal = 20.dp).alpha(if (enabled) 1f else .45f), Arrangement.Center, Alignment.CenterVertically) { if (danger && !f) CompositionLocalProvider(LocalContentColor provides color.error) { body() } else body() } }
     } else {
         val h = if (big) 56.dp else 40.dp; val mod = modifier.heightIn(min = if (big) 56.dp else 48.dp)
-        if (soft) FilledTonalButton(click, shapes = ButtonDefaults.shapesFor(h), modifier = mod, enabled = enabled, contentPadding = ButtonDefaults.contentPaddingFor(h), content = body)
+        if (soft) FilledTonalButton(click, shapes = ButtonDefaults.shapesFor(h), modifier = mod, enabled = enabled, contentPadding = ButtonDefaults.contentPaddingFor(h)) { if (danger) CompositionLocalProvider(LocalContentColor provides color.error) { body() } else body() }
         else Button(click, shapes = ButtonDefaults.shapesFor(h), modifier = mod, enabled = enabled, contentPadding = ButtonDefaults.contentPaddingFor(h), content = body)
     }
 }
@@ -190,10 +191,10 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
     else IconButton(click, shapes = IconButtonDefaults.shapes(), modifier.size(size), enabled) { Icon(icon, label, tint = if (tint == Color.Unspecified) LocalContentColor.current else tint) }
 
 /** Fila de lista: una tarjeta, igual en todos los temas. */
-@Composable fun ItemRow(modifier: Modifier = Modifier, on: Boolean = false, hold: (() -> Unit)? = null, holdLabel: String? = null, click: () -> Unit, content: @Composable RowScope.() -> Unit) {
+@Composable fun ItemRow(modifier: Modifier = Modifier, on: Boolean = false, hold: (() -> Unit)? = null, holdLabel: String? = null, /** En un panel, con su propio fondo: el de la lista no se distingue del panel. */ solid: Boolean = false, click: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val h = LocalHapticFeedback.current; val b = brand; val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc
-    val base = if (tv) modifier.padding(vertical = 2.dp).glow(lit, RoundedCornerShape(12.dp), if (LocalPane.current) Color.Transparent else if (on) color.surfaceContainerHighest else b.cell)
-        else modifier.padding(horizontal = 16.dp, vertical = 3.dp).clip(MaterialTheme.shapes.large).background(if (on) b.cellNow else b.cell).then(if (on && b.glass) Modifier.border(edge(), MaterialTheme.shapes.large) else Modifier)
+    val base = if (tv) modifier.padding(vertical = 2.dp).glow(lit, RoundedCornerShape(12.dp), if (solid) color.onSurface.copy(alpha = if (on) .14f else .07f) else if (LocalPane.current) Color.Transparent else if (on) color.surfaceContainerHighest else b.cell)
+        else modifier.padding(horizontal = if (solid) 24.dp else 16.dp, vertical = 3.dp).clip(MaterialTheme.shapes.large).background(if (solid && !b.glass) color.onSurface.copy(alpha = if (on) .14f else .07f) else if (on) b.cellNow else b.cell).then(if (solid && on && !b.glass) Modifier.border(2.dp, color.primary, MaterialTheme.shapes.large) else Modifier).then(if (on && b.glass) Modifier.border(edge(), MaterialTheme.shapes.large) else Modifier)
     Lit(lit) { Row(base.menu(hold).combinedClickable(src, ink(), onLongClickLabel = holdLabel, onLongClick = hold?.let { { h.performHapticFeedback(HapticFeedbackType.LongPress); it() } }, onClick = click).fillMaxWidth().heightIn(min = if (tv) 48.dp else 56.dp).padding(horizontal = if (tv) 14.dp else 12.dp, vertical = if (tv) 7.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), content = content) }
 }
@@ -216,8 +217,11 @@ val LocalClock = staticCompositionLocalOf<Long?> { null }
 
 /** Con la barra de estado oculta, los diálogos son otra ventana y hay que ocultarla también en ellos. */
 val LocalNoBar = staticCompositionLocalOf { false }
+/** Una acción de un panel, como botón. La principal, en el móvil, más grande y rellena. */
+@Composable fun Deed(o: Option, modifier: Modifier = Modifier, click: () -> Unit) = Act(o.label + if (o.value.isEmpty()) "" else "  ·  " + o.value, modifier.fillMaxWidth(), o.icon, big = o.main && !LocalTv.current, soft = !o.main, danger = o.danger, click = click)
 /** Contenido de la hoja: elegir, confirmar, detalles del programa y datos técnicos. El marco (hoja inferior o panel) lo pone cada sistema en sys/. */
-@Composable fun SheetBody(s: Sheet, close: () -> Unit) = LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+@Composable fun SheetBody(s: Sheet, close: () -> Unit) { var at by remember { mutableIntStateOf(s.options.indexOfFirst { it.on }) }
+    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp)) {
             Text(s.title, style = type.headlineSmallEmphasized)
@@ -225,14 +229,20 @@ val LocalNoBar = staticCompositionLocalOf { false }
             if (s.body.isNotEmpty()) Text(rich(s.body), style = type.bodyLarge, color = color.secondary, modifier = Modifier.padding(top = 14.dp).widthIn(max = 560.dp))
         }
     }
+    s.demo?.let { d -> item { Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 12.dp), Alignment.Center) { Box(Modifier.widthIn(max = 380.dp)) { d(at.coerceAtLeast(0)) } } } }
     items(s.facts) { (k, v) -> Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 9.dp), Arrangement.spacedBy(20.dp)) {
         Text(k, style = type.bodyMedium, color = color.onSurfaceVariant, modifier = Modifier.width(128.dp)); Text(v, style = type.bodyMedium.copy(fontFeatureSettings = TNUM), modifier = Modifier.weight(1f)) } }
-    items(s.options) { o ->
-        Row((if (o.on && brand.glass) Modifier.padding(horizontal = 12.dp).clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = if (brand.dark) .16f else .6f)).border(edge(), MaterialTheme.shapes.large) else Modifier.padding(horizontal = 12.dp)).fillMaxWidth().clickable { close(); o.act() }.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(o.label, style = if (o.on || o.main) type.titleMediumEmphasized else type.titleMedium, color = if (o.danger) color.error else color.onSurface, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (o.value.isNotEmpty()) Line(o.value, type.bodyMedium.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.padding(start = 16.dp).widthIn(max = 170.dp))
-            if (o.on) Icon(Icons.Rounded.Check, "Elegido", Modifier.padding(start = 12.dp).size(22.dp))
+    if (s.deeds) item { Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp).widthIn(max = 560.dp), Arrangement.spacedBy(8.dp)) { s.options.forEach { o -> Deed(o) { close(); o.act() } } } }
+    else if (s.grid) item { Box(Modifier.padding(top = 8.dp)) { TileGrid(s.options, 24.dp) { o -> close(); o.act() } } }
+    else if (s.demo != null) item { TileGrid(s.options.mapIndexed { i, o -> o.copy(on = i == at) }, 24.dp) { o -> at = s.options.indexOfFirst { it.label == o.label }; o.act() } }
+    else items(s.options) { o -> val on = o.on
+        ItemRow(on = on, solid = true, click = { close(); o.act() }) { if (o.icon != null) Icon(o.icon, null, Modifier.size(22.dp))
+            Text(o.label, style = if (on || o.main) type.titleMediumEmphasized else type.titleMedium, color = if (o.danger) color.error else color.onSurface, modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (o.value.isNotEmpty()) Line(o.value, type.bodyMedium.copy(fontFeatureSettings = TNUM), color.onSurfaceVariant, Modifier.widthIn(max = 170.dp))
+            if (on) Icon(Icons.Rounded.Check, "Elegido", Modifier.size(22.dp))
         }
+    }
+    if (s.demo != null) item { Act("Listo", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp).fillMaxWidth(), big = true, click = close) }
     }
 }
 @Composable fun Head(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = if (LocalTv.current) type.headlineMediumEmphasized else type.headlineLargeEmphasized)

@@ -34,7 +34,10 @@ class CastError(msg: String) : IOException(msg)
 class CastItem(val path: String, val type: String, val hls: String? = null, val cut: Cutter? = null)
 
 class CastServer(http: OkHttpClient, private val dir: File, private val lang: () -> String, private val sound: (String) -> Unit = {}) {
-    private val http = http.newBuilder().readTimeout(20, TimeUnit.SECONDS).addInterceptor { c -> c.request().tag(File::class.java)?.let { disk(it, c.request()) } ?: c.proceed(c.request()) }.build()
+    private fun dress(c: OkHttpClient) = c.newBuilder().readTimeout(20, TimeUnit.SECONDS).addInterceptor { c -> c.request().tag(File::class.java)?.let { disk(it, c.request()) } ?: c.proceed(c.request()) }.build()
+    private val http = dress(http)
+    /** Por donde va la lista de la emisión en curso. */
+    @Volatile private var web = this.http
     /** Descarga de este dispositivo que se está transmitiendo. Es el único archivo que se puede pedir. */
     @Volatile private var local = ""
     private val key = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -61,8 +64,8 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
     fun path(u: String) = "/$key/u/${id(u)}"
 
     /** Prepara una emisión. [at] y [dur] solo cuentan en un archivo MPEG-TS, donde el punto de entrada se calcula por tamaño. */
-    suspend fun open(a: Attempt, ua: String, cookie: String, live: Boolean, at: Long = 0, dur: Long = 0): CastItem = withContext(Dispatchers.IO) {
-        reset(); this@CastServer.ua = ua; this@CastServer.cookie = cookie; local = if (a.url.startsWith("http", true)) "" else a.url; val t = turn
+    suspend fun open(a: Attempt, ua: String, cookie: String, live: Boolean, at: Long = 0, dur: Long = 0, via: OkHttpClient? = null): CastItem = withContext(Dispatchers.IO) {
+        reset(); web = via?.let(::dress) ?: http; this@CastServer.ua = ua; this@CastServer.cookie = cookie; local = if (a.url.startsWith("http", true)) "" else a.url; val t = turn
         if (a.hls) return@withContext list(a.url)
         if (live) return@withContext cut(a.url, true, 0, 0, t)
         val head = ByteArray(512); var n = 0; var kind = ""; var where = a.url
@@ -100,8 +103,8 @@ class CastServer(http: OkHttpClient, private val dir: File, private val lang: ()
     private fun get(u: String, range: String?) = ask(u, range).second
     private fun ask(u: String, range: String?): Pair<Call, Response> {
         val q = try { (if (local.isNotEmpty() && u == local) File(u).let { Request.Builder().url("http://descarga/video." + it.extension).tag(File::class.java, it) } else Request.Builder().url(u)).header("User-Agent", ua).apply { if (cookie.isNotEmpty()) header("Cookie", cookie); if (range != null) { header("Range", range); header("Accept-Encoding", "identity") } }.build() } catch (e: IllegalArgumentException) { throw CastError("La dirección de esta emisión no es válida") }
-        val c = http.newCall(q); calls += c
-        val r = try { c.execute() } catch (e: IOException) { calls -= c; if (c.isCanceled()) throw e; throw fail(if (e is SocketTimeoutException) "El servidor tarda demasiado en responder" else "No hay conexión con el servidor") }
+        val c = web.newCall(q); calls += c
+        val r = try { c.execute() } catch (e: IOException) { calls -= c; if (c.isCanceled()) throw e; throw fail(if (e is WireDown) e.message!! else if (e is SocketTimeoutException) "El servidor tarda demasiado en responder" else "No hay conexión con el servidor") }
         if (r.isSuccessful) return c to r
         r.close(); calls -= c
         throw fail(when (r.code) { 404 -> "El servidor no encuentra esta emisión"; 401, 403 -> "El servidor rechaza la reproducción (HTTP ${r.code}). Comprueba el límite de conexiones y el User-Agent"; else -> "El servidor respondió HTTP ${r.code}" })

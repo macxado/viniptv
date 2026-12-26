@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.15.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.15.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.15.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.16.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.16.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.16.0-windows.exe` |
 
 ## Características
 
@@ -29,14 +29,20 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Cambio rápido de lista pulsando el logo, con su nombre al lado si se quiere.
 - User-Agent general o distinto para cada lista.
 - Grupos a medida: ocultar varios a la vez, cambiarles el nombre y ordenarlos.
-- Favoritos y canales recientes.
+- **WireGuard en cada lista:** con el archivo de tu proveedor de VPN, todo lo de esa lista va por el túnel y lo demás sigue por la conexión de siempre. En la TV, el archivo se envía desde el móvil.
+- Favoritos, en el orden que se quiera, y canales recientes.
 - Fecha de caducidad y conexiones en uso de cada lista Xtream.
+
+### Inicio
+
+- Pantalla opcional con lo que se dejó a medias, los canales favoritos y su programa, los partidos de hoy y lo último añadido a la lista. Se activa en Ajustes › Inicio.
+- En Android TV, lo que se deja a medias sale también en la pantalla de inicio de la TV.
 
 ### Directo y guía
 
 - Tres vistas: guía por horas, lista y cuadrícula con los logos en grande, con vista previa del canal.
 - **TV a la carta:** si el proveedor guarda la emisión, una sección con los canales por categorías, en lista o en cuadrícula, y los programas de cada día con su horario. También el actual desde el principio. Al terminar uno, sigue el siguiente.
-- Ficha de cada programa.
+- Ficha de cada programa y aviso cuando empiece.
 - Resolución y fotogramas por segundo a la vista.
 - Logos de canal sin fondo, con las letras adaptadas al modo claro u oscuro para que siempre se lean.
 - Ajuste horario de la guía y reloj de 12 o 24 horas.
@@ -53,7 +59,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 ### Películas y series
 
 - Ficha con sinopsis, reparto, tráiler y calidad: resolución, HDR, códec, audio y subtítulos.
-- «Continuar viendo», episodios encadenados y sinopsis de cada episodio.
+- «Continuar viendo», episodios encadenados, sinopsis de cada episodio y marcas de visto para títulos, episodios y temporadas.
 - Con claves propias y gratuitas de TMDB, OMDb y OpenSubtitles: imágenes, fotos del reparto, notas de IMDb y Rotten Tomatoes, «Top 10 de hoy», «Porque has visto…» y subtítulos de internet. Son opcionales.
 - **Descargas** de películas, episodios y temporadas en Android y Windows, para verlas sin conexión. Se pausan, se retoman donde quedaron y se eliminan desde la app.
 - Carátulas grandes, pequeñas o en lista. En la TV, las categorías se abren a la izquierda, como los grupos de Directo.
@@ -64,7 +70,8 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Reconexión automática y direcciones de reserva de cada lista.
 - Emisión alternativa: si un canal falla, se busca el mismo en otra calidad o en otra lista.
 - HLS o MPEG-TS, a elegir o automático, y búfer ajustable contra cortes.
-- Idioma de audio y subtítulos preferidos.
+- Idioma de audio y subtítulos preferidos, y tamaño de los subtítulos.
+- Temporizador para parar la reproducción a una hora o al terminar.
 - Ventana flotante en Android y Windows.
 - En Android TV, la app puede abrirse sola al encender la TV.
 - **Chromecast** desde el móvil, la tablet y el ordenador.
@@ -94,6 +101,8 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 | Control parental con PIN y perfil infantil | ✓ | ✓ | ✓ | ✓ |
 | Datos de TMDB, notas y subtítulos de internet | ✓ | ✓ | ✓ | ✓ |
 | Programas de días anteriores | ✓ | ✓ | ✓ | ✓ |
+| WireGuard en cada lista | ✓ | ✓ | ✓ | ✓ |
+| Pantalla de Inicio y temporizador | ✓ | ✓ | ✓ | ✓ |
 | Fútbol: partidos del día y su canal | ✓ | ✓ | ✓ | ✓ |
 | Fútbol: fichas de clubes y jugadores | ✓ | ✓ | ✓ | ✓ |
 | Descargas para ver sin conexión | – | ✓ | ✓ | ✓ |
@@ -172,6 +181,6 @@ El sistema visual está en `DESIGN.md` y las reglas de cada app, en su `CLAUDE.m
 
 VINIPTV es software libre con licencia [GNU GPL versión 3](LICENSE). Copyright © 2026 macxado. Se distribuye sin ninguna garantía.
 
-Incluye la tipografía Geist (SIL OFL 1.1, `app/fonts/OFL.txt`) y pako (MIT, `app/js/lib/pako-LICENSE.txt`). La app de Android usa AndroidX, Media3, OkHttp, Coil, Haze y ZXing (Apache 2.0) y el descodificador FFmpeg de Jellyfin para Media3 (GPL-3.0). La de Windows usa además Compose Multiplatform, JNA y Gson (Apache 2.0), [mpv](https://mpv.io) y FFmpeg (GPL) y Java de Eclipse Temurin (GPL-2.0 con excepción Classpath).
+Incluye la tipografía Geist (SIL OFL 1.1, `app/fonts/OFL.txt`) y pako (MIT, `app/js/lib/pako-LICENSE.txt`). La app de Android usa AndroidX, Media3, OkHttp, Coil, Haze y ZXing (Apache 2.0) y el descodificador FFmpeg de Jellyfin para Media3 (GPL-3.0). Su túnel WireGuard está adaptado de [VesperTV](https://github.com/NoXqc/VesperTV) (GPL-3.0) y usa wireguard-go (MIT) y gVisor (Apache 2.0). En Samsung, el túnel es código propio (`app/service/wg.js`). WireGuard es una marca registrada de Jason A. Donenfeld. La de Windows usa además Compose Multiplatform, JNA y Gson (Apache 2.0), [mpv](https://mpv.io) y FFmpeg (GPL) y Java de Eclipse Temurin (GPL-2.0 con excepción Classpath).
 
 Chromecast, Google Cast, Android y Android TV son marcas de Google LLC; Samsung y Tizen, de Samsung Electronics; Windows, de Microsoft. VINIPTV no tiene relación con ellas.

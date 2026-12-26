@@ -74,6 +74,6 @@ import kotlinx.coroutines.delay
                     ItemRow(Modifier.widthIn(max = 880.dp).semantics { toggleableState = ToggleableState(on); role = Role.Checkbox }, click = { f.show(listOf(c), !on) }) { Checkbox(on, null); Line(c.n, type.titleMedium, if (on) color.onSurface else color.onSurfaceVariant, Modifier.weight(1f)) } } } }
     } }
 
-/** Lo que hay pendiente de avisar. Elegir uno lo quita. */
-fun AppModel.showBells() { val l = bell.coming(); if (l.isEmpty()) return say("No hay avisos pendientes")
-    sheet = Sheet("Próximos avisos", l.take(40).map { k -> Option(k.names, "${dayName(k.at)}, ${time(k.at)}") { sheet = Sheet(k.names, listOf(Option("Quitar el aviso", danger = true) { bell.drop(k); say("Aviso quitado") }, Option("Cancelar")), "${k.comp} · ${dayName(k.at)}, ${time(k.at)}") } }, "Pulsa uno para quitarlo.") }
+/** Lo que hay pendiente de avisar, partidos o, con [tv], programas de la guía. Elegir uno lo quita. */
+fun AppModel.showBells(tv: Boolean = false) { val l = if (tv) bell.shows() else bell.matches(); if (l.isEmpty()) return say("No hay avisos pendientes")
+    sheet = Sheet("Próximos avisos", l.take(40).map { k -> Option(k.names, "${dayName(k.at)}, ${time(k.at)}") { sheet = Sheet(k.names, listOf(Option("Quitar el aviso", danger = true) { bell.drop(k); say("Aviso quitado") }, Option("Cancelar")), "${if (k.show) k.ch else k.comp} · ${dayName(k.at)}, ${time(k.at)}") } }, "Pulsa uno para quitarlo.") }

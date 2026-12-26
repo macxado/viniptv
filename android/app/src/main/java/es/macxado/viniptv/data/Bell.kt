@@ -25,11 +25,16 @@ import java.io.File
    En iPhone los avisos se dejan puestos de antemano y los da el sistema; en Windows y en la TV, con la app abierta. */
 
 /** Un partido del que avisar. [h] y [v]: números de los dos equipos. [since]: desde cuándo se sabe; no se avisa de lo que ya había pasado. [ch]: canal, si se ha encontrado. */
-@Serializable data class Kick(val id: String, val at: Long, val home: String, val away: String, val comp: String = "", val slug: String = "", val h: String = "", val v: String = "", val since: Long = 0, val ch: String = "") {
-    val names get() = "$home – $away" }
+@Serializable data class Kick(val id: String, val at: Long, val home: String, val away: String, val comp: String = "", val slug: String = "", val h: String = "", val v: String = "", val since: Long = 0, val ch: String = "",
+    /** Si es un programa: su canal ([k]), de qué lista ([list]) y qué perfil lo ha pedido ([pid]). Entonces [home] es el título. */
+    val list: String = "", val k: String = "", val pid: String = "") {
+    val show get() = k.isNotEmpty()
+    val names get() = if (show) home else "$home – $away" }
 /** [teams]: equipos de los que se avisa siempre; [mute], sus partidos de los que no. [hand]: partidos sueltos. [told]: lo ya avisado.
     [hand] y [mute] son del perfil [pid]; los de los demás, en [rest]. */
-@Serializable data class BellData(val live: Boolean = true, val teams: Set<String> = emptySet(), val lead: Int = 0, val hide: Set<String> = emptySet(), val auto: List<Kick> = emptyList(), val hand: List<Kick> = emptyList(), val mute: List<String> = emptyList(), val told: List<String> = emptyList(), val seen: Long = 0, val pid: String = "", val rest: Map<String, Hand> = emptyMap())
+@Serializable data class BellData(val live: Boolean = true, val teams: Set<String> = emptySet(), val lead: Int = 0, val hide: Set<String> = emptySet(), val auto: List<Kick> = emptyList(), val hand: List<Kick> = emptyList(), val mute: List<String> = emptyList(), val told: List<String> = emptyList(), val seen: Long = 0, val pid: String = "", val rest: Map<String, Hand> = emptyMap(),
+    /** Programas sueltos de la guía, de todos los perfiles: solo se avisa de los del abierto. No necesitan que Fútbol esté activado ni se sincronizan. */
+    val shows: List<Kick> = emptyList())
 /** Lo que ha elegido un perfil partido a partido: se sincroniza con la cuenta ([Sync]). */
 @Serializable data class Hand(val hand: List<Kick> = emptyList(), val mute: List<String> = emptyList())
 
@@ -53,13 +58,22 @@ class Bell(dir: File, private val net: Net, val ringer: Ringer?, private val sco
 
     private fun covers(slug: String, h: String, v: String) = (h in d.teams || v in d.teams) && slug !in d.hide
     /** Hay algo de lo que avisar: hace falta el permiso. */
-    val wants get() = d.live && (d.teams.isNotEmpty() || d.hand.isNotEmpty())
+    val wants get() = games || d.shows.isNotEmpty()
+    /** Hay partidos de los que avisar. */
+    private val games get() = d.live && (d.teams.isNotEmpty() || d.hand.isNotEmpty())
     fun has(x: Match) = d.live && (d.hand.any { it.id == x.id } || covers(x.comp.slug, x.home.id, x.away.id) && x.id !in d.mute)
     /** Lo que viene, en orden. */
-    fun coming(now: Long = System.currentTimeMillis()): List<Kick> = if (!d.live) emptyList() else (d.hand + d.auto.filter { covers(it.slug, it.h, it.v) && it.id !in d.mute }).distinctBy { it.id }.filter { it.at > now - LATE && it.at >= it.since }.sortedBy { it.at }
+    fun coming(now: Long = System.currentTimeMillis()): List<Kick> = matches(now) + shows(now)
+    /** Los partidos. */
+    fun matches(now: Long = System.currentTimeMillis()): List<Kick> = if (!d.live) emptyList() else (d.hand + d.auto.filter { covers(it.slug, it.h, it.v) && it.id !in d.mute }).distinctBy { it.id }.filter { it.at > now - LATE && it.at >= it.since }.sortedBy { it.at }
+    /** Los programas que ha elegido este perfil. */
+    fun shows(now: Long = System.currentTimeMillis()): List<Kick> = d.shows.filter { it.pid == d.pid && it.at > now - LATE }.sortedBy { it.at }
+    private fun idOf(list: String, c: Channel, p: Programme) = "tv/$list/${c.k}/${p.start}"
+    fun has(list: String, c: Channel, p: Programme) = idOf(list, c, p).let { i -> d.shows.any { it.id == i && it.pid == d.pid } }
+    fun set(list: String, c: Channel, p: Programme, yes: Boolean) { val i = idOf(list, c, p); put(d.copy(shows = d.shows.filterNot { it.id == i && it.pid == d.pid } + if (yes) listOf(Kick(i, p.start, p.title, "", since = System.currentTimeMillis(), ch = c.n, list = list, k = c.k, pid = d.pid)) else emptyList())); arm() }
     private fun tag(k: Kick) = "${k.id}@${k.at}"
     /** Si los minutos de antelación ya habían pasado al saberlo, se avisa al empezar. */
-    private fun whenOf(k: Kick) = (k.at - d.lead * MIN).let { if (it < k.since) k.at else it }
+    private fun whenOf(k: Kick) = if (k.show) k.at else (k.at - d.lead * MIN).let { if (it < k.since) k.at else it }
     fun due(now: Long = System.currentTimeMillis()) = coming(now).filter { tag(it) !in d.told && whenOf(it) <= now + 5_000 }
     fun next(now: Long = System.currentTimeMillis()): Long? = if (due(now).isNotEmpty()) now + 1_000 else coming(now).filter { tag(it) !in d.told }.minOfOrNull(::whenOf)
     /** Los que quedan por dar, con su hora: iOS los da él solo. */
@@ -67,11 +81,11 @@ class Bell(dir: File, private val net: Net, val ringer: Ringer?, private val sco
     fun arm() { ringer?.wake(next(), wants, later()) }
 
     /** Los ajustes del perfil abierto. */
-    fun follow(s: Settings) { turn(s.pid); val was = d; put(d.copy(rest = d.rest.filterKeys { k -> s.profs.any { it.id == k } }, live = s.football, teams = if (s.kick) s.teams.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() } else emptySet(), lead = s.kickMin, hide = s.noComps.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() }))
+    fun follow(s: Settings) { turn(s.pid); val was = d; put(d.copy(rest = d.rest.filterKeys { k -> s.profs.any { it.id == k } }, shows = d.shows.filter { k -> s.profs.any { it.id == k.pid } && s.playlists.any { it.id == k.list } && k.at > System.currentTimeMillis() - LATE }, live = s.football, teams = if (s.kick) s.teams.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() } else emptySet(), lead = s.kickMin, hide = s.noComps.split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() }))
         arm(); if (d.live && !was.teams.containsAll(d.teams)) scope.launch { refresh() } }
     fun set(x: Match, yes: Boolean, ch: String = "") { val now = System.currentTimeMillis(); val auto = covers(x.comp.slug, x.home.id, x.away.id)
         put(d.copy(hand = d.hand.filter { it.id != x.id } + if (yes && !auto) listOf(kick(x, now).copy(ch = ch)) else emptyList(), mute = if (yes || !auto) d.mute - x.id else (d.mute + x.id).distinct().takeLast(100))); arm() }
-    fun drop(k: Kick) { put(d.copy(hand = d.hand.filter { it.id != k.id }, mute = if (covers(k.slug, k.h, k.v)) (d.mute + k.id).distinct().takeLast(100) else d.mute)); arm() }
+    fun drop(k: Kick) { if (k.show) put(d.copy(shows = d.shows.filter { it.id != k.id || it.pid != k.pid })) else put(d.copy(hand = d.hand.filter { it.id != k.id }, mute = if (covers(k.slug, k.h, k.v)) (d.mute + k.id).distinct().takeLast(100) else d.mute)); arm() }
     private fun kick(x: Match, now: Long) = Kick(x.id, x.at, x.home.s, x.away.s, x.comp.n, x.comp.slug, x.home.id, x.away.id, now)
 
     /** Lo que se acaba de saber de unos partidos: otra hora, aplazados y, con [on], en qué canal se ven. */
@@ -82,17 +96,17 @@ class Bell(dir: File, private val net: Net, val ringer: Ringer?, private val sco
     private val one = Mutex(); private val gate = Semaphore(4)
     /** Pregunta por los próximos partidos de cada equipo. Falso si algo ha fallado: se conserva lo que se sabía. */
     suspend fun refresh(): Boolean = one.withLock { look() }
-    private suspend fun look(): Boolean { val ids = (d.teams + d.hand.map { it.h }).filter { it.isNotEmpty() }.distinct().take(40); var ok = true
+    private suspend fun look(): Boolean { if (!games && d.shows.isNotEmpty()) return true; val ids = (d.teams + d.hand.map { it.h }).filter { it.isNotEmpty() }.distinct().take(40); var ok = true
             val all = coroutineScope { ids.map { id -> async { gate.withPermit { try { val t = net.ask(Espn.plan(id)); withContext(Dispatchers.Default) { Espn.matches(t) } } catch (e: CancellationException) { throw e } catch (e: Exception) { if (ok) Log.add("Avisos de fútbol", e); ok = false; emptyList() } } } }.awaitAll() }.flatten().distinctBy { it.id }
             val now = System.currentTimeMillis(); val by = all.associateBy { it.id }; val old = d.auto.associateBy { it.id }
             val new = all.filter { it.state != When.DONE && !it.off && it.timed && it.at in now - LATE..now + 30 * DAY && (it.home.id in d.teams || it.away.id in d.teams) }.map { x -> kick(x, now).let { k -> old[k.id]?.let { o -> k.copy(since = o.since, ch = o.ch) } ?: k } }
             val hand = d.hand.filter { it.at > now - 6 * 60 * MIN }.mapNotNull { k -> val x = by[k.id]; if (x == null) k else if (x.off) null else if (x.timed) k.copy(at = x.at) else k }
             put(d.copy(auto = (new + if (ok) emptyList() else d.auto.filter { it.id !in by && it.at > now - LATE }).sortedBy { it.at }, hand = hand, seen = if (ok) now else d.seen)); arm(); return ok }
     /** Al abrir la app, si hace rato que no se mira. */
-    fun fresh() { if (wants && System.currentTimeMillis() - d.seen > 6 * 60 * MIN) scope.launch { refresh() } }
+    fun fresh() { if (games && System.currentTimeMillis() - d.seen > 6 * 60 * MIN) scope.launch { refresh() } }
 
     /** Los que tocan ahora. Se dan por avisados. */
-    fun ring(now: Long = System.currentTimeMillis()): List<Kick> { val l = due(now); if (l.isNotEmpty()) put(d.copy(told = (d.told + l.map(::tag)).takeLast(80), hand = d.hand.filter { it.at > now - 6 * 60 * MIN })); arm(); return l }
+    fun ring(now: Long = System.currentTimeMillis()): List<Kick> { val l = due(now); if (l.isNotEmpty()) put(d.copy(told = (d.told + l.map(::tag)).takeLast(80), hand = d.hand.filter { it.at > now - 6 * 60 * MIN }, shows = d.shows.filter { it.at > now - LATE && it !in l })); arm(); return l }
     companion object {
         fun text(k: Kick, now: Long = System.currentTimeMillis()) = (if (k.at - now > 90_000) "Empieza a las ${time(k.at)}" else if (now - k.at > 3 * MIN) "Ha empezado a las ${time(k.at)}" else "Empieza ahora") + if (k.ch.isEmpty()) "" else " en ${k.ch}"
         /** Con cuánta antelación. */

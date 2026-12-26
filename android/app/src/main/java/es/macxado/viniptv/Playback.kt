@@ -51,6 +51,7 @@ import es.macxado.viniptv.data.Log
 import es.macxado.viniptv.data.Playlist
 import es.macxado.viniptv.data.Programme
 import es.macxado.viniptv.data.Store
+import es.macxado.viniptv.data.WireDown
 import es.macxado.viniptv.data.VodItem
 import es.macxado.viniptv.data.langName
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +88,8 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     var play by mutableStateOf<Play?>(null); private set
     var state by mutableStateOf(PState.IDLE); private set
     var error by mutableStateOf(""); private set
+    /** Lo que ha contestado el servidor al fallar, para «Información de la emisión». */
+    private var code = 0
     var position by mutableLongStateOf(0L); private set
     var duration by mutableLongStateOf(0L); private set
     var size by mutableStateOf(VideoSize.UNKNOWN); private set
@@ -115,7 +118,8 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     var onSave: (Play, Long, Long, Boolean) -> Unit = { _, _, _, _ -> }
     var onEnded: (Play) -> Unit = {}
 
-    private val liveHttp by lazy { http.newBuilder().readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build() }     // un directo que calla diez segundos está cortado
+    private fun quick(c: OkHttpClient) = c.newBuilder().readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+    private val liveHttp by lazy { quick(http) }     // un directo que calla diez segundos está cortado
     /** Chromecast: si hay dispositivo elegido, lo que se abre va allí y no a ExoPlayer. */
     val cast = Cast(http, scope, host.cache) { store.settings.audioLang }.also { it.events = object : CastEvents {
         override fun ready() { watch?.cancel(); if (!started) first() }
@@ -156,14 +160,16 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     private fun open() {
         val p = play ?: return; val a = p.urls[ui]; retry?.cancel(); parked = false
         started = false; state = PState.OPENING; meter = FpsMeter(); fps = 0f; okSince = 0; cues = CueGroup.EMPTY_TIME_ZERO
+        // Lo que no es HTTP no sabe ir por el túnel, y por fuera no puede salir.
+        val wire = cast.route((p.via?.list ?: p.list).id)?.takeIf { "://" in a.url }; if (wire != null && !a.url.startsWith("http", true)) { tries = maxTries; return fail("Este tipo de enlace no puede ir por WireGuard", null) }
         if (cast.on) { exo?.stop(); tracks = Tracks.EMPTY; size = VideoSize.UNKNOWN; guard(75_000); ticker(); return cast.load(p, a, resumeAt, duration) }
         val e = engine()
         val live = p.mode == Mode.LIVE
-        val web = OkHttpDataSource.Factory(if (live) liveHttp else http).setUserAgent(p.ua).setDefaultRequestProperties(if (p.cookie.isEmpty()) emptyMap() else mapOf("Cookie" to p.cookie))
+        val web = OkHttpDataSource.Factory(if (wire != null) (if (live) quick(wire) else wire) else if (live) liveHttp else http).setUserAgent(p.ua).setDefaultRequestProperties(if (p.cookie.isEmpty()) emptyMap() else mapOf("Cookie" to p.cookie))
         // Sin FLAG_DETECT_ACCESS_UNITS: con ella el vídeo TS se clava a los 0,5 s mientras el audio sigue.
         val ex = DefaultExtractorsFactory().setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
         val item = MediaItem.Builder().setUri(a.url).apply { if (a.hls) { setMimeType(MimeTypes.APPLICATION_M3U8); val b = store.settings.buffer; if (live && b > 0) setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(b * 1000L + 6000).build()) } }
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(p.vod?.title ?: p.prog?.title ?: p.name).setArtist(p.vod?.sub ?: p.name).apply { if (p.logo.isNotEmpty()) setArtworkUri(android.net.Uri.parse(p.logo)) }.build()).build()
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(p.vod?.title ?: p.prog?.title ?: p.name).setArtist(p.vod?.sub ?: p.name).apply { if (p.logo.isNotEmpty() && wire == null) setArtworkUri(android.net.Uri.parse(p.logo)) }.build()).build()
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subsOn).setPreferredAudioLanguage(store.settings.audioLang.ifEmpty { null }).build()
         // Un enlace que el motor no conoce falla aquí mismo, no como error de reproducción.
@@ -172,7 +178,7 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
         e.prepare(); e.playWhenReady = true
         guard(if (live && (p.urls.size > 1 || !spare.isNullOrEmpty())) 15_000L + store.settings.buffer * 1000 else 25_000); ticker()
     }
-    private fun guard(ms: Long) { watch?.cancel(); watch = scope.launch { delay(ms); fail("El servidor tarda demasiado en responder", null) } }
+    private fun guard(ms: Long) { watch?.cancel(); watch = scope.launch { delay(ms); { code = 0; fail("Tu proveedor tarda demasiado en responder", null) }() } }
 
     private fun ticker() {
         tick?.cancel(); tick = scope.launch {
@@ -213,19 +219,19 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
         started = true; error = ""; val p = play ?: return
         if (p.mode == Mode.LIVE && p.urls.size > 1) onWorked(p.via?.list ?: p.list, p.urls[ui])
     }
-    private fun say(e: PlaybackException) = when (e.errorCode) {
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> "No hay conexión con el servidor"
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "El servidor tarda demasiado en responder"
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> when (val c = (e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode) {
-            404 -> "El servidor no encuentra esta emisión"; 401, 403 -> "El servidor rechaza la reproducción (HTTP $c). Comprueba el límite de conexiones y el User-Agent"; else -> "El servidor respondió HTTP $c" }
+    private fun say(e: PlaybackException): String { code = 0; generateSequence<Throwable>(e) { it.cause }.firstOrNull { it is WireDown }?.let { return it.message!! }; return when (e.errorCode) {
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> "No se puede conectar con tu proveedor"
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Tu proveedor tarda demasiado en responder"
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> when ((e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode.also { code = it ?: 0 }) {
+            404 -> "Tu proveedor ya no tiene esta emisión"; 401, 403 -> "Tu proveedor no permite verlo ahora. Quizá ya se esté usando la lista en otro dispositivo"; else -> "Tu proveedor tiene un fallo ahora mismo" }
         in 3000..3999 -> "El formato de esta emisión no es válido"
         in 4000..5999 -> "Este dispositivo no admite este formato"
         else -> "No se pudo reproducir"
-    }
+    } }
 
     private fun fail(msg: String, cause: Throwable?) {
         val p = play ?: return; watch?.cancel()
-        Log.add("Reproducción: " + p.urls[ui].url + " — " + msg, cause)
+        Log.add("Reproducción: " + p.urls[ui].url + " — " + msg + if (code > 0) " (HTTP $code)" else "", cause)
         val e = exo; if (p.mode != Mode.LIVE && started && cast.on) resumeAt = position else if (p.mode != Mode.LIVE && started && e != null) resumeAt = e.currentPosition.takeIf { it > 0 } ?: position
         e?.stop(); error = msg; tries++
         val live = p.mode == Mode.LIVE; val now = System.currentTimeMillis(); val was = started; retry?.cancel()
@@ -308,8 +314,8 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
             "Audio" to a?.let { listOf(codec(it), if (it.channelCount > 0) "${it.channelCount} canales" else "", langName(it.language)).filter { s -> s.isNotEmpty() }.joinToString(", ") }.orEmpty(),
             "Formato" to if (u.hls) "HLS" else u.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5),
             "Velocidad estimada" to String.format(java.util.Locale.GERMANY, "%.1f Mb/s", rate / 1e6),
-            "Emisión alternativa" to p.via?.let { it.ch.n + if (it.list.id != p.list.id) " (${it.list.name})" else "" }.orEmpty(), "Cortes salvados" to if (saved > 0) "$saved" else "",
-            "Servidor" to if (u.url.startsWith("http", true)) android.net.Uri.parse(u.url).host.orEmpty() else "Ninguno, es una descarga", "User-Agent" to p.ua,
+            "Emisión alternativa" to p.via?.let { it.ch.n + if (it.list.id != p.list.id) " (${it.list.name})" else "" }.orEmpty(), "Cortes salvados" to if (saved > 0) "$saved" else "", "Último fallo" to if (code > 0) "HTTP $code" else "",
+            "Conexión" to if ("://" in u.url && cast.route((p.via?.list ?: p.list).id) != null) "WireGuard" else "", "Servidor" to if (u.url.startsWith("http", true)) android.net.Uri.parse(u.url).host.orEmpty() else "Ninguno, es una descarga", "User-Agent" to p.ua,
         ).filter { it.second.isNotEmpty() }
     }
     private fun codec(f: Format) = when (f.sampleMimeType) {

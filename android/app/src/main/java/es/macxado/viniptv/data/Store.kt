@@ -94,6 +94,8 @@ class Store(private val dir: File, scope: CoroutineScope) {
     suspend fun <T> put(k: String, s: KSerializer<T>, v: T) = withContext(Dispatchers.IO) {
         runCatching { atomic(k) { f -> f.outputStream().buffered().use { json.encodeToStream(s, v, it) } } }.onFailure { Log.add("Guardar $k", it) }; Unit
     }
+    /** Cuándo se guardó. */
+    suspend fun dated(k: String): Long? = withContext(Dispatchers.IO) { file(k).lastModified().takeIf { it > 0 } }
     suspend fun del(k: String) = withContext(Dispatchers.IO) { file(k).delete(); Unit }
     private fun sweep(p: String) { dir.listFiles { f -> f.name.startsWith(p) && !f.name.endsWith("-usuario.json") }?.forEach { it.delete() } }
     suspend fun clear(prefix: String) = withContext(Dispatchers.IO) { dir.listFiles { f -> f.name.startsWith(prefix) }?.forEach { it.delete() }; Unit }

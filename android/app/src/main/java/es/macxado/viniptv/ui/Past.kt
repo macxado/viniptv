@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.GridView
@@ -92,7 +93,7 @@ import es.macxado.viniptv.sys.*
 /** En cuadrícula, el logo manda y debajo va el nombre; en lista, una fila con los días disponibles. */
 @Composable private fun CartaItem(m: AppModel, c: Channel, row: Boolean, modifier: Modifier, click: () -> Unit) {
     val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc; val fav = m.isFav(c)
-    val more = { m.sheet = Sheet(c.n, listOf(Option("Programas anteriores", m.daysText(c), main = true, act = click), Option("Ver en directo") { m.watchLive(c) }, Option(if (fav) "Quitar de favoritos" else "Añadir a favoritos") { m.toggleFav(c) }, Option("Cambiar la vista", CA_VIEWS.first { it.first == m.store.settings.vca }.second) { m.chooseCaView() })) }
+    val more = { m.sheet = Sheet(c.n, listOf(Option("Programas anteriores", m.daysText(c), main = true, act = click, icon = Icons.Rounded.History), Option("Ver en directo", icon = Icons.Rounded.LiveTv) { m.watchLive(c) }, Option(if (fav) "Quitar de favoritos" else "Añadir a favoritos", icon = if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder) { m.toggleFav(c) }, Option("Cambiar la vista", CA_VIEWS.first { it.first == m.store.settings.vca }.second, icon = Icons.Rounded.GridView) { m.chooseCaView() })) }
     if (row) return ItemRow(modifier, hold = more, holdLabel = "Más opciones", click = click) {
         ChannelLogo(c.l, c.n, Modifier.size(if (tv) 44.dp else 52.dp))
         Column(Modifier.weight(1f)) { Line(c.n, type.titleMediumEmphasized); Line(m.daysText(c), type.bodyMedium, color.onSurfaceVariant, Modifier.padding(top = 1.dp)) }

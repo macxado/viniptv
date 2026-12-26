@@ -51,7 +51,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     val fr = remember { FocusRequester() }; LaunchedEffect(Unit) { repeat(20) { withFrameNanos {}; if (runCatching { fr.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
     var hud by remember { mutableStateOf(true) }; var at by remember { mutableStateOf(At.NONE) }; var sel by remember { mutableStateOf("pp") }; var poke by remember { mutableIntStateOf(0) }
     var panel by remember { mutableStateOf(Panel.NONE) }; var li by remember { mutableIntStateOf(0) }; var gi by remember { mutableIntStateOf(0) }
-    var soon by remember { mutableStateOf<Channel?>(null) }; var target by remember { mutableStateOf<Long?>(null) }; var reps by remember { mutableIntStateOf(0) }
+    var soon by remember { mutableStateOf<Channel?>(null) }; var target by remember { mutableStateOf<Long?>(null) }; var fix by remember { mutableIntStateOf(0) }; var reps by remember { mutableIntStateOf(0) }
     val ch = soon ?: p.channel; val pr = p.prog ?: ch?.let { m.epg.at(it, now) }; val first = pr?.takeIf { live && ch != null && m.src.canArchive(ch, it, now) }
 
     LaunchedEffect(poke, hud, at, pb.state, m.sheet, target == null) { if (hud && pb.state == PState.PLAYING && m.sheet == null && target == null) { delay(if (at == At.NONE) 5000 else 8000); hud = false; at = At.NONE } }
@@ -60,6 +60,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     LaunchedEffect(soon) { soon?.let { delay(350); m.tune(it); soon = null } }
     LaunchedEffect(target) { target?.let { delay(600); pb.seek(it); target = null; reps = 0 } }
     LaunchedEffect(ch?.k) { ch?.let { m.epg.want(it) } }
+    LaunchedEffect(pb.state) { if (pb.state != PState.ERROR) fix = 0 }
 
     val chans = remember(m.gid, m.src.live, m.src.view, panel) { m.zap.ifEmpty { m.src.channels(Source.ALL) } }; val rows = groupRows(m)
     fun show(a: At = at) { hud = true; at = a; poke++ }
@@ -69,11 +70,12 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     fun nudge(d: Int, rep: Boolean) { reps = if (rep) reps + 1 else 0; val by = m.store.settings.seekStep * 1000L * (1 + reps / 6).coerceAtMost(12); target = ((target ?: pb.position) + d * by).coerceIn(0, (pb.duration - 2000).coerceAtLeast(0)); show(At.SEEK) }
     fun last() { m.store.user.recent.getOrNull(1)?.let { m.src.byKey[it] }?.takeIf(m.src::free)?.let { soon = it; show(At.NONE) } }
     fun more() { val c = ch; m.sheet = Sheet("Más opciones", buildList {
-        add(Option("Información de la emisión") { m.sheet = Sheet("Información de la emisión", facts = pb.facts(), sub = p.name) })
-        if (live) add(Option("Emisiones alternativas", if (p.via != null) "En uso" else "") { m.chooseCopy() })
-        if (p.vod == null) add(Option("Imagen") { picture(m) })
-        if (live && c != null && pr != null) add(Option("Detalles del programa", pr.title) { m.showProgramme(c, pr) })
-        if (p.vod == null && c != null && c.a > 0) add(Option("Programas anteriores", m.daysText(c)) { m.showArchive(c) })
+        add(Option("Información de la emisión", icon = Icons.Rounded.Analytics) { m.sheet = Sheet("Información de la emisión", facts = pb.facts(), sub = p.name) })
+        if (live) add(Option("Emisiones alternativas", if (p.via != null) "En uso" else "", icon = Icons.Rounded.SwapHoriz) { m.chooseCopy() })
+        add(Option("Temporizador", m.napText(), icon = Icons.Rounded.Bedtime) { m.chooseNap() })
+        if (p.vod == null) add(Option("Imagen", icon = Icons.Rounded.AspectRatio) { picture(m) })
+        if (live && c != null && pr != null) add(Option("Detalles del programa", pr.title, icon = Icons.Rounded.Info) { m.showProgramme(c, pr) })
+        if (p.vod == null && c != null && c.a > 0) add(Option("Programas anteriores", m.daysText(c), icon = Icons.Rounded.History) { m.showArchive(c) })
     }) }
     val paused = pb.state == PState.PAUSED || pb.state == PState.ERROR || pb.state == PState.ENDED
     val btns = buildList {
@@ -90,6 +92,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
         add(Btn("more", Icons.Rounded.MoreHoriz, "Más opciones", 2) { more() })
     }
     fun key(e: Press): Boolean {
+        if (m.napSoon && e.k == K.OK && panel == Panel.NONE) { m.stayAwake(); return true }
         if (panel == Panel.GROUPS) { when (e.k) {
             K.UP -> gi = (gi - 1).coerceAtLeast(0); K.DOWN -> gi = (gi + 1).coerceAtMost(rows.size - 1); K.CHUP -> gi = (gi - 7).coerceAtLeast(0); K.CHDN -> gi = (gi + 7).coerceAtMost(rows.size - 1)
             K.OK, K.RIGHT -> { val id = rows[gi].id; if (id == Source.PAST) m.openCarta() else if (!m.src.closed(id) && m.src.channels(id).isEmpty()) m.say("Este grupo está vacío") else m.pickGid(id) { li = m.src.channels(id).indexOfFirst { it.k == ch?.k }.coerceAtLeast(0); panel = Panel.CHANNELS } }
@@ -107,7 +110,8 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
             K.NEXT -> { if (p.vod != null) m.nextEpisode() else if (live) step(1); return true }; K.PREV -> { if (live) step(-1) else nudge(-1, false); return true }
             else -> {}
         }
-        if (pb.state == PState.ERROR && e.k == K.OK && at != At.ACTS) { pb.again(); return true }
+        // Aviso de error: OK reintenta y, a la derecha, se elige otra emisión.
+        if (pb.state == PState.ERROR && at != At.ACTS) { if (e.k == K.OK) { if (fix == 1) m.chooseCopy() else pb.again(); return true }; if (live && e.k == K.RIGHT) { fix = 1; return true }; if (fix == 1 && e.k == K.LEFT) { fix = 0; return true } }
         if (hud && at == At.ACTS) {
             val i = btns.indexOfFirst { it.id == sel }.coerceAtLeast(0); poke++
             when (e.k) {
@@ -133,7 +137,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
 
     Box(Modifier.fillMaxSize().focusRequester(fr).remote @DontMemoize { key(it) }.focusable().semantics { contentDescription = "Reproductor. ${p.vod?.title ?: pr?.title ?: p.name}" }) {
         AnimatedVisibility(hud && panel == Panel.NONE, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.defaultEffectsSpec())) { TvHud(m, p, ch, pr, live, now, target, at, sel, btns) }
-        if (pb.state == PState.ERROR || pb.state == PState.RETRY || ((pb.state == PState.OPENING || pb.state == PState.BUFFERING) && soon == null)) StateNote(m, Modifier.align(androidx.compose.ui.BiasAlignment(0f, if (hud) -.35f else 0f)))
+        if (pb.state == PState.ERROR || pb.state == PState.RETRY || ((pb.state == PState.OPENING || pb.state == PState.BUFFERING) && soon == null)) StateNote(m, Modifier.align(androidx.compose.ui.BiasAlignment(0f, if (hud) -.35f else 0f)), if (at == At.ACTS) 9 else fix)
         AnimatedVisibility(panel != Panel.NONE, enter = slideInHorizontally(motion.defaultSpatialSpec()) { -it } + fadeIn(motion.fastEffectsSpec()), exit = slideOutHorizontally(motion.defaultSpatialSpec()) { -it } + fadeOut(motion.fastEffectsSpec())) {
             var seen by remember { mutableStateOf(panel) }; if (panel != Panel.NONE) seen = panel
             // Tan alto como haga falta y centrado, como el resto de menús.

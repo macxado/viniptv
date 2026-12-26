@@ -73,6 +73,10 @@ class Cast(http: OkHttpClient, private val scope: CoroutineScope, dir: File, lan
     /** Sonido que quizá no admita; vacío si no hay duda. */
     var codec by mutableStateOf(""); private set
     lateinit var events: CastEvents
+    /** Por dónde va cada lista; nulo si va por la conexión normal. */
+    var route: (String) -> OkHttpClient? = { null }
+    /** Lo mismo para mpv, que abre sus propias conexiones: el puerto de un proxy de aquí. */
+    var proxy: suspend (String) -> Int? = { null }; var using: (String) -> Unit = {}
     val server = CastServer(http, dir, lang) { c -> scope.launch { if (dev != null) codec = c } }
 
     private val wire = Executors.newSingleThreadExecutor { Thread(it, "chromecast").apply { isDaemon = true } }
@@ -106,7 +110,7 @@ class Cast(http: OkHttpClient, private val scope: CoroutineScope, dir: File, lan
         loading?.cancel(); held = 0; mid = -1; asked = -1; heard = false; moving = false; at = 0; item = null; codec = ""; live = p.mode == Mode.LIVE; val go = ready; length = dur
         loading = scope.launch {
             try {
-                go.await(); val x = server.open(a, p.ua, p.cookie, live, from, dur); item = x; val l = link ?: return@launch; val root = "http://${l.here}:${withContext(Dispatchers.IO) { server.port() }}"
+                go.await(); val x = server.open(a, p.ua, p.cookie, live, from, dur, route((p.via?.list ?: p.list).id)); item = x; val l = link ?: return@launch; val root = "http://${l.here}:${withContext(Dispatchers.IO) { server.port() }}"
                 val start = if (x.cut != null) 0.0 else from / 1000.0; at = (start * 1000).toLong()
                 asked = ask(to ?: return@launch, MEDIA) {
                     put("type", "LOAD"); put("autoplay", true); if (!live) put("currentTime", start)

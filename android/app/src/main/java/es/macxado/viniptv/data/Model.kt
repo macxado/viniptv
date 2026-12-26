@@ -51,6 +51,8 @@ data class RawEpisode(val s: Int, val e: Int, val n: String, val u: String)
 data class VodItem(
     val id: String, val n: String, val i: String = "", val l: String = "", val r: Float = 0f, val x: String = "", val y: String = "",
     val u: String = "", val ua: String = "", val ck: String = "", val eps: List<RawEpisode> = emptyList(), val g: String = "",
+    /** Cuándo lo añadió el proveedor, en segundos; 0 si no lo dice. */
+    val ad: Long = 0,
 )
 
 @Immutable
@@ -101,6 +103,12 @@ data class Settings(
     val noBar: Boolean = false,
     /** El nombre de la lista en uso junto al logo. De cada perfil, sin sincronizar. */
     val listName: Boolean = false,
+    /** Pantalla de Inicio; [noScore]: en ella no se dice cómo van los partidos. De cada perfil, sin sincronizar. */
+    val home: Boolean = false, val noScore: Boolean = false,
+    /** Tamaño de los subtítulos, en tanto por ciento; 0, el del sistema. [finds]: lo último que se ha buscado, una por línea. De cada perfil, sin sincronizar. */
+    val subSize: Int = 0, val finds: String = "",
+    /** Lo que se deja a medias, también en la pantalla de inicio de Android TV. De este dispositivo. */
+    val tvHome: Boolean = true,
     /** Zona de fútbol: si se enseña y los equipos que se siguen, separados por comas. De cada perfil, sincronizado. */
     val football: Boolean = false, val teams: String = "",
     /** Ligas que no se enseñan, separadas por comas: así una nueva aparece sola. [kick]: avisar de los partidos de mis equipos; [kickMin], minutos antes. */

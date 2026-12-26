@@ -13,6 +13,7 @@ O=build/VINIPTV; rm -rf $O build/lanzador; mkdir -p $O/app build/lanzador
 # Java recortado a lo que usa la app
 jlink --module-path $C/jdk/jmods --add-modules java.desktop,java.logging,java.management,java.naming,java.net.http,java.sql,jdk.unsupported,jdk.crypto.ec,jdk.crypto.mscapi,jdk.accessibility,jdk.localedata --include-locales es,en --strip-debug --no-header-files --no-man-pages --compress zip-0 --output $O/runtime
 cp build/app/*.jar $O/app/; cp $C/mpv/libmpv-2.dll $O/app/
+G=../android/tunel/build/windows/viniptv-wg.exe; [ -f $G ] || { echo "Falta el motor de WireGuard: ejecuta android/tunel/construir.sh windows"; exit 1; }; cp $G $O/app/
 convert src/main/resources/icono.png -define icon:auto-resize=256,64,48,32,24,16 build/icono.ico
 cp herramientas/lanzador.manifest build/; W=x86_64-w64-mingw32
 $W-windres -I build -DVNUM="$(echo $V | tr . ,),0" -DVSTR="\\\"$V\\\"" herramientas/lanzador.rc -O coff -o build/lanzador/r.o

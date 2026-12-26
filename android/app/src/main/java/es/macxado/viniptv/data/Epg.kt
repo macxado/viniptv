@@ -103,7 +103,7 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
         state = state.copy(busy = true, err = ""); tried = System.currentTimeMillis()
         val m = HashMap<String, List<Programme>>(); val al = HashMap<String, String>(); var n = 0; var err: Throwable? = null
         for (u in list) try {
-            val x = net.stream(u, src.ua(p)) { Xmltv(src.live?.chans.orEmpty(), days, off).read(it) }
+            val x = net.via(p.id).stream(u, src.ua(p)) { Xmltv(src.live?.chans.orEmpty(), days, off).read(it) }
             n += x.n; x.map.forEach { (k, v) -> m.putIfAbsent(k, v) }; x.alias.forEach { (k, v) -> if (v in x.map) al.putIfAbsent(k, v) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e; Log.add("Guía XMLTV", e) }
         if (n > 0) {

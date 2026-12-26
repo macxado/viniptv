@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
@@ -80,7 +81,7 @@ class GuideState {
         if (g.groups) { when (e.k) {
             K.UP -> g.gi = (g.gi - 1).coerceAtLeast(0); K.DOWN -> g.gi = (g.gi + 1).coerceAtMost(rows.size - 1); K.CHUP -> g.gi = (g.gi - 7).coerceAtLeast(0); K.CHDN -> g.gi = (g.gi + 7).coerceAtMost(rows.size - 1)
             K.OK, K.RIGHT -> pickGroup(m, g, rows); K.LEFT -> toMenu()
-            K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT, Source.PAST)) if (!m.kid) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos") { g.groups = false; m.pages += Page.Groups(LIVE) }, lockOption(m, r.id), Option("Ocultar este grupo") { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar"))) }
+            K.HOLD -> { val r = rows[g.gi]; if (r.id !in listOf(Source.ALL, Source.FAV, Source.RECENT, Source.PAST)) if (!m.kid) m.sheet = Sheet(r.n, listOf(Option("Gestionar grupos", icon = Icons.Rounded.Tune) { g.groups = false; m.pages += Page.Groups(LIVE) }, lockOption(m, r.id), Option("Ocultar este grupo", icon = Icons.Rounded.VisibilityOff) { m.store.updateUser { it.copy(hidden = it.hidden + r.id) }; if (m.gid == r.id) m.gid = Source.ALL; g.gi = 0; m.say("Grupo oculto. Puedes mostrarlo en Ajustes") }, Option("Cancelar", wide = true))) }
             else -> return false }; return true }
         val l = c?.let { m.epg.of(it) }.orEmpty()
         when (e.k) {

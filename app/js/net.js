@@ -41,7 +41,7 @@
       x.open('GET', url, true);
       x.responseType = type;
       x.timeout = timeout || 45000;
-      x.onload = function () { if (x.status >= 200 && x.status < 300 || (x.status === 0 && x.response && /^file:/.test(url))) ok(x.response); else ko(httpErr(x.status, url)); };
+      x.onload = function () { if (x.status >= 200 && x.status < 300 || (x.status === 0 && x.response && /^file:/.test(url))) ok(x.response); else ko(F.wire.error(x) || httpErr(x.status, url)); };
       x.onerror = function () { ko(httpErr(0, url)); };
       x.ontimeout = function () { var e = new Error('El servidor no respondió a tiempo'); e.status = -1; ko(e); };
       if (onProg) x.onprogress = function (ev) { onProg(ev.loaded, ev.lengthComputable ? ev.total : 0); };
@@ -97,13 +97,20 @@
       return 'web';
     });
   }
+  /* who: un User-Agent o una lista. Si la lista va por WireGuard, la dirección pasa a ser la de su túnel, que ya lleva el User-Agent */
+  function via(who, url, plain) {
+    if (!who || typeof who !== 'object') return plain(url, who); var ua = F.src.ua(who); if (!F.wire.on(who.id)) return plain(url, ua);
+    return F.wire.data(who, url, ua).then(function (u) { return plain(u, null, true); });
+  }
   function canRetry(ua) { return ua && F.store.set().uaVia === 'auto' && window.tizen && tizen.download; }
 
-  net.text = function (url, ua, timeout, onProg) {
+  net.text = function (url, who, timeout, onProg) { return via(who, url, function (u, ua, wired) { return text(u, ua, timeout, onProg, wired); }); };
+  function text(url, ua, timeout, onProg, wired) {
     function man() {
       var dec = new TextDecoder('utf-8'), out = [];
       return viaManager(url, ua, function (b) { out.push(dec.decode(b, { stream: true })); }, onProg).then(function () { viaDl[origin(url)] = true; return out.join(''); });
     }
+    if (wired) return xhr(url, 'text', timeout, onProg);
     return pickWay(url, ua).then(function (w) {
       if (w === 'manager') return man();
       return xhr(url, 'text', timeout, onProg).catch(function (e) {
@@ -111,6 +118,13 @@
         return man().catch(function () { throw e; });
       });
     });
+  }
+  /* Qué contesta el servidor a una dirección, sin descargarla. 0 si no contesta */
+  net.status = function (url, who) {
+    return via(who, url, function (u, ua) { return net.ensureUa(ua || net.webUa()).then(function () { return new Promise(function (ok) {
+      var x = new XMLHttpRequest(), end = false; function done(v) { if (end) return; end = true; ok(v); try { x.abort(); } catch (e) {} }
+      x.open('GET', u, true); x.timeout = 8000; x.onreadystatechange = function () { if (x.readyState >= 2) done(x.status || 0); }; x.onerror = x.ontimeout = function () { done(0); }; x.send();
+    }); }); }).catch(function () { return 0; });
   };
   net.json = function (url, ua, timeout) {
     return net.text(url, ua, timeout).then(function (t) {
@@ -122,7 +136,8 @@
   };
 
   /* Entrega el cuerpo por trozos, sin tener el fichero entero en memoria. */
-  net.stream = function (url, ua, onBytes, onProg) {
+  net.stream = function (url, who, onBytes, onProg) { return via(who, url, function (u, ua, wired) { return stream(u, ua, onBytes, onProg, wired); }); };
+  function stream(url, ua, onBytes, onProg, wired) {
     function man() { return viaManager(url, ua, onBytes, onProg).then(function () { viaDl[origin(url)] = true; }); }
     function whole() {
       return xhr(url, 'arraybuffer', 180000, onProg).then(function (buf) {
@@ -138,7 +153,7 @@
       if (!window.fetch) return whole();
       var started = false;
       return fetch(url).then(function (r) {
-        if (!r.ok) throw httpErr(r.status, url);
+        if (!r.ok) throw F.wire.error(r) || httpErr(r.status, url);
         if (!r.body || !r.body.getReader) { started = false; throw new TypeError('sin flujo'); }
         var rd = r.body.getReader(), got = 0, total = +r.headers.get('content-length') || 0;
         return (function next() {
@@ -152,10 +167,11 @@
           });
         })();
       }).catch(function (e) {
-        if (e.status || started) throw e;
+        if (e.status || e.wire || started) throw e;
         return whole();
       });
     }
+    if (wired) return web();
     return pickWay(url, ua).then(function (w) {
       if (w === 'manager') return man();
       return web().catch(function (e) {
@@ -163,5 +179,5 @@
         return man().catch(function () { throw e; });
       });
     });
-  };
+  }
 })(window.F);

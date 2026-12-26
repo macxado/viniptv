@@ -108,14 +108,17 @@ import es.macxado.viniptv.ui.*
                 if (p.mode == Mode.ARCHIVE) { TextButton({ m.nextProgramme() }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.SkipNext, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Siguiente", color = white) }; TextButton({ m.tune(p.channel!!) }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.LiveTv, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Directo", color = white) } }
                 p.vod?.next?.let { n -> TextButton({ m.nextEpisode() }, shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.SkipNext, null, tint = white); Spacer(Modifier.width(8.dp)); Text("Siguiente, E${n.e}", color = white) } }
                 Spacer(Modifier.weight(1f))
-                if ((p.channel?.a ?: 0) > 0) RoundIcon(Icons.Rounded.EventRepeat, "Programas anteriores", tint = white) { m.showArchive(p.channel!!) }
                 if (p.channel != null) RoundIcon(Icons.AutoMirrored.Rounded.ViewList, "Lista de canales", tint = white) { openList() }
                 if (!pb.cast.on) RoundIcon(Icons.Rounded.GraphicEq, "Audio", tint = white) { tracks(m, AUDIO) }
                 if (!pb.cast.on) RoundIcon(if (pb.subsOn || m.subOn) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff, "Subtítulos", tint = white) { tracks(m, TEXT) }
-                if (live) RoundIcon(Icons.Rounded.SwapHoriz, "Emisiones alternativas", tint = white) { m.chooseCopy() }
                 CastButton(m, white)
-                if (!pb.cast.on) RoundIcon(Icons.Rounded.AspectRatio, "Imagen", tint = white) { picture(m) }
-                RoundIcon(Icons.Rounded.Info, "Información de la emisión", tint = white) { m.sheet = Sheet("Información de la emisión", facts = pb.facts(), sub = p.name) }
+                RoundIcon(Icons.Rounded.MoreHoriz, "Más opciones", tint = white) { m.sheet = Sheet("Más opciones", buildList {
+                    if (live && pr != null) add(Option("Detalles del programa", pr.title, icon = Icons.Rounded.Info) { m.showProgramme(p.channel!!, pr) })
+                    if ((p.channel?.a ?: 0) > 0) add(Option("Programas anteriores", m.daysText(p.channel!!), icon = Icons.Rounded.History) { m.showArchive(p.channel) })
+                    if (live) add(Option("Emisiones alternativas", if (p.via != null) "En uso" else "", icon = Icons.Rounded.SwapHoriz) { m.chooseCopy() })
+                    add(Option("Temporizador", m.napText(), icon = Icons.Rounded.Bedtime) { m.chooseNap() })
+                    if (!pb.cast.on) add(Option("Imagen", ASPECTS.first { it.first == (pb.aspect ?: m.store.settings.aspect) }.second, icon = Icons.Rounded.AspectRatio) { picture(m) })
+                    add(Option("Información de la emisión", icon = Icons.Rounded.Analytics) { m.sheet = Sheet("Información de la emisión", facts = pb.facts(), sub = p.name) }) }) }
             }
         }
     }

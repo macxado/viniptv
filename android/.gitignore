@@ -7,3 +7,4 @@ keystore.properties
 *.apk
 .kotlin/
 core
+app/src/main/jniLibs/

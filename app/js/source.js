@@ -49,7 +49,7 @@
   function api(pl, action, extra) { return any(pl, src.bases(pl), function (b) { return ask(b, pl, action, extra); }); }
   function ask(b, pl, action, extra) {
     var u = b + '/player_api.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + (action ? '&action=' + action : '') + (extra || '');
-    return F.net.json(u, src.ua(pl), action && /streams|series$/.test(action) ? 120000 : 30000);
+    return F.net.json(u, pl, action && /streams|series$/.test(action) ? 120000 : 30000);
   }
   src.api = api;
   function arr(x) { if (Array.isArray(x)) return x; if (x && typeof x === 'object') return Object.keys(x).map(function (k) { return x[k]; }); return []; }
@@ -116,7 +116,7 @@
   function refreshM(pl, prog) {
     var p;
     prog('Descargando la lista…');
-    return any({}, [pl.url].concat(String(pl.alt || '').split(', ').filter(Boolean)), function (url) { p = new F.M3U(); return F.net.stream(url, src.ua(pl), function (b) { return p.bytes(b); }, function (got, total) {
+    return any({}, [pl.url].concat(String(pl.alt || '').split(', ').filter(Boolean)), function (url) { p = new F.M3U(); return F.net.stream(url, pl, function (b) { return p.bytes(b); }, function (got, total) {
       prog('Descargando la lista… ' + (total ? Math.round(got * 100 / total) + ' %' : (got / 1048576).toFixed(1) + ' MB'));
     }); }).then(function () {
       p.end();
@@ -188,6 +188,9 @@
   };
   /* Favoritos y a medias en un perfil infantil: solo lo permitido. Mientras no se sepa, no se enseña */
   src.seesItem = function (kind, it) { if (!src.kid()) return true; var m = places[kind], g = it.g || m && m.t === src.live && m.by[it.id]; return !!g && !!allow()[kind + '/' + g]; };
+
+  /* Igual, y además sin lo que pide el PIN. Para la pantalla de inicio */
+  src.openItem = function (kind, it) { if (!guarded()) return true; var m = places[kind], g = it.g || m && m.t === src.live && m.by[it.id]; return !!g && (!src.kid() || !!allow()[kind + '/' + g]) && !src.closed(kind + '/' + g); };
 
   src.channels = function (gid) {
     var u = F.store.user(src.pl && src.pl.id), l = src.live || [], ok = openTo(), all = !src.kid() && locks() === NONE && !Object.keys(u.hidden).length;
@@ -268,8 +271,8 @@
   }
   function slim(kind, s) {
     return kind === 'movie'
-      ? { id: 'x' + s.stream_id, i: s.stream_id, n: String(s.name || '').trim(), l: img(s.stream_icon), r: parseFloat(s.rating) || 0, x: s.container_extension || 'mp4', g: String(s.category_id || ''), y: String(s.year || '').slice(0, 4) }
-      : { id: 'x' + s.series_id, i: s.series_id, n: String(s.name || '').trim(), l: img(s.cover), r: parseFloat(s.rating) || 0, g: String(s.category_id || ''), y: String(s.releaseDate || s.release_date || '').slice(0, 4) };
+      ? { id: 'x' + s.stream_id, i: s.stream_id, n: String(s.name || '').trim(), l: img(s.stream_icon), r: parseFloat(s.rating) || 0, x: s.container_extension || 'mp4', g: String(s.category_id || ''), y: String(s.year || '').slice(0, 4), ad: +s.added || 0 }
+      : { id: 'x' + s.series_id, i: s.series_id, n: String(s.name || '').trim(), l: img(s.cover), r: parseFloat(s.rating) || 0, g: String(s.category_id || ''), y: String(s.releaseDate || s.release_date || '').slice(0, 4), ad: +s.last_modified || 0 };
   }
   src.vodCats = function (kind) {
     if (src.pl.type === 'm3u') return Promise.resolve(src.data[kind === 'movie' ? 'mc' : 'sc'] || []);
@@ -315,7 +318,7 @@
     var t = pl.updated;
     function n(action, key) {
       var pat = '"' + key + '"', at = 0, c = 0, i;
-      return F.net.stream(src.base(pl) + '/player_api.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + '&action=' + action, src.ua(pl), function (b) {
+      return F.net.stream(src.base(pl) + '/player_api.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + '&action=' + action, pl, function (b) {
         for (i = 0; i < b.length; i++) if (b[i] === pat.charCodeAt(at)) { if (++at === pat.length) { c++; at = 0; } } else at = b[i] === 34 ? 1 : 0;
       }).then(function () { return c; });
     }
@@ -345,8 +348,15 @@
         return cs.reduce(function (a, c) { return a.then(function () { return src.vodItems(kind, c.id); }).then(function (l) { out = out.concat(l); }); }, Promise.resolve()).then(function () { return out; });
       });
     }
-    return cached('all2:' + kind, ttl_(), function () {
+    F.store.idbDelPrefix(pl.id + ':all2:'); return cached('all3:' + kind, ttl_(), function () {
       return api(pl, kind === 'movie' ? 'get_vod_streams' : 'get_series').then(function (l) { return arr(l).map(function (s) { return slim(kind, s); }); });
+    });
+  };
+  /* Lo último que ha añadido el proveedor, si lo dice: un título por nombre, aunque esté en varias calidades. Se guardan solo esos, para no leer el catálogo entero cada vez */
+  src.newest = function (kind, max) {
+    if (src.pl.type === 'm3u') return Promise.resolve([]); var from = Date.now() / 1000 - 60 * 86400, ok = openTo(), seen = {};
+    return cached('new:' + kind, ttl_(), function () { return src.vodAll(kind).then(function (l) { return l.filter(function (x) { return x.ad > from; }).sort(function (a, b) { return b.ad - a.ad; }).slice(0, 400); }); }).then(function (l) {
+      return l.filter(function (x) { var k = F.norm(F.header.title(x.n)).replace(/\(?\b(19|20)\d\d\b\)?/g, '').replace(/[^a-z0-9]+/g, ' ').trim() || x.id; return ok(kind + '/' + x.g) && !seen[k] && (seen[k] = 1); }).slice(0, max);
     });
   };
   src.movieUrl = function (pl, m) { return m.u || src.base(pl) + '/movie/' + encodeURIComponent(pl.user) + '/' + encodeURIComponent(pl.pass) + '/' + m.i + '.' + m.x; };

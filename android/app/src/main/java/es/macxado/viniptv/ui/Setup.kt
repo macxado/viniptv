@@ -95,10 +95,10 @@ internal fun blank(type: String) = Playlist("p" + java.lang.Long.toString(System
 internal var LocalClockStill = false
 
 @Composable fun FormScreen(m: AppModel, pg: Page.Form) {
-    var p by remember(pg) { mutableStateOf(pg.list) }; var err by remember { mutableStateOf("") }; var busy by remember { mutableStateOf<String?>(null) }; var show by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(!pg.isNew && (pg.list.epgUrl.isNotEmpty() || pg.list.alt.isNotEmpty())) }; var ask by remember { mutableStateOf(false) }
+    var p by remember(pg) { mutableStateOf(pg.list) }; var err by remember { mutableStateOf("") }; var busy by remember { mutableStateOf<String?>(null) }; var show by remember { mutableStateOf(false) }; var wire by remember(pg) { mutableStateOf(m.wires.of(pg.list.id)) }; var share by remember(pg) { mutableStateOf(if (wire != null) m.wires.everywhere(pg.list.id) else m.sync.on) }
+    var more by remember { mutableStateOf(!pg.isNew && (wire != null || pg.list.epgUrl.isNotEmpty() || pg.list.alt.isNotEmpty())) }; var ask by remember { mutableStateOf(false) }
     val x = p.xtream; val general = m.store.settings.ua
-    fun send() { err = ""; busy = "Conectando…"; m.save(p, { busy = it }) { e, code -> busy = null; if (e != null) err = e + if (code == 401 || code == 403) ". Prueba con otro User-Agent." else "." } }
+    fun send() { err = ""; busy = "Conectando…"; m.save(p, { busy = it }, wire, share && wire != null) { e, code -> busy = null; if (e != null) err = e + if (code == 401 || code == 403) ". Prueba con otro User-Agent." else "." } }
     fun go() {
         p = try { Source.check(p.copy(server = p.server.trim(), user = p.user.trim(), pass = p.pass.trim(), url = p.url.trim(), epgUrl = p.epgUrl.trim(), name = p.name.trim())) } catch (e: IllegalArgumentException) { err = e.message + "."; return }
         val alt = if (!p.xtream && pg.isNew) Source.xtreamFromUrl(p.url) else null
@@ -111,6 +111,7 @@ internal var LocalClockStill = false
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).widthIn(max = 560.dp), Arrangement.spacedBy(14.dp)) {
             Text(if (pg.isNew) (if (x) "Xtream Codes" else "Lista M3U") else "Editar lista", style = type.headlineLargeEmphasized)
             Text(if (x) "Escribe los datos de tu proveedor. El campo Servidor admite la dirección completa con get.php." else "Escribe la dirección completa de la lista.", color = color.onSurfaceVariant, style = type.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
+            Field("Nombre (opcional)", p.name, "Mi lista") { p = p.copy(name = it) }
             if (x) {
                 Field("Servidor", p.server, "http://servidor:puerto", KeyboardType.Uri) { v -> val f = Source.xtreamFromUrl(v); p = if (f != null) p.copy(server = f.first, user = f.second, pass = f.third) else p.copy(server = v) }
                 Field("Usuario", p.user, type_ = KeyboardType.Ascii, fill = ContentType.Username) { p = p.copy(user = it) }
@@ -119,11 +120,13 @@ internal var LocalClockStill = false
             Choice("User-Agent", if (p.ua.isEmpty()) (if (general.isEmpty()) "Predeterminado" else "El general: " + uaName(general)) else uaName(p.ua)) { m.sheet = uaSheet(p.ua, if (general.isEmpty()) "Predeterminado" else "El general de Ajustes", { ask = true }) { p = p.copy(ua = it) } }
             Row(Modifier.fillMaxWidth().tvRing(MaterialTheme.shapes.medium).clip(MaterialTheme.shapes.medium).clickable { more = !more }.heightIn(min = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text("Más opciones", Modifier.weight(1f), style = type.titleMedium); Icon(if (more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) }
             AnimatedVisibility(more) { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Field("Nombre", p.name, "Mi lista") { p = p.copy(name = it) }
                 if (x) Choice("Formato de los canales", FORMATS.first { it.first == p.fmt.ifEmpty { "auto" } }.second) { m.sheet = Sheet("Formato de los canales", FORMATS.map { (k, n) -> Option(n, on = k == p.fmt.ifEmpty { "auto" }) { p = p.copy(fmt = if (k == "auto") "" else k, okFmt = "") } }, body = "Automático prueba HLS y después MPEG-TS.") }
                 Field(if (x) "Servidores de reserva" else "Direcciones de reserva", p.alt, "http://otro-servidor:puerto", KeyboardType.Uri) { p = p.copy(alt = it) }
                 Text("Separados por comas. Se usan si el principal no responde.", Modifier.padding(horizontal = 16.dp), color.onSurfaceVariant, style = type.bodySmall)
                 Field("Guía XMLTV aparte", p.epgUrl, "http://…/guia.xml.gz", KeyboardType.Uri) { p = p.copy(epgUrl = it) }
+                if (m.wires.able) Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(color.surfaceContainerHigh).padding(16.dp), Arrangement.spacedBy(10.dp)) { val w = wire
+                    Text("WireGuard", style = type.titleMedium); Text(if (w == null) "Opcional. Para que esta lista vaya por tu VPN." else w.name + (if (w.server.isEmpty()) "" else ", " + w.server) + if (w.on) "" else ". Desactivado", color = color.onSurfaceVariant, style = type.bodyMedium)
+                    WirePick(m, w != null) { wire = it }; if (w != null) { if (m.sync.on) WireShare(share) { share = it }; Act("Quitar", icon = Icons.Rounded.Delete, soft = true, danger = true) { wire = null } } }
             } }
             if (err.isNotEmpty()) Text(err, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(color.errorContainer).padding(16.dp), color.onErrorContainer, style = type.bodyLarge)
             Spacer(Modifier.height(4.dp))

@@ -2,6 +2,37 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.16.0
+
+### Nuevo
+
+- Inicio: lo que dejaste a medias, tus canales, los partidos de hoy y lo último añadido. Actívalo en Ajustes › Inicio.
+- WireGuard en las listas que quieras: solo esa lista va por tu VPN. Llega a todos tus dispositivos con tu cuenta.
+- TV: para poner WireGuard, escanea el código y elige el archivo en el móvil.
+- Avisos cuando empiece un programa.
+- Temporizador para parar la reproducción.
+- Marca como vistos películas, episodios o temporadas.
+- Ordena tus canales favoritos.
+- Tamaño de los subtítulos, en Ajustes › Reproducción.
+- Buscar recuerda tus últimas búsquedas.
+- Android TV: lo que dejas a medias sale en la pantalla de inicio de tu TV.
+
+### Cambios
+
+- Si un canal falla, puedes probar otra emisión desde el aviso, que explica qué ocurre.
+- Al buscar programas, puedes descargar la guía completa para buscar en todos los canales.
+- Los menús son ahora botones con icono.
+- La ficha de un partido muestra los logos de los canales y los escudos.
+- Los ajustes que cambian algo a la vista enseñan cómo queda cada opción.
+- Al añadir una lista, el nombre es lo primero.
+- Android: en el reproductor del móvil, lo que menos se usa está en «Más opciones».
+
+### Arreglado
+
+- La ventana del PIN se cierra sola si quitas el PIN desde otro dispositivo.
+- Si una lista no se abre, ves el motivo y sigues en la anterior.
+- Samsung: los datos de resolución y red ya no se montan en el reproductor.
+
 ## 2.15.0
 
 ### Nuevo

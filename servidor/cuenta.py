@@ -130,7 +130,7 @@ fallos, altas = Freno(8), Freno(30)
 def aplicar(c, u, cambios, ahora):
     """Guarda lo que sea más nuevo que lo que hay. La hora del aparato se corrige con la del servidor."""
     ms = int(time.time() * 1000); d = ms - ahora if isinstance(ahora, int) and abs(ms - ahora) > 5000 else 0; rev = c.execute('select rev from usuario where id=?', (u,)).fetchone()[0]; r0 = rev
-    n = c.execute('select count(*) from cifrado where usuario=?', (u,)).fetchone()[0]
+    n = c.execute('select count(*) from cifrado where usuario=?', (u,)).fetchone()[0]; fuera = []
     for x in cambios:
         k, v, t = x.get('k'), x.get('v'), x.get('t')
         if not isinstance(k, str) or not 0 < len(k) <= 600 or not isinstance(t, int): raise ValueError('cambio no válido')
@@ -142,7 +142,9 @@ def aplicar(c, u, cambios, ahora):
             n += 1
             if n > MAX_ITEMS: raise ValueError('cuenta llena')
         rev += 1; c.execute('insert into cifrado values(?,?,?,?,?) on conflict(usuario,h) do update set b=excluded.b,t=excluded.t,rev=excluded.rev', (u, h, b, t, rev))
+        if v is None and k.startswith('lista/') and c.execute('select 1 from cifrado where usuario=? and h=?', (u, bd.h(u, 'wg/' + k[6:]))).fetchone(): fuera.append({'k': 'wg/' + k[6:], 'v': None, 't': ms})
     if rev != r0: c.execute('update usuario set rev=? where id=?', (rev, u))
+    if fuera: aplicar(c, u, fuera, None)      # la clave privada de WireGuard no se queda aquí sin su lista, la quite quien la quite
     return rev != r0
 def leer(c, u, desde):
     rev = c.execute('select rev from usuario where id=?', (u,)).fetchone()[0]
@@ -150,7 +152,33 @@ def leer(c, u, desde):
     return rev, [dict(zip('kv', bd.dec(u, r['b'])), t=r['t']) for r in c.execute('select * from cifrado where usuario=? and rev>? order by rev', (u, desde))]
 
 # ---- Listas dadas de alta en la web. El servidor nunca se conecta a ellas: las comprueba la app.
-def listas(c, u): return [{**x['v'], 'id': x['k'][6:]} for x in leer(c, u, 0)[1] if x['k'].startswith('lista/') and isinstance(x['v'], dict)]
+def listas(c, u):
+    """Con «wg», su WireGuard, si lo tiene: va en un dato aparte, «wg/<lista>»."""
+    l = leer(c, u, 0)[1]; w = {x['k'][3:]: x['v'] for x in l if x['k'].startswith('wg/') and isinstance(x['v'], dict)}
+    return [{**x['v'], 'id': x['k'][6:], 'wg': w.get(x['k'][6:])} for x in l if x['k'].startswith('lista/') and isinstance(x['v'], dict)]
+def wireguard(nombre, texto):
+    """Comprueba un archivo de WireGuard con las reglas de la app (WgFile en Tunnel.kt). Devuelve (dato, problema)."""
+    def clave(s):
+        try: return len(base64.b64decode(s, validate=True)) == 32
+        except ValueError: return False
+    en = ''; yo = {}; otros = []
+    if len(texto) > 20000: return None, 'Este archivo no es de WireGuard.'
+    for l in texto.lstrip('\ufeff').splitlines():
+        l = l.split('#')[0].strip()
+        if not l or l[0] == ';': continue
+        if l[0] == '[':
+            en = l.strip('[] ').lower()
+            if en == 'peer': otros.append({})
+            continue
+        k, _, v = l.partition('='); m = yo if en == 'interface' else otros[-1] if en == 'peer' else {}; m[k.strip().lower()] = v.strip()
+    if not yo.get('privatekey'): return None, 'Este archivo no es de WireGuard.'
+    con = [x for x in otros if x.get('endpoint')]
+    if not clave(yo['privatekey']) or any(not clave(x.get('publickey', '')) or x.get('presharedkey') and not clave(x['presharedkey']) for x in con): return None, 'El archivo de WireGuard tiene una clave que no es válida.'
+    if not yo.get('address'): return None, 'Al archivo de WireGuard le falta la dirección (Address).'
+    if not con: return None, 'Al archivo de WireGuard le falta el servidor (Endpoint).'
+    if any(not re.fullmatch(r'(\[[0-9a-fA-F:.]+\]|[^\s:/\[\]]+):\d{1,5}', x['endpoint']) or not 0 < int(x['endpoint'].rsplit(':', 1)[1]) < 65536 for x in con): return None, 'El servidor del archivo de WireGuard (Endpoint) no es válido.'
+    if not all(x.get('allowedips') for x in con): return None, 'Al archivo de WireGuard le faltan las direcciones permitidas (AllowedIPs).'
+    return {'n': re.sub(r'[\x00-\x1f\x7f]', '', re.sub(r'(\.conf)?(\.txt)?$', '', nombre.strip(), flags=re.I))[:60].strip() or 'WireGuard', 't': texto.strip()}, ''
 def quitar_lista(c, u, i):
     """La borra con sus favoritos, grupos y progreso de todos los perfiles, como hacen las apps. Los dispositivos la eliminan al sincronizar."""
     k = [x['k'] for x in leer(c, u, 0)[1] if x['v'] is not None and (x['k'] == 'lista/' + i or x['k'].startswith(('d/', 'k/')) and x['k'].split('/')[2:3] == [i] or x['k'].startswith(f'b/{i}/'))]
@@ -184,6 +212,7 @@ def limpia_foto(s):
         if not (0xe1 <= m <= 0xef or m == 0xfe): o += b[i:i + 2 + n]
         i += 2 + n
     raise mal
+def ua_de(x): u = x.get('ua', ''); return {'ua': u} if not u or u in [n for _, n in UAS] else {'ua': '*', 'otro': u}
 def nuevo_id(l):
     n = int(time.time() * 1000); i = ''
     while n: n, r = divmod(n, 36); i = '0123456789abcdefghijklmnopqrstuvwxyz'[r] + i
@@ -191,8 +220,22 @@ def nuevo_id(l):
 # Los mismos que ofrecen las apps (UAS en settings.js y en ui/Setup.kt)
 UAS = (('VLC', 'VLC/3.0.21 LibVLC/3.0.21'), ('IPTV Smarters', 'IPTVSmartersPlayer'), ('TiviMate', 'TiviMate/5.1.6 (Android TV)'), ('Kodi', 'Kodi/21.1 (X11; Linux x86_64) App_Bitness/64 Version/21.1'), ('okhttp (Android)', 'okhttp/4.12.0'), ('FFmpeg', 'Lavf/60.16.100'),
     ('Chrome en Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'))
-def nueva_lista(f):
-    """Datos de acceso con las mismas claves y reglas que las apps (check en app/js/source.js). Devuelve (lista, problema)."""
+def nueva_lista(f, x=None):
+    """Datos de acceso con las mismas claves y reglas que las apps (check en app/js/source.js). Devuelve (lista, problema).
+    Con [x], cambia esa lista: lo que nunca se enseña (contraseña y dirección) puede llegar vacío, y entonces no cambia."""
+    if x:
+        igual = x.get('type') == 'm3u' and not f.get('url', '').strip(); f = {**f, 't': x.get('type')}
+        if x.get('type') != 'm3u' and not f.get('clave', '').strip():
+            v, e = nueva_lista({**f, 'clave': '-'})
+            if e: return None, e
+            if v['pass'] == '-':
+                if v['server'] != x.get('server'): return None, 'Al cambiar de servidor, escribe también la contraseña.'
+                f['clave'] = x.get('pass', '')
+        if igual: f['url'] = 'http://-'
+        v, e = nueva_lista(f)
+        if e: return None, e
+        if igual: v['url'] = x['url']; v['name'] = x.get('name', '') if v['name'] == '-' else v['name']
+        return {**{k: w for k, w in x.items() if k in ('epgUrl', 'fmt', 'alt')}, **v}, ''
     g = lambda k: re.sub(r'[\x00-\x1f\x7f]', '', f.get(k, '')).strip()[:2000]
     v = {'type': 'm3u' if f.get('t') == 'm3u' else 'xtream', 'name': g('nombre')[:60]}; web = lambda a: a if re.match(r'https?://', a, re.I) else 'http://' + a
     a = g('url') if v['type'] == 'm3u' else g('servidor'); x = re.match(r'(https?://.+?)/(?:get|player_api|xmltv)\.php\?(.*)$', a, re.I); q = dict(urllib.parse.parse_qsl(x[2])) if x else {}
@@ -216,7 +259,7 @@ CSS = '''*{box-sizing:border-box;margin:0}:root{color-scheme:dark}html{backgroun
 .m{margin-bottom:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.m svg{display:block;height:23px}.m>a{display:block;padding:10px 0;margin:-10px 0;border-radius:8px}.n{position:relative;z-index:0;display:flex;gap:4px;padding:4px;border-radius:26px;background:#1d1b1899}.n a{min-height:44px;padding:0 14px;display:flex;align-items:center;border-radius:22px;color:#a8a196;font-size:15px;text-decoration:none}.n a[aria-current]{background:#3a3530b3;color:#efe9df;font-weight:600}
 .y.pie{margin-top:40px}p a{color:#efe9df;text-underline-offset:3px}
 h1{font-size:34px;line-height:1.12;letter-spacing:-.03em;font-weight:600;text-wrap:balance}h2{font-size:20px;font-weight:600;letter-spacing:-.015em;margin:40px 0 6px}p{color:#a8a196;margin-top:10px}form{margin-top:26px}
-label{display:block;font-size:14px;color:#a8a196;margin:16px 0 6px}input,select{width:100%;height:52px;padding:0 16px;border:1px solid #3a3530;border-radius:14px;background:#161412;color:#efe9df;font:inherit}input:focus,select:focus{outline:2px solid #efe9df;outline-offset:0;border-color:transparent}select{appearance:none;-webkit-appearance:none;padding-right:44px;text-overflow:ellipsis;background:#161412 linear-gradient(45deg,transparent 50%,#a8a196 50%) calc(100% - 24px) 23px/6px 6px no-repeat;background-image:linear-gradient(45deg,transparent 50%,#a8a196 50%),linear-gradient(135deg,#a8a196 50%,transparent 50%);background-position:calc(100% - 24px) 23px,calc(100% - 18px) 23px}.y{font-size:14px;margin-top:8px}@supports selector(:has(a)){form:not(:has(option[value="*"]:checked)) .ua{display:none}}
+label{display:block;font-size:14px;color:#a8a196;margin:16px 0 6px}textarea{display:block;width:100%;padding:12px 16px;border:1px solid #3a3530;border-radius:14px;background:#161412;color:#efe9df;font:14px/1.45 ui-monospace,Menlo,monospace;resize:vertical}textarea:focus{outline:2px solid #efe9df;border-color:transparent}input,select{width:100%;height:52px;padding:0 16px;border:1px solid #3a3530;border-radius:14px;background:#161412;color:#efe9df;font:inherit}input:focus,select:focus{outline:2px solid #efe9df;outline-offset:0;border-color:transparent}select{appearance:none;-webkit-appearance:none;padding-right:44px;text-overflow:ellipsis;background:#161412 linear-gradient(45deg,transparent 50%,#a8a196 50%) calc(100% - 24px) 23px/6px 6px no-repeat;background-image:linear-gradient(45deg,transparent 50%,#a8a196 50%),linear-gradient(135deg,#a8a196 50%,transparent 50%);background-position:calc(100% - 24px) 23px,calc(100% - 18px) 23px}.y{font-size:14px;margin-top:8px}@supports selector(:has(a)){form:not(:has(option[value="*"]:checked)) .ua{display:none}}
 button,.b{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;margin-top:22px;border:0;border-radius:26px;background:#efe9df;color:#12100e;font:600 17px/1 Geist,system-ui,sans-serif;text-decoration:none;cursor:pointer}button:active,.b:active{border-radius:16px}button:focus-visible,.b:focus-visible,a:focus-visible{outline:3px solid #c8a46a;outline-offset:3px}
 .s{background:#1d1b18;color:#efe9df}.o{display:flex;align-items:center;gap:14px;color:#6b645a;font-size:14px;margin:26px 0 4px}.o:before,.o:after{content:"";flex:1;height:1px;background:#2a2622}
 .c{font:600 38px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;margin-top:28px}.e{background:#3b1d19;color:#f6cfc9;border-radius:14px;padding:14px 16px;margin-top:22px}.k{background:#1b2114;color:#c3d8b4;border-radius:14px;padding:14px 16px;margin-top:22px;overflow-wrap:anywhere}
@@ -279,7 +322,9 @@ JS = "document.addEventListener('click',function(e){var b=e.target.closest('[dat
 JSH = "'sha256-" + base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode() + "'"
 # El de la página de un perfil: recorta la foto en cuadrado, la reduce y la enseña. Al volver a dibujarla se pierden los datos ocultos del archivo.
 JSP = "(function(){var d=document,q=function(i){return d.getElementById(i)},fi=q('foto-f'),h=q('foto'),e=q('foto-e'),cv=q('foto-v'),n=q('nombre'),l=q('inicial'),av=q('av');q('foto-b').hidden=false;function mal(){h.value='';e.hidden=false}fi.onchange=function(){var f=fi.files[0];if(!f)return;e.hidden=true;var u=URL.createObjectURL(f),i=new Image();i.onerror=function(){URL.revokeObjectURL(u);mal()};i.onload=function(){URL.revokeObjectURL(u);try{var s=Math.min(i.naturalWidth,i.naturalHeight),k=.86,b;if(!s)return mal();cv.width=cv.height=320;var g=cv.getContext('2d');g.fillStyle='#1d1b18';g.fillRect(0,0,320,320);g.imageSmoothingQuality='high';g.drawImage(i,(i.naturalWidth-s)/2,(i.naturalHeight-s)/2,s,s,0,0,320,320);do{b=cv.toDataURL('image/jpeg',k).split(',')[1];k-=.1}while(b.length>54000&&k>.2);if(b.slice(0,4)!=='/9j/'||b.length>60000)return mal();h.value=b;cv.hidden=false;var c=q('quitar');if(c)c.checked=false}catch(x){mal()}};i.src=u};n.oninput=function(){l.textContent=(n.value.trim()[0]||'').toUpperCase()};d.querySelectorAll('.co input').forEach(function(r){r.onchange=function(){av.style.background=r.style.getPropertyValue('--c')}})})()"
+JSW = "(function(){var d=document,q=function(i){return d.getElementById(i)},f=q('wg-f');q('wg-b').hidden=false;f.onchange=function(){var a=f.files[0];if(!a)return;if(a.size>20000){q('wg').value='';q('wg-n').value='';q('wg-t').textContent='Ese archivo no es de WireGuard';return}var r=new FileReader();r.onload=function(){q('wg').value=r.result;q('wg-n').value=a.name;q('wg-t').textContent=a.name};r.readAsText(a);f.value=''}})()"
 JSPH = "'sha256-" + base64.b64encode(hashlib.sha256(JSP.encode()).digest()).decode() + "'"
+LISTA_CSP = f"default-src 'none'; img-src 'self'; font-src 'self'; script-src 'sha256-{base64.b64encode(hashlib.sha256(JSW.encode()).digest()).decode()}' {UPH} {NAVH}; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 PERF_CSP = f"default-src 'none'; img-src 'self' blob:; font-src 'self'; script-src {JSPH} {UPH} {NAVH}; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 def invitado(m, l): return f'<div class="k" role="status">Enlace para {esc(m)}<div id="enlace" style="margin-top:8px;word-break:break-all;user-select:all;-webkit-user-select:all">{esc(l)}</div></div><button type="button" data-copiar="{esc(l)}" style="margin-top:12px">Copiar enlace</button><script>{JS}</script>'
 def aviso(e='', k=''): return (f'<div class="e" role="alert">{esc(e)}</div>' if e else '') + (f'<div class="k" role="status">{esc(k)}</div>' if k else '')
@@ -292,14 +337,18 @@ VOLVER = '<a class="b" href="viniptv://abrir">Volver a VINIPTV</a>'
 def p_enlazar(correo, cod='', en=None, e='', app=False):
     if en: return pagina('Conectar', f'<h1>¿Conectar «{esc(en["nombre"])}»?</h1><p>Tendrá acceso a los datos de tu cuenta, {esc(correo)}. Comprueba que el código coincide con el de la pantalla.</p><div class="c">{esc(cod)}</div><form method="post" action="/enlazar"><input type="hidden" name="c" value="{esc(cod)}">{VUELVE if app else ""}<button name="ok" value="1">Conectar</button><button class="s" name="ok" value="0" style="margin-top:10px">No lo reconozco</button></form>')
     return pagina('Conectar', f'<h1>Conectar un dispositivo</h1><p>Escribe el código que aparece en la app.</p>{aviso(e)}<form method="get" action="/enlazar"><label for="c">Código</label><input id="c" name="c" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" required value="{esc(cod)}"><button>Seguir</button></form>')
-def p_lista(f=None, e='', app=False, nueva=False):
-    """Alta de una lista. Sin script: cada tipo es una dirección."""
+def p_lista(f=None, e='', app=False, nueva=False, x=None):
+    """Alta de una lista o, con [x], sus cambios. Cada tipo es una dirección; el script solo sirve para elegir el archivo de WireGuard."""
     f = f or {}; m = f.get('t') == 'm3u'; ap = '&a=1' if app else ''
     def campo(k, t, ph='', tipo='text', req=True): return f'<label for="{k}">{t}</label><input id="{k}" name="{k}" type="{tipo}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="2000"{" required" if req else ""} placeholder="{ph}" value="{esc(f.get(k, ""))}">'
     # El campo para escribir otro solo se ve al elegirlo; donde el navegador no sabe hacerlo sin script, siempre.
     ua = f.get('ua', ''); agente = '<label for="ua">User-Agent</label><select id="ua" name="ua">' + ''.join(f'<option value="{esc(x)}"{" selected" if x == ua else ""}>{esc(n)}</option>' for n, x in (('Predeterminado', ''), *UAS, ('Escribir otro', '*'))) + '</select><div class="ua">' + campo('otro', 'User-Agent personalizado', req=False) + '</div><p class="y">Así se identifica la app ante tu proveedor. Cámbialo solo si te lo pide o si la lista no abre.</p>'
-    datos = campo('url', 'Dirección de la lista', 'http://…/lista.m3u') if m else campo('servidor', 'Servidor', 'http://servidor:puerto') + campo('usuario', 'Usuario') + campo('clave', 'Contraseña')
-    return pagina('Añadir lista', f'<h1>{"Añade tu lista" if nueva else "Añadir una lista"}</h1><p>{"El dispositivo ya está conectado, pero tu cuenta aún no tiene listas. " if nueva else ""}Escribe los datos de tu proveedor. La verás en todos tus dispositivos.</p>{aviso(e)}<nav class="t"><a href="/lista?t=xtream{ap}"{"" if m else " aria-current=page"}>Xtream Codes</a><a href="/lista?t=m3u{ap}"{" aria-current=page" if m else ""}>Lista M3U</a></nav><form method="post" action="/lista" style="margin-top:8px"><input type="hidden" name="t" value="{"m3u" if m else "xtream"}">{VUELVE if app else ""}{datos}{campo("nombre", "Nombre (opcional)", "Mi lista", req=False)}{agente}<button>Añadir lista</button></form>' + (f'<a class="b s" href="viniptv://abrir" style="margin-top:10px">Ahora no, volver a VINIPTV</a>' if app else '<a class="b s" href="/" style="margin-top:10px">Ahora no</a>'))
+    hay = 'Guardada. Escribe otra para cambiarla' if x else ''
+    datos = campo('url', 'Dirección de la lista', hay or 'http://…/lista.m3u', req=not x) if m else campo('servidor', 'Servidor', 'http://servidor:puerto') + campo('usuario', 'Usuario') + campo('clave', 'Contraseña', hay, req=not x)
+    w = x and x.get('wg'); casilla = lambda n, t, si=False: f'<label style="display:flex;align-items:center;gap:12px;min-height:44px;margin:6px 0 0;font-size:16px;color:#efe9df"><input type="checkbox" name="{n}" value="1"{" checked" if si else ""} style="width:22px;height:22px;accent-color:#efe9df">{t}</label>'
+    wg = f'<h2>WireGuard</h2><p>Opcional. Para que esta lista vaya por tu VPN.</p>' + (f'<p style="color:#efe9df;overflow-wrap:anywhere">Guardado: {esc(w["n"])}</p>' + casilla('wgsi', 'Usarlo en esta lista', not w.get('off')) + casilla('wgno', 'Quitar WireGuard') if w else '') + f'<div id="wg-b" hidden><div class="b s fi" style="margin-top:14px"><span id="wg-t" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 18px">{"Cambiar el archivo" if w else "Elegir archivo .conf"}</span><input id="wg-f" type="file" aria-label="Archivo de WireGuard"></div></div><input type="hidden" id="wg-n" name="wgn"><label for="wg">O pega aquí su contenido</label><textarea id="wg" name="wg" rows="4" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="20000" placeholder="[Interface]…"></textarea><p class="y">Llega a todos tus dispositivos. Funciona desde la versión 2.16.0 de las apps. Si dos lo usan a la vez, se cortan: en ese caso, pon en cada uno su propio archivo desde la app.</p>'
+    if x: return pagina('Editar lista', f'<h1>Editar lista</h1><p>Los cambios llegan solos a tus dispositivos.</p>{aviso(e)}<form method="post" action="/lista" style="margin-top:8px"><input type="hidden" name="id" value="{esc(x["id"])}">{campo("nombre", "Nombre (opcional)", "Mi lista", req=False)}{datos}{agente}{wg}<button>Guardar</button></form><a class="b s" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" style="margin-top:10px">Quitar la lista</a><a class="b s" href="/" style="margin-top:10px">Cancelar</a><script>{JSW}</script>')
+    return pagina('Añadir lista', f'<h1>{"Añade tu lista" if nueva else "Añadir una lista"}</h1><p>{"El dispositivo ya está conectado, pero tu cuenta aún no tiene listas. " if nueva else ""}Escribe los datos de tu proveedor. La verás en todos tus dispositivos.</p>{aviso(e)}<nav class="t"><a href="/lista?t=xtream{ap}"{"" if m else " aria-current=page"}>Xtream Codes</a><a href="/lista?t=m3u{ap}"{" aria-current=page" if m else ""}>Lista M3U</a></nav><form method="post" action="/lista" style="margin-top:8px"><input type="hidden" name="t" value="{"m3u" if m else "xtream"}">{VUELVE if app else ""}{campo("nombre", "Nombre (opcional)", "Mi lista", req=False)}{datos}{agente}{wg}<button>Añadir lista</button></form><script>{JSW}</script>' + (f'<a class="b s" href="viniptv://abrir" style="margin-top:10px">Ahora no, volver a VINIPTV</a>' if app else '<a class="b s" href="/" style="margin-top:10px">Ahora no</a>'))
 VUELVE = '<input type="hidden" name="a" value="1">'   # se ha abierto desde la app del móvil: al terminar se ofrece volver a ella
 TIPOS = {'androidtv': 'Android TV', 'android': 'Android', 'tizen': 'Samsung TV', 'windows': 'Windows', 'ios': 'iPhone'}
 def hace(t): d = now() - t; return 'ahora' if d < 300 else f'hace {d // 60} min' if d < 3600 else f'hace {d // 3600} h' if d < DIA else f'hace {d // DIA} días'
@@ -333,20 +382,20 @@ def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=(), ps=(), hay=()):
     cla = ' y '.join(', '.join(n for k, n, *_ in APIS if k in hay).rsplit(', ', 1)); cla = f'<h2>Claves de API</h2><p>{"Guardadas: " + cla + "." if cla else "Opcionales. Añaden imágenes, reparto, notas y subtítulos a las películas y series."}</p><a class="b s" href="/claves">{"Cambiar las claves" if cla else "Añadir claves"}</a>'
     pin = '<section class="z"><h2>Control parental</h2><p>Hay un PIN puesto. Si lo has olvidado, quítalo aquí.</p><a class="b s" href="/quitar-pin">Quitar el PIN</a></section>' if 'pin' in hay else ''
     per = '<h2>Perfiles</h2>' + ('<ul class="pf">' + ''.join(f'<li><a class="p" href="/perfil?id={urllib.parse.quote(p["id"], safe="")}">{cara(p)}<span>{esc(p["n"])}</span></a></li>' for p in ps) + '</ul>' + ('<a class="b s" href="/perfil">Añadir un perfil</a>' if len(ps) < MAX_PERF else '') if ps else '<p>Conecta un dispositivo y aquí verás los perfiles de la app.</p>')
-    lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><div>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}</small></div><a class="b s x" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" aria-label="Quitar la lista {esc(x.get("name") or "")}">{X}</a></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añade la de tu proveedor y la verás en todos tus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
+    lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><a class="p" href="/lista?id={urllib.parse.quote(x["id"], safe="")}"><span>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}{", por WireGuard" if x.get("wg") and not x["wg"].get("off") else ""}</small></span></a><a class="b s x" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" aria-label="Quitar la lista {esc(x.get("name") or "")}">{X}</a></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añade la de tu proveedor y la verás en todos tus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
     l = ''.join(f'<li><div>{esc(a["nombre"])}<small>{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></div><form method="post" action="/quitar"><button class="s" name="id" value="{a["id"]}">Quitar</button></form></li>' for a in ap)
     adm = '' if not u['admin'] else '<div class="col"><section class="z"><h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(persona(u, x) for x in us) + '</ul></section></div>'
     sal = '<form class="sal" method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form>'      # arriba en el ordenador, al final en el móvil: el CSS enseña uno
     return pagina('Cuenta', f'<div class="tit"><div><h1>Cuenta</h1><p>{esc(u["correo"])}</p></div>{sal}</div>{aviso(e, k)}{inv}<div class="re"><div class="col"><section class="z">{lis}</section><section class="z">{per}</section>{pin}<section class="z">{cla}</section></div><div class="col"><section class="z"><h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctalos en la app, en Ajustes, Cuenta.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a></section></div>{adm}<div class="col">{sal}<section class="z"><h2>Eliminar la cuenta</h2><p>Borra del servidor tus listas, perfiles, favoritos y progreso. En tus dispositivos no se borra nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Escribe tu correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form></section></div></div>', True, cl='an')
 
 # ---- Privacidad (RGPD, artículos 12 a 14). Dice lo que hace este código: si cambia qué se guarda, cuánto tiempo o con quién se habla, cambia también esto y el resumen de las apps (F.PRIV en settings.js y PRIVACY en SettingsUi.kt).
-ACTUALIZADO = '25 de diciembre de 2026'
+ACTUALIZADO = '26 de diciembre de 2026'
 def p_privacidad(yo):
     escribe = f'escribe a <a href="mailto:{esc(CONT)}">{esc(CONT)}</a>' if CONT else 'escribe a quien te invitó'
     return pagina('Privacidad', '<h1>Privacidad</h1><p>Solo se guarda lo necesario para sincronizar tus dispositivos. Sin cuenta, todo se queda en el tuyo.</p><div class="tx">' + ''.join(f'<section><h2>{t}</h2><p>{x}</p></section>' for t, x in (
-        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos, tu progreso y, si usas Fútbol, tus equipos, tus ligas y tus avisos. Si los pones, también tus claves de API y el PIN del control parental. Por seguridad, también la dirección IP de las visitas recientes.'),
+        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos, tu progreso y, si usas Fútbol, tus equipos, tus ligas y tus avisos. Si los pones, también tus claves de API, el PIN del control parental y los archivos de WireGuard de tus listas, que llevan tu clave. Por seguridad, también la dirección IP de las visitas recientes.'),
         ('Para qué', 'Para darte el servicio y proteger el servidor (artículos 6.1.b y 6.1.f del RGPD). Sin publicidad, sin seguimiento y sin vender nada.'),
-        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos, progreso, preferencias de Fútbol, claves de API y PIN se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
+        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos, progreso, preferencias de Fútbol, claves de API, PIN y archivos de WireGuard se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
         ('Quién más interviene', 'Tu proveedor de IPTV y GitHub, para las actualizaciones, reciben tu dirección IP. ' + ('Google, solo si entras con tu cuenta de Google, y YouTube, si abres un tráiler. ' if GID else 'YouTube, solo si abres un tráiler. ') + 'TMDB, OMDb y OpenSubtitles, solo si pones sus claves: reciben tu dirección IP y el título de lo que abres, nunca tu lista. ESPN, solo si usas Fútbol: recibe tu dirección IP, el día que miras, los equipos y jugadores que abres o sigues y lo que buscas. Wikimedia, solo si abres la ficha de un club o de un jugador, o buscas uno: recibe tu dirección IP y qué fotos se piden. ' + (f'Las copias de seguridad se guardan {esc(COPIAS)}. ' if COPIAS else '') + 'Algunos pueden tratar datos fuera de la Unión Europea.'),
         ('Cuánto tiempo', 'Hasta que elimines tu cuenta. Las copias de seguridad tardan algo más en caducar. Solo se usan cookies para iniciar sesión.'),
         ('Tus derechos', f'Puedes ver, corregir, borrar o llevarte tus datos, y limitar su uso u oponerte: {escribe}. La cuenta la eliminas tú en <a href="/">Cuenta</a>. También puedes reclamar ante la <a href="https://www.aepd.es" rel="noopener">Agencia Española de Protección de Datos</a>.'),
@@ -434,11 +483,15 @@ class W(BaseHTTPRequestHandler):
             if p == '/quitar-pin': return self.out(200, p_quitar_pin()) if 'pin' in comunes(c, yo['id']) else self.ir('/')
             if p == '/': return self.out(200, self.cuenta(c, yo))
             if p == '/quitar-lista': x = next((x for x in listas(c, yo['id']) if x['id'] == q.get('id')), None); return self.out(200, p_quitar_lista(x)) if x else self.ir('/')
-            if p == '/lista': return self.out(200, p_lista({'t': q.get('t')}, app=q.get('a') == '1', nueva=q.get('n') == '1'))
+            if p == '/lista' and q.get('id'):
+                x = next((x for x in listas(c, yo['id']) if x['id'] == q['id']), None)
+                return self.lista(200, {'t': x.get('type'), 'servidor': x.get('server', ''), 'usuario': x.get('user', ''), 'nombre': x.get('name', ''), **ua_de(x)}, x=x) if x else self.ir('/')
+            if p == '/lista': return self.lista(200, {'t': q.get('t')}, app=q.get('a') == '1', nueva=q.get('n') == '1')
             cod = codigo(q.get('c')); en = c.execute('select * from enlace where codigo=? and caduca>? and usuario is null', (cod, now())).fetchone() if cod else None
             if q.get('c') and not en: fallos.suma('c' + str(yo['id']))
             if fallos.lleno('c' + str(yo['id'])): return self.out(429, p_enlazar(yo['correo'], e='Demasiados intentos. Espera unos minutos.'))
             return self.out(200, p_enlazar(yo['correo'], cod, en, 'Ese código no existe o ha caducado.' if q.get('c') and not en else '', q.get('a') == '1'))
+    def lista(self, s, f, e='', **k): return self.out(s, p_lista(f, e, **k), h=(('Content-Security-Policy', LISTA_CSP),))
     def perfil(self, s, x, solo=False, e=''): return self.out(s, p_perfil(x, e, solo), h=(('Content-Security-Policy', PERF_CSP),))
     def otro(self, c, yo, m):
         """Id de otra persona con cuenta, 0 si solo está invitada y None si no es ninguna de las dos."""
@@ -514,11 +567,20 @@ class W(BaseHTTPRequestHandler):
                 if not x or len(ps) < 2: return self.ir('/')
                 quitar_perfil(c, yo['id'], x['id']); pag = self.cuenta(c, yo, k=f'Perfil «{x["n"]}» eliminado.')
             if p == '/lista':
-                app = f.get('a') == '1'; v, e = nueva_lista(f); ls = listas(c, yo['id'])
-                if v and any(all(x.get(k) == v.get(k) for k in ('type', 'server', 'user', 'pass', 'url')) for x in ls): v, e = None, 'Esta lista ya está en la cuenta.'
-                if v and len(ls) >= 30: v, e = None, 'La cuenta ya tiene demasiadas listas.'
-                if not v: return self.out(400, p_lista(f, e, app))
-                aplicar(c, yo['id'], [{'k': 'lista/' + nuevo_id('p'), 'v': v, 't': int(time.time() * 1000)}], None); nueva = True
+                app = f.get('a') == '1'; ls = listas(c, yo['id']); x = next((x for x in ls if x['id'] == f.get('id')), None)
+                if f.get('id') and not x: return self.ir('/')
+                v, e = nueva_lista(f, x); w = None
+                if v and f.get('wg', '').strip() and not f.get('wgno'): w, e = wireguard(f.get('wgn', ''), f['wg']); v = v if w else None
+                if v and any(all(z.get(k) == v.get(k) for k in ('type', 'server', 'user', 'pass', 'url')) for z in ls if z is not x): v, e = None, 'Esta lista ya está en la cuenta.'
+                if v and not x and len(ls) >= 30: v, e = None, 'La cuenta ya tiene demasiadas listas.'
+                if not v: return self.lista(400, {**f, 't': x.get('type') if x else f.get('t')}, e, app=app, x=x)
+                # Primero el WireGuard: el dispositivo no debe abrir la lista por la conexión normal ni un momento.
+                i = x['id'] if x else nuevo_id('p'); hay = x and x['wg']; ms = int(time.time() * 1000); ch = []
+                if x and f.get('wgno'): ch = [{'k': 'wg/' + i, 'v': None, 't': ms}] if hay else []
+                elif w: ch = [{'k': 'wg/' + i, 'v': {**w, **({'off': 1} if hay and not f.get('wgsi') else {})}, 't': ms}]
+                elif hay and bool(f.get('wgsi')) == bool(hay.get('off')): ch = [{'k': 'wg/' + i, 'v': {'n': hay['n'], 't': hay['t'], **({} if f.get('wgsi') else {'off': 1})}, 't': ms}]
+                aplicar(c, yo['id'], [*ch, {'k': 'lista/' + i, 'v': v, 't': ms}], None); nueva = not x
+                if x: pag = self.cuenta(c, yo, k=f'Lista «{v["name"]}» guardada.')
             if p == '/enlazar':
                 cod = codigo(f.get('c')); si = f.get('ok') == '1'; en = c.execute('select * from enlace where codigo=? and caduca>? and usuario is null', (cod, now())).fetchone()
                 if not en: return self.out(404, p_enlazar(yo['correo'], e='Ese código no existe o ha caducado.'))
@@ -529,6 +591,9 @@ class W(BaseHTTPRequestHandler):
                 if falta and en['listas'] == 0: return self.ir('/lista?n=1' + ('&a=1' if f.get('a') == '1' else ''))
                 return self.out(200, pagina('Conectado', f'<h1>{"Listo" if si else "No se ha conectado"}</h1><p>{"«" + esc(en["nombre"]) + "» se ha conectado. " + ("Vuelve a la app para continuar." if f.get("a") == "1" else "Ya puedes cerrar esta página.") if si else "El código ha caducado."}</p>{VOLVER if si and f.get("a") == "1" else ""}' + ('<p>Si aún no tienes ninguna lista, añádela aquí.</p><a class="b s" href="/lista">Añadir una lista</a>' if falta else '') + '<a class="b s" href="/">Ver la cuenta</a>'))
         if p in ('/quitar-lista', '/perfil', '/quitar-perfil', '/claves', '/quitar-pin'):
+            with bd.news: bd.news.notify_all()
+            return self.out(200, pag)
+        if p == '/lista' and not nueva:
             with bd.news: bd.news.notify_all()
             return self.out(200, pag)
         if p == '/lista' and nueva:
@@ -635,7 +700,7 @@ class W(BaseHTTPRequestHandler):
             t = sesion(c, uid)
         self.out(303, '', h=(('Location', sano(sig)), self.galleta(COOKIE, t, 30 * DIA), self.galleta('google', '', 0)))
 
-def sano(s): return s if s and re.fullmatch(r'/(claves|enlazar(\?c=[A-Za-z-]{0,9}(&a=1)?)?|lista(\?t=(m3u|xtream)(&a=1)?)?)?', s) else '/'
+def sano(s): return s if s and re.fullmatch(r'/(claves|enlazar(\?c=[A-Za-z-]{0,9}(&a=1)?)?|lista(\?t=(m3u|xtream)(&a=1)?|\?id=[\w-]{1,60})?)?', s) else '/'
 def codigo(s): s = re.sub(r'[^A-Z]', '', (s or '').upper()); return s[:4] + '-' + s[4:] if len(s) == 8 else ''
 
 if __name__ == '__main__':

@@ -18,11 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,8 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.material.icons.rounded.Leaderboard
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -75,26 +70,28 @@ private fun Match.tag() = when { off -> note; state == When.LIVE -> clock.ifEmpt
 
 /* ---- Acciones ---- */
 private val AppModel.kick get() = System.currentTimeMillis()
-private fun AppModel.playMatch(x: Match) { val c = foot.on[x.id]?.firstOrNull()?.ch ?: return showMatch(x); gid = Source.ALL; tune(c, true) }
+internal fun AppModel.playMatch(x: Match) { val c = foot.on[x.id]?.firstOrNull()?.ch ?: return showMatch(x); gid = Source.ALL; tune(c, true) }
 /** Todo lo de un partido: dónde verlo, goles, equipos que se siguen y clasificación. */
 internal fun AppModel.showMatch(x: Match) { val l = foot.on[x.id].orEmpty(); val now = kick; val open = x.state == When.LIVE || x.soon(now); val mine = foot.teams
     val past = l.firstOrNull { s -> s.pr != null && src.canArchive(s.ch, s.pr, now) }
     sheet = Sheet(x.score?.let { "${x.home.n} ${x.mark(it)} ${x.away.n}" } ?: "${x.home.n} – ${x.away.n}", buildList {
-        if (x.state == When.DONE) past?.let { s -> add(Option("Ver el partido", s.ch.n, main = true) { playArchive(s.ch, s.pr!!) }) }
-        else { l.take(if (l.size > 4) 3 else 4).forEachIndexed { i, s -> add(Option((if (open) "Ver en " else "Abrir ") + s.ch.n, main = open && i == 0) { gid = Source.ALL; tune(s.ch, true) }) }
-            if (l.size > 4) add(Option("Todos los canales", "${l.size}") { sheet = Sheet("Dónde verlo", l.map { s -> Option(s.ch.n) { gid = Source.ALL; tune(s.ch, true) } }, x.names) })
-            if (open && past != null) add(Option("Ver desde el principio", past.ch.n) { playArchive(past.ch, past.pr!!) })
-            if (!x.off) add(Option(if (l.isEmpty()) "Elegir canal" else "Elegir otro canal") { chooseMatchChannel(x) }) }
-        if (x.state == When.NEXT && !x.off && x.timed) bell.has(x).let { on -> add(Option(if (on) "Quitar el aviso" else "Avisarme") { bell.set(x, !on, l.firstOrNull()?.ch?.n.orEmpty()); say(if (on) "Aviso quitado" else "Te avisaremos " + if (store.settings.kickMin == 0) "cuando empiece" else Bell.LEADS.first { it.first == store.settings.kickMin }.second) }) }
-        for (t in listOf(x.home, x.away)) add(Option((if (t.id in mine) "Dejar de seguir: " else "Seguir: ") + t.s) { val was = t.id in mine; foot.follow(t); say(if (was) "Ya no sigues a este equipo" else "Sus partidos saldrán los primeros") })
-        if (x.comp.table) add(Option("Clasificación", x.comp.n) { pages += Page.Table(x.comp) })
+        if (x.state == When.DONE) past?.let { s -> add(Option("Ver el partido", s.ch.n, main = true, icon = Icons.Rounded.PlayArrow) { playArchive(s.ch, s.pr!!) }) }
+        else { fun on(s: Shown) = Option(s.ch.n, art = { ChannelLogo(s.ch.l, s.ch.n, Modifier.size(76.dp, 40.dp)) }, part = "Dónde verlo") { gid = Source.ALL; tune(s.ch, true) }
+            if (open && l.isNotEmpty()) add(Option("Ver el partido", main = true, icon = Icons.Rounded.PlayArrow) { gid = Source.ALL; tune(l[0].ch, true) })
+            if (open && past != null) add(Option("Ver desde el principio", icon = Icons.Rounded.Replay, wide = true) { playArchive(past.ch, past.pr!!) })
+            l.take(if (l.size > 5) 4 else 5).forEach { add(on(it)) }
+            if (l.size > 5) add(Option("Todos los canales", "${l.size}", icon = Icons.Rounded.GridView, part = "Dónde verlo") { sheet = Sheet("Dónde verlo", l.map { on(it).copy(part = "") }, x.names) })
+            if (!x.off) add(Option(if (l.isEmpty()) "Elegir canal" else "Elegir otro canal", icon = Icons.Rounded.Add, part = "Dónde verlo") { chooseMatchChannel(x) }) }
+        if (x.state == When.NEXT && !x.off && x.timed) bell.has(x).let { on -> add(Option(if (on) "Quitar el aviso" else "Avisarme", icon = if (on) Icons.Rounded.NotificationsOff else Icons.Rounded.NotificationsActive) { bell.set(x, !on, l.firstOrNull()?.ch?.n.orEmpty()); say(if (on) "Aviso quitado" else "Te avisaremos " + if (store.settings.kickMin == 0) "cuando empiece" else Bell.LEADS.first { it.first == store.settings.kickMin }.second) }) }
+        if (x.comp.table) add(Option("Clasificación", x.comp.n, icon = Icons.Rounded.Leaderboard) { pages += Page.Table(x.comp) })
+        for (t in listOf(x.home, x.away)) add(Option(t.s, if (t.id in mine) "Dejar de seguir" else "Seguir", art = { Crest(t, 40.dp) }) { val was = t.id in mine; foot.follow(t); say(if (was) "Ya no sigues a este equipo" else "Sus partidos saldrán los primeros") })
     }, "${x.comp.n} · " + if (x.off) x.note else if (x.state == When.LIVE) "En directo" + (if (x.clock.isEmpty()) "" else ", ${x.clock}") else if (x.state == When.DONE) "Final, ${dayName(x.at).lowercase()}" else dayName(x.at) + if (x.timed) ", ${time(x.at)}" else "",
         listOfNotNull(x.pens?.let { "${x.mark(it)} en los penaltis." }, if (x.state != When.DONE && !x.off && l.isEmpty() && foot.list?.any { it.id == x.id } == true) "Ningún canal de tu lista lo anuncia en la guía." else null).joinToString("\n\n"),
         listOf(true to x.home, false to x.away).mapNotNull { (h, t) -> x.goals.filter { it.home == h && !it.red }.takeIf { it.isNotEmpty() }?.let { g -> t.s to g.joinToString(", ") { "${it.who} ${it.min}'".trim() } } } +
-            x.goals.filter { it.red }.let { g -> if (g.isEmpty()) emptyList() else listOf("Expulsados" to g.joinToString(", ") { "${it.who} ${it.min}' (${(if (it.home) x.home else x.away).s})".trim() }) }) }
+            x.goals.filter { it.red }.let { g -> if (g.isEmpty()) emptyList() else listOf("Expulsados" to g.joinToString(", ") { "${it.who} ${it.min}' (${(if (it.home) x.home else x.away).s})".trim() }) }, deeds = false) }
 private fun AppModel.chooseMatchChannel(x: Match) { val my = foot.picked(x); val l = foot.sports().take(400)
     if (l.isEmpty()) return say("Tu lista no tiene canales de deportes")
-    sheet = Sheet("Canal del partido", (if (my == null) emptyList() else listOf(Option("Quitar el canal elegido") { foot.pick(x, null); later { foot.find() } })) + l.map { c -> Option(c.n, on = c.k == my) { foot.pick(x, c); if (x.state == When.LIVE || x.soon(kick)) { gid = Source.ALL; tune(c, true) } else say("Canal guardado para este partido") } }, x.names) }
+    sheet = Sheet("Canal del partido", (if (my == null) emptyList() else listOf(Option("Quitar el canal elegido", icon = Icons.Rounded.Close) { foot.pick(x, null); later { foot.find() } })) + l.map { c -> Option(c.n, on = c.k == my) { foot.pick(x, c); if (x.state == When.LIVE || x.soon(kick)) { gid = Source.ALL; tune(c, true) } else say("Canal guardado para este partido") } }, x.names) }
 
 /* ---- Pantalla ---- */
 @Composable fun FootballScreen(m: AppModel, bottom: Dp) {
@@ -197,9 +194,10 @@ internal fun kits(h: Team, a: Team): Pair<Color, Color> {
 /** Escudo y nombre. El que ha perdido se apaga un poco. */
 @Composable private fun RowScope.Side(x: Match, home: Boolean) { val t = if (home) x.home else x.away; val lost = x.state == When.DONE && x.score?.let { (p, q) -> val g = if (home) p to q else q to p; val s = x.pens?.let { if (home) it else it.second to it.first }; g.first < g.second || g.first == g.second && s != null && s.first < s.second } == true
     Column(Modifier.weight(1f).alpha(if (lost) .72f else 1f), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) { Crest(t, 54.dp, true); Text(t.s, color = Color.White, style = if (LocalTv.current && t.s.split(' ').maxOf { it.length } > 9) type.labelMediumEmphasized else type.labelLargeEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) } }
-/** Hora o marcador, con el minuto debajo. */
-@Composable private fun Middle(x: Match, soft: Color) = Column(Modifier.widthIn(min = if (LocalTv.current) 74.dp else 92.dp).padding(horizontal = if (LocalTv.current) 2.dp else 6.dp).heightIn(min = 70.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { val s = x.score; val live = x.state == When.LIVE
-    if (s != null) Text(x.mark(s), color = Color.White, style = type.headlineLargeEmphasized.copy(fontFeatureSettings = TNUM), maxLines = 1) else if (!x.off && x.timed) Text(time(x.at), color = Color.White, style = (if (LocalTv.current) type.headlineSmallEmphasized else type.headlineMediumEmphasized).copy(fontFeatureSettings = TNUM), maxLines = 1)
+/** Hora o marcador, con el minuto debajo. Con 12 horas, «a. m.» o «p. m.» va aparte y en pequeño: junto a la hora no cabe entre los dos equipos. */
+@Composable private fun Middle(x: Match, soft: Color) = Column(Modifier.widthIn(min = 74.dp).padding(horizontal = if (LocalTv.current) 2.dp else 6.dp).heightIn(min = 70.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { val s = x.score; val live = x.state == When.LIVE
+    if (s != null) Text(x.mark(s), color = Color.White, style = type.headlineLargeEmphasized.copy(fontFeatureSettings = TNUM), maxLines = 1) else if (!x.off && x.timed) { val t = time(x.at); val half = t.substringAfter(' ', "")
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(t.substringBefore(' '), color = Color.White, style = type.headlineSmallEmphasized.copy(fontFeatureSettings = TNUM), maxLines = 1); if (half.isNotEmpty()) Text(half, color = soft, style = type.labelMedium, maxLines = 1) } }
     if (x.pens != null) Text("${x.mark(x.pens)} pen.", color = soft, style = type.labelMedium.copy(fontFeatureSettings = TNUM), maxLines = 1)
     if (live || x.off || !x.timed || x.state == When.DONE) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { if (live) Box(Modifier.size(7.dp).background(Color.White, CircleShape)); Text(if (x.state == When.DONE && x.pens != null) "Final" else x.tag(), color = if (live || x.off) Color.White else soft, style = type.labelLarge.copy(fontFeatureSettings = TNUM), maxLines = 2, textAlign = TextAlign.Center) } }
 

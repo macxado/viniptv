@@ -59,10 +59,10 @@ fun main() {
     // Solo HTTP/1.1: con HTTP/2 algunos paneles dejan a medias las descargas largas, como la guía completa.
     val http = OkHttpClient.Builder().protocols(listOf(Protocol.HTTP_1_1)).connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     val m = AppModel(Host(dir), File(dir, "datos"), http)
-    // Los logos vienen del mismo proveedor: van con el mismo User-Agent. Wikimedia pide uno propio.
+    // Los logos vienen del mismo proveedor: van con el mismo User-Agent y por el mismo WireGuard. Wikimedia pide uno propio.
     SingletonImageLoader.setSafe { c -> ImageLoader.Builder(c).crossfade(true)
         .diskCache { coil3.disk.DiskCache.Builder().directory(okio.Path.Companion.run { File(dir, "imagenes").path.toPath() }).maxSizeBytes(256L * 1024 * 1024).build() }
-        .components { add(OkHttpNetworkFetcherFactory(callFactory = { http.newBuilder().addInterceptor { x -> x.proceed(x.request().newBuilder().header("User-Agent", if (x.request().url.host.endsWith("wikimedia.org")) DEFAULT_UA else m.src.ua(m.src.playlist)).build()) }.build() })) }.build() }
+        .components { add(OkHttpNetworkFetcherFactory(callFactory = { okhttp3.Call.Factory { r -> (m.wires.image(r.url, m.src.playlist?.id) ?: http).newCall(r.newBuilder().header("User-Agent", if (r.url.host.endsWith("wikimedia.org")) DEFAULT_UA else m.src.ua(m.src.playlist)).build()) } })) }.build() }
     java.awt.EventQueue.invokeLater { m.boot() }
     application(exitProcessOnExit = true) {
         val quit = { m.pb.release(); m.sync.rest(); exitApplication() }; SideEffect { m.host.quit = quit }

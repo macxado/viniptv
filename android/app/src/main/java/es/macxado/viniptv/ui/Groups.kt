@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Checkbox
@@ -64,9 +65,9 @@ import kotlinx.coroutines.CancellationException
     fun keep(l: List<Group>) { if (!m.src.sort(kind, l, if (kind == LIVE) m.src.rawGroups else cats.orEmpty())) m.say("No se puede guardar el orden de tantos grupos") }
     fun put(g: Group, to: Int) { val l = all.orEmpty().filter { it.id != g.id }.toMutableList(); l.add(to.coerceIn(0, l.size), g); keep(l) }
     fun menu(g: Group) { val k = key(g); val at = all.orEmpty().indexOfFirst { it.id == g.id }; val mine = all.orEmpty().map(::key).toSet(); m.sheet = Sheet(g.n, buildList {
-        add(Option("Cambiar el nombre") { ask = k to g }); if (k in u.names) add(Option("Recuperar el nombre original") { m.nameGroup(k, "") })
-        if (at > 0) add(Option("Mover al principio") { put(g, 0) }); if (at < all.orEmpty().size - 1) add(Option("Mover al final") { put(g, Int.MAX_VALUE) })
-        if (u.pins.any { it in mine }) add(Option("Recuperar el orden original") { m.store.updateUser { it.copy(pins = it.pins.filter { p -> p !in mine }) } })
+        add(Option("Cambiar el nombre", icon = Icons.Rounded.Edit) { ask = k to g }); if (k in u.names) add(Option("Recuperar el nombre original", icon = Icons.Rounded.RestartAlt) { m.nameGroup(k, "") })
+        if (at > 0) add(Option("Mover al principio", icon = Icons.Rounded.VerticalAlignTop) { put(g, 0) }); if (at < all.orEmpty().size - 1) add(Option("Mover al final", icon = Icons.Rounded.VerticalAlignBottom) { put(g, Int.MAX_VALUE) })
+        if (u.pins.any { it in mine }) add(Option("Recuperar el orden original", icon = Icons.Rounded.SwapVert) { m.store.updateUser { it.copy(pins = it.pins.filter { p -> p !in mine }) } })
     }) }
     fun drop() { so.draft?.let(::keep); so.draft = null; if (tv) so.held = null else scope.launch { so.land(glide) } }
     if (so.draft != null) DisposableEffect(so) { m.drop = so::cancel; onDispose { m.drop = null } }
@@ -111,7 +112,7 @@ import kotlinx.coroutines.CancellationException
 }
 
 /** Orden de los grupos mientras se mueve uno: con el dedo en el móvil, con las flechas en la tele. Se guarda al soltar. */
-private class Sorter(val ls: LazyListState) {
+internal class Sorter(val ls: LazyListState) {
     var held by mutableStateOf<String?>(null); var draft by mutableStateOf<List<Group>?>(null); private var top by mutableFloatStateOf(0f); private var eat = false
     private fun slot() = ls.layoutInfo.visibleItemsInfo.find { it.key == held }
     fun grab(id: String, l: List<Group>) { held = id; draft = l; top = slot()?.offset?.toFloat() ?: 0f }
@@ -156,7 +157,7 @@ private class Sorter(val ls: LazyListState) {
 }
 
 /** Arrastrar: al momento desde el asa del final de la fila, o manteniendo pulsada la fila. */
-@Composable private fun Modifier.grip(so: Sorter, id: String, list: () -> List<Group>, drop: () -> Unit): Modifier {
+@Composable internal fun Modifier.grip(so: Sorter, id: String, list: () -> List<Group>, drop: () -> Unit): Modifier {
     val h = LocalHapticFeedback.current; val l by rememberUpdatedState(list); val end by rememberUpdatedState(drop)
     return pointerInput(so, id) {
         awaitEachGesture {

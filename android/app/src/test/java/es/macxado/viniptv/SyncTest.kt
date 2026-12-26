@@ -28,7 +28,7 @@ class SyncTest {
     private val boxes = ArrayList<Box>()
     private inner class Box(n: String, val dir: File = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "s$n${System.nanoTime()}")) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); val store = Store(dir, scope); val src = Source(store, DemoNet()); var opened = 0; val bell = Bell(dir, DemoNet(), null, scope)
-        val sync = Sync(store, src, http, scope, conf[0], bell = bell) { if (it.open) opened++ }
+        val wires = Wires(store, null, http, scope); val sync = Sync(store, src, http, scope, conf[0], bell = bell, wires = wires) { if (it.open) opened++ }
         init { boxes += this }
         fun link(cookie: String) { val c = now { sync.code("Prueba", "android") }
             http.newCall(Request.Builder().url(conf[0] + "/enlazar").header("Cookie", cookie).header("Origin", conf[0]).post(FormBody.Builder().add("c", c.codigo).add("ok", "1").build()).build()).execute().use { assertEquals(200, it.code) }
@@ -53,6 +53,9 @@ class SyncTest {
         val p = a.store.addProfile("Uxía"); a.store.useProfile(p.id); assertTrue(a.store.user.fav.isEmpty()); a.store.update { it.copy(theme = "glass") }; a.store.updateUser { it.copy(fav = listOf("x5")) }
         until("perfil") { b.store.userOf("demo", p.id).fav == listOf("x5") && b.store.settings.perf[p.id]?.get("theme")?.content == "glass" }; assertEquals("night", b.store.settings.theme); assertEquals(listOf("x1", "x8"), b.fav)
         b.store.useProfile(p.id); assertEquals("glass", b.store.settings.theme); assertEquals(listOf("x5"), b.store.user.fav)
+        // El WireGuard de la lista llega a todos, con sus cambios.
+        val wk = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="; a.wires.linked = { true }; a.wires.put("demo", Wire.of("casa", "[Interface]\nPrivateKey=$wk\nAddress=10.0.0.2/32\n[Peer]\nPublicKey=$wk\nAllowedIPs=0.0.0.0/0\nEndpoint=vpn.es:1"))
+        until("WireGuard") { b.wires.on("demo") && b.wires.everywhere("demo") }; b.wires.put("demo", b.wires.of("demo")!!.turned(false)); until("desactivado en los dos") { a.wires.of("demo")?.on == false }; a.wires.put("demo", null); until("quitado en los dos") { b.wires.of("demo") == null }
         // En calma no se manda nada, tampoco al volver a abrir la app.
         until("calma") { b.pend == 0 && a.pend == 0 }; b.sync.rest(); Thread.sleep(400); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(300)
         val b2 = Box("b", b.dir); assertEquals(p.id, b2.store.settings.pid); assertTrue(b2.sync.on); assertEquals(0, b2.sync.changed())

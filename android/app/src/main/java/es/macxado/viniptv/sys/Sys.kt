@@ -79,6 +79,8 @@ class Host(val app: Application) {
     val cache: File get() = app.cacheDir
     /** La red en uso cobra o limita los datos. */
     val metered get() = runCatching { app.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(false)
+    /** Motor de los túneles WireGuard (`tunel/`). Nulo donde no existe. */
+    val tunnel: File? = File(app.applicationInfo.nativeLibraryDir.orEmpty(), "libviniptv_wg.so").takeIf { it.canExecute() }
     /** Abrirse al encender el dispositivo. Nulo donde no existe. */
     val boot: Boot? = Boot(app)
     /** Avisos a una hora, también con la app cerrada. */
@@ -99,10 +101,18 @@ class Host(val app: Application) {
 /** App de escritorio, con ratón y teclado. */
 const val PC = false
 const val IOS = false
-const val ENGINE = "Audio por software con FFmpeg, del proyecto Jellyfin (GPL-3.0)."
+const val ENGINE = "Audio por software con FFmpeg, del proyecto Jellyfin (GPL-3.0). Túneles con wireguard-go (MIT) y gVisor (Apache 2.0), a partir de VesperTV (GPL-3.0). WireGuard es una marca registrada de Jason A. Donenfeld."
 /** El desenfoque en tiempo real pide Android 12, igual que el color sacado del fondo de pantalla. */
 val BLURS = Build.VERSION.SDK_INT >= 31
 val OWN_COLOR = Build.VERSION.SDK_INT >= 31
+
+/** Elige un archivo de texto del dispositivo: [done] recibe su nombre y su contenido; [fail], el motivo si no se puede. Nulo donde no existe. */
+@Composable fun rememberOpen(fail: (String) -> Unit, done: (String, String) -> Unit): (() -> Unit)? { val c = LocalContext.current.contentResolver
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u -> if (u == null) return@rememberLauncherForActivityResult
+        val name = runCatching { c.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull().orEmpty()
+        val b = runCatching { c.openInputStream(u)!!.use { s -> val b = ByteArray(65_537); var n = 0; while (n < b.size) { val k = s.read(b, n, b.size - n); if (k < 0) break; n += k }; b.copyOf(n) } }.getOrNull()
+        if (b == null) fail("No se pudo leer el archivo.") else if (b.size > 65_536) fail("Este archivo no es de WireGuard.") else done(name, String(b)) }
+    return { try { ask.launch(arrayOf("*/*")) } catch (e: ActivityNotFoundException) { fail("Este dispositivo no tiene explorador de archivos.") } } }
 
 @OptIn(ExperimentalTextApi::class) fun geist(w: Int) = Font(R.font.geist, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
 /** El sistema tiene las animaciones quitadas. */

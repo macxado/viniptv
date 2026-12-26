@@ -45,15 +45,16 @@ class Ringer(private val c: Context) {
         if (at == null || !watch) alarm(PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
         else { val p = alarm(PendingIntent.FLAG_UPDATE_CURRENT); if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p) }
     }.onFailure { Log.add("Avisos de fútbol", it) } }
-    fun show(k: Kick) { nm.createNotificationChannel(NotificationChannel("partidos", "Partidos", NotificationManager.IMPORTANCE_HIGH).apply { description = "Cuándo empiezan los partidos que sigues" })
-        val open = PendingIntent.getActivity(c, k.id.hashCode(), Intent(c, MainActivity::class.java).setAction(OPEN).putExtra("id", k.id).putExtra("at", k.at).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        runCatching { nm.notify(k.id, 9, Notification.Builder(c, "partidos").setSmallIcon(R.drawable.ic_aviso).setColor(0xFFC8A46A.toInt()).setContentTitle(k.names).setContentText(Bell.text(k)).setSubText(k.comp).setWhen(k.at).setShowWhen(false).setCategory(Notification.CATEGORY_EVENT).setAutoCancel(true).setTimeoutAfter(2 * 3_600_000L).setContentIntent(open).build()) }.onFailure { Log.add("Avisos de fútbol", it) } }
+    fun show(k: Kick) { val on = if (k.show) "programas" else "partidos"
+        nm.createNotificationChannel(NotificationChannel(on, if (k.show) "Programas" else "Partidos", NotificationManager.IMPORTANCE_HIGH).apply { description = if (k.show) "Los programas de la guía de los que has pedido aviso" else "Cuándo empiezan los partidos que sigues" })
+        val open = PendingIntent.getActivity(c, k.id.hashCode(), Intent(c, MainActivity::class.java).setAction(OPEN).putExtra("id", k.id).putExtra("at", k.at).putExtra("list", k.list).putExtra("k", k.k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        runCatching { nm.notify(k.id, 9, Notification.Builder(c, on).setSmallIcon(R.drawable.ic_aviso).setColor(0xFFC8A46A.toInt()).setContentTitle(k.names).setContentText(Bell.text(k)).setSubText(k.comp.ifEmpty { null }).setWhen(k.at).setShowWhen(false).setCategory(Notification.CATEGORY_EVENT).setAutoCancel(true).setTimeoutAfter(2 * 3_600_000L).setContentIntent(open).build()) }.onFailure { Log.add("Avisos de fútbol", it) } }
     /** Los avisos de la app en los ajustes del sistema. */
     fun open(): Boolean = listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName), Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.packageName))).any { runCatching { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
     companion object {
         const val RING = "es.macxado.viniptv.AVISO"; const val OPEN = "es.macxado.viniptv.PARTIDO"; private const val JOB = 71
-        /** Se ha tocado un aviso: abre el partido. */
-        fun opened(a: MainActivity, i: Intent?) { if (i?.action != OPEN) return; i.action = null; (a.application as App).model.openMatch(i.getStringExtra("id").orEmpty(), i.getLongExtra("at", 0)) }
+        /** Se ha tocado un aviso: abre el partido o pone el canal. */
+        fun opened(a: MainActivity, i: Intent?) { if (i?.action != OPEN) return; i.action = null; (a.application as App).model.openKick(Kick(i.getStringExtra("id").orEmpty(), i.getLongExtra("at", 0), "", "", list = i.getStringExtra("list").orEmpty(), k = i.getStringExtra("k").orEmpty())) }
     }
 }
 /** La alarma de un partido. Al encender el dispositivo o actualizar la app, Android las borra: se vuelven a poner. En el manifiesto viene apagado; lo enciende [Ringer.wake]. */

@@ -30,7 +30,7 @@ import es.macxado.viniptv.ui.*
     val sv = full || LocalTv.current       // en la tele, siempre SurfaceView: una sola superficie para vista previa y pantalla completa
     key(sv) { PlayerSurface(p, s.onGloballyPositioned { if (!m.pipMode) { val b = it.boundsInWindow(); m.videoAt = androidx.compose.ui.unit.IntRect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()) } }, if (sv) SURFACE_TYPE_SURFACE_VIEW else SURFACE_TYPE_TEXTURE_VIEW) }
     if (!m.pb.shown) Box(Modifier.fillMaxSize().background(Color.Black))
-    if (m.pb.subsOn) { val cues = m.pb.cues.cues; AndroidView({ SubtitleView(it).apply { setUserDefaultStyle(); setUserDefaultTextSize() } }, Modifier.fillMaxSize(), update = { it.setCues(cues) }) }
+    if (m.pb.subsOn) { val cues = m.pb.cues.cues; val k = m.store.settings.subSize; AndroidView({ SubtitleView(it).apply { setUserDefaultStyle() } }, Modifier.fillMaxSize(), update = { if (k > 0) it.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * k / 100f) else it.setUserDefaultTextSize(); it.setCues(cues) }) }
 }
 
 /** Volumen y brillo del aparato, de 0 a 1. */

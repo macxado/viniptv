@@ -12,17 +12,19 @@
     F.ui.rail.leave(); F.ui.rail.show(!!s.rail); if (s.rail) F.ui.rail.mark(s.rail);
     s.enter(a || {});
   }
-  var TOP = { tv: 1, movie: 1, series: 1, football: 1, search: 1, settings: 1, welcome: 1, who: 1 };
+  var TOP = { home: 1, tv: 1, movie: 1, series: 1, football: 1, search: 1, settings: 1, welcome: 1, who: 1 };
   app.go = function (n, a) {
     /* Ajustes puede pedir el PIN; en un perfil infantil, siempre */
     if ((n === 'settings' || n === 'groups' || n === 'form' || n === 'pair' || n === 'link') && F.store.active() && F.pin.shutSettings()) { var v = !!app.screen; return F.pin.ask(F.pin.SET, F.src.kid() ? 'Este perfil es infantil.' : 'Ajustes está protegido.', function () { app.go(n, a); }, function () { if (!v) app.start(); else if (app.screen && app.screen.railBack) app.screen.railBack(); }); }
     if (TOP[n]) { hist = []; a = a || {}; a.rail = true; } else if (a && a.root) hist = ['tv']; else if (cur && cur !== n) hist.push(cur);
     show(n, a);
   };
-  app.back = function (to) { var n = to || hist.pop() || 'tv'; if (to) hist = []; show(n, {}); };
+  app.back = function (to) { var n = to || hist.pop() || app.first(); if (to) hist = []; show(n, {}); };
+  /* La pantalla por la que se empieza */
+  app.first = function () { return F.store.set().home ? 'home' : 'tv'; };
   app.at = function (n) { return made[n]; };
   app.from = function () { return hist[hist.length - 1]; };
-  app.askExit = function () { F.ui.choose('¿Salir de VINIPTV?', [{ n: 'Salir', act: app.exit }, { n: 'Cancelar' }]); };
+  app.askExit = function () { F.ui.choose('¿Salir de VINIPTV?', [{ ic: 'out', n: 'Salir', act: app.exit }, { ic: 'close', n: 'Cancelar' }]); };
   app.exit = function () {
     try { F.player.stop(); } catch (e) { F.log('Salir', e); }          /* un fallo del vídeo no debe impedir el cierre */
     try { tizen.application.getCurrentApplication().exit(); } catch (e) { F.ui.toast('Cierra la pestaña para salir'); }
@@ -41,25 +43,25 @@
   app.lists = function () {
     var at = cur, now = F.src.pl && F.src.pl.id;
     function go() {
-      F.ui.choose('Cambiar de lista', F.store.set().playlists.map(function (p) { var on = p.id === now; return { n: p.name, cur: on, act: function () { if (on) return; F.store.set({ active: p.id }); F.ui.rail.leave(); app.start(at); } }; })
-        .concat([{ n: 'Gestionar listas', act: function () { app.go('settings'); } }]));
+      F.ui.choose('Cambiar de lista', F.store.set().playlists.map(function (p) { var on = p.id === now; return { n: p.name, v: F.wire.on(p.id) ? 'WireGuard' : '', cur: on, act: function () { if (on) return; F.store.set({ active: p.id }); F.ui.rail.leave(); app.start(at); } }; })
+        .concat([{ ic: 'gear', n: 'Gestionar listas', act: function () { app.go('settings'); } }]));
     }
     if (F.src.kid()) F.pin.ask('', 'Para cambiar de lista.', go); else go();
   };
   /* at: sección en la que seguir, si la lista nueva la tiene */
   app.start = function (at) {
-    var p = F.store.active();
+    var p = F.store.active(); F.nap.set(null);
     F.player.stop();
     if (!p) { app.loading(null); app.go('welcome'); return Promise.resolve(); }
     app.loading('Abriendo ' + p.name + '…');
     return F.src.open(p, app.loading).then(function () {
       app.loading(null); F.zap.gid = '*';
       var only = !F.src.live.length;
-      app.go(at === 'settings' || at === 'search' || at === 'football' && F.store.set().football || (at === 'movie' || at === 'series') && F.src.kinds[at] ? at : only ? (F.src.kinds.movie ? 'movie' : 'series') : 'tv', { fresh: true });
+      app.go(at === 'home' && F.store.set().home || at === 'settings' || at === 'search' || at === 'football' && F.store.set().football || (at === 'movie' || at === 'series') && F.src.kinds[at] ? at : F.store.set().home && !at ? 'home' : only ? (F.src.kinds.movie ? 'movie' : 'series') : 'tv', { fresh: true });
     }, function (e) {
       app.loading(null); F.log('Abrir lista', e);
       F.ui.choose('No se pudo abrir «' + p.name + '»', [
-        { n: 'Reintentar', act: app.start }, { n: 'Editar la lista', act: function () { F.pin.ask(F.pin.shutSettings() ? F.pin.SET : '@', '', function () { hist = ['settings']; cur = null; show('form', { type: p.type, pl: p }); }, app.start); } }, { n: 'Ir a Ajustes', act: function () { app.go('settings'); } }
+        { ic: 'refresh', n: 'Reintentar', act: app.start }, { ic: 'edit', n: 'Editar la lista', act: function () { F.pin.ask(F.pin.shutSettings() ? F.pin.SET : '@', '', function () { hist = ['settings']; cur = null; show('form', { type: p.type, pl: p }); }, app.start); } }, { ic: 'gear', n: 'Ir a Ajustes', act: function () { app.go('settings'); } }
       ], e.message + '.', function () { app.go('settings'); });
     });
   };
@@ -75,7 +77,7 @@
     if (window.innerWidth && window.innerWidth !== 1920) document.documentElement.style.zoom = window.innerWidth / 1920;
     ld.appendChild(F.ui.mark('full', 88)); F.player.init(); F.ui.fx(); F.ui.intro(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false); F.sync.init(); F.news.auto(true);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) F.news.auto(true); });
-    setInterval(function () { if (F.store.set().mode === 'auto') F.look.apply(); if (app.screen && app.screen.tick && !document.hidden) app.screen.tick(); F.foot.bell.tick();
+    setInterval(function () { if (F.store.set().mode === 'auto') F.look.apply(); if (app.screen && app.screen.tick && !document.hidden) app.screen.tick(); F.foot.bell.tick(); F.bell.tick();
       if (!document.hidden && app.screen && cur !== 'play' && cur !== 'form' && cur !== 'link' && !F.ui.modal()) { F.src.auto(); F.epg.auto(); F.news.auto(); } }, 20000);
     /* Un perfil protegido no se abre solo: hay que elegirlo y escribir el PIN */
     if (F.store.active() && F.store.many() && (F.store.set().askWho || F.pin.on() && F.store.set().shut[F.store.set().pid])) app.go('who', { boot: true }); else app.start();

@@ -52,7 +52,7 @@ data class Did(val open: Boolean = false, val epg: Boolean = false)
  * Lo que se comparte se aplana en claves; se guarda una huella con fecha de cada una y se envían las que cambian. Gana el cambio más reciente.
  * La tele Samsung usa las mismas claves (app/js/sync.js, donde está la lista): si cambias una, cambia la otra.
  */
-class Sync(private val store: Store, private val src: Source, http: OkHttpClient, private val scope: CoroutineScope, private val base: String = BuildConfig.CUENTA, private val device: String = "", private val bell: Bell? = null, private val show: (Did) -> Unit) {
+class Sync(private val store: Store, private val src: Source, http: OkHttpClient, private val scope: CoroutineScope, private val base: String = BuildConfig.CUENTA, private val device: String = "", private val bell: Bell? = null, private val wires: Wires? = null, private val show: (Did) -> Unit) {
     private val http = http.newBuilder().readTimeout(45, TimeUnit.SECONDS).build()
     private var seat by mutableStateOf(store.load("cuenta", Seat.serializer()) ?: Seat())
     private var sh = store.load("sombra", Shadow.serializer()) ?: Shadow()
@@ -62,7 +62,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     private val kick = Queue<Unit>(Queue.CONFLATED); private var job: Job? = null; private var soon: Job? = null; private var awake = false
     init { store.dirty = ::touched; bell?.dirty = ::touched
         // Las versiones anteriores daban por recibido lo que no conocían: se pide otra vez, una sola.
-        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || ball(k)) })); keepSeat(seat.copy(v = V)) } }
+        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || ball(k) || k.startsWith("wg/")) })); keepSeat(seat.copy(v = V)) } }
 
     private fun now() = System.currentTimeMillis() + seat.off
     private fun keep(s: Shadow) { if (s != sh) { sh = s; store.save("sombra", Shadow.serializer(), s) } }
@@ -76,6 +76,8 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         val o = LinkedHashMap<String, JsonElement>(); val s = store.settings; fun out(k: String, v: JsonElement?) { if (k.length <= MAX && v != null) o[k] = v }; val one = JsonPrimitive(1)
         s.profs.forEach { out("perfil/${it.id}", buildJsonObject { put("n", it.n); put("c", it.c) }); out("foto/${it.id}", store.photos[it.id]?.let(::JsonPrimitive)) }
         s.playlists.forEach { p -> out("lista/${p.id}", buildJsonObject { LISTA.forEach { (k, get) -> get(p).let { v -> if (v.isNotEmpty()) put(k, v) } } }) }
+        // Aparte de la lista: las versiones que no lo conocen la reescriben sin él.
+        s.playlists.forEach { p -> wires?.house?.get(p.id)?.let { w -> out("wg/${p.id}", buildJsonObject { put("n", w.name); put("t", w.text); if (!w.on) put("off", 1) }) } }
         HOUSE.forEach { out("aj/$it", s.aj(it)) }
         // Solo si no están vacíos: un dispositivo recién actualizado no debe pisar con vacíos lo que ya haya en la cuenta.
         EXTRA.forEach { k -> s.aj(k).takeIf { it != PLAIN.aj(k) }?.let { out("aj/$k", it) } }
@@ -116,6 +118,8 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
                     else { val n = (was ?: Playlist(a[1], "xtream")).copy(type = v.str("type").ifEmpty { "xtream" }, name = v.str("name"), server = v.str("server"), user = v.str("user"), pass = v.str("pass"), url = v.str("url"), epgUrl = v.str("epgUrl"), ua = v.str("ua"), fmt = v.str("fmt"), alt = v.str("alt"))
                         s = s.copy(playlists = if (was != null) s.playlists.map { if (it.id == n.id) n else it } else s.playlists + n, active = s.active.ifEmpty { n.id })
                         if (cur == null) { if (s.playlists.size == 1) open = true } else if (cur == n.id && was != null && !same(was, n)) { open = true; stale += n.id } } }
+                // Si la lista se va también, su túnel se queda hasta que no lo use ninguna descarga.
+                a[0] == "wg" -> if (v != null || s.playlists.any { it.id == a[1] }) { if (wires?.take(a[1], v.str("n"), v?.str("t"), v.int("off") == 0) == true && cur == a[1]) open = true }
                 a[0] == "aj" && a.size == 2 && a[1] in HOUSE -> if (v is JsonPrimitive) { val n = s.withAj(a[1], v); if (n != s && a[1].startsWith("epg")) epg = true; s = n }
                 a[0] == "aj" && a.size == 2 -> if (a[1] in EXTRA) s = s.withAj(a[1], v as? JsonPrimitive ?: PLAIN.aj(a[1])!!)
                 a[0] == "kid" -> s = s.copy(kids = if (v == null || s.profs.none { it.id == a[1] }) s.kids - a[1] else s.kids + a[1])
@@ -148,7 +152,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
                 }
             }
         }
-        l.sortedBy { if (it.k.startsWith("perfil/")) 0 else if (it.k.startsWith("lista/")) 1 else 2 }.forEach { x -> runCatching { one(x.k, x.v.takeIf { it != JsonNull }) }.onFailure { Log.add("Dato sincronizado", it) } }
+        l.sortedBy { if (it.k.startsWith("perfil/")) 0 else if (it.k.startsWith("wg/") && it.v != JsonNull) 1 else if (it.k.startsWith("lista/")) 2 else 3 }.forEach { x -> runCatching { one(x.k, x.v.takeIf { it != JsonNull }) }.onFailure { Log.add("Dato sincronizado", it) } }
         fun <T> List<T>.by(o: JsonElement?, id: (T) -> String): List<T> { val ix = o.strs().withIndex().associate { (i, k) -> k to i }; return sortedBy { ix[id(it)] ?: Int.MAX_VALUE } }
         users.keys.toList().forEach { k -> var u = users[k]!!; fo[k]?.let { o -> u = u.copy(fav = u.fav.by(o) { it }) }; vo[k]?.let { o -> u = u.copy(vfav = u.vfav.by(o) { "${it.kind}/${it.it.id}" }) }; users[k] = u }
         store.commit(s.copy(lastCh = s.lastCh - gone.toSet()), users - gone.toSet(), gone, stale)
@@ -214,9 +218,9 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         val f = flat(true)
         apply(r.cambios.mapNotNull { x -> val a = x.k.split('/'); val m = f[x.k]
             if (a[0] != "d" || m == null || x.v == JsonNull) x else when (a[3]) { "p" -> if (m.long("at") > x.v.long("at")) null else x; "r" -> x.copy(v = JsonArray((x.v.strs() + m.strs()).distinct().take(40).map(::JsonPrimitive))); else -> x } })
-        diff(true); keep(sh.copy(rev = r.rev)); store.save("cuenta", Seat.serializer(), seat); at = System.currentTimeMillis(); err = ""; run()
+        wires?.join(); diff(true); keep(sh.copy(rev = r.rev)); store.save("cuenta", Seat.serializer(), seat); at = System.currentTimeMillis(); err = ""; run()
     }
-    private fun lost() { keepSeat(Seat()); keep(Shadow()); at = 0 }
+    private fun lost() { wires?.leave(); keepSeat(Seat()); keep(Shadow()); at = 0 }
     fun leave() { job?.cancel(); val t = seat; scope.launch { runCatching { post("/api/salir", "{}") }; if (seat == t) lost() } }
 
     companion object {
@@ -224,14 +228,16 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         /** Ajustes de cada perfil y de toda la casa. Los demás son de cada aparato. */
         val PERF = listOf("theme", "mode", "tint", "seed", "h12", "audioLang", "resumeLast", "autoNext", "seekStep")
         /** Del perfil, pero solo en este dispositivo: no se sincroniza. */
-        val OWN = listOf("vch", "vca", "vvod", "aspect", "pip", "noBar", "listName")
+        val OWN = listOf("vch", "vca", "vvod", "aspect", "pip", "noBar", "listName", "home", "noScore", "subSize", "finds")
+        /** Lo que un perfil no hereda del que estaba abierto: acabaría en la cuenta como si lo hubiera elegido él, o enseñaría lo que ha buscado otro. */
+        val FRESH get() = BALL + SETS.values + "finds"
         /** Fútbol, de cada perfil y sincronizado. [SETS]: listas separadas por comas, que viajan elemento a elemento. Además, «av/» partidos con aviso y «no/» los que no avisan. */
         val BALL = listOf("football", "kick", "kickMin"); val SETS = mapOf("eq" to "teams", "liga" to "noComps")
         private fun ball(k: String) = k.split('/').let { it.size > 2 && it[0] == "aj" && (it.size == 3 && it[2] in BALL || it.size > 3 && (it[2] in SETS || it[2] == "av" || it[2] == "no")) }
         val HOUSE = listOf("ua", "refreshHours", "epgHours", "backup", "epgSource", "epgOffset")
         /** De toda la casa también, pero solo se envían si tienen valor. */
         val EXTRA = listOf("tmdb", "omdb", "osub", "pin", "pinWord", "pinFor", "pinSet")
-        private const val V = 4; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
+        private const val V = 5; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
         private val LISTA = listOf<Pair<String, (Playlist) -> String>>("type" to { it.type }, "name" to { it.name }, "server" to { it.server }, "user" to { it.user }, "pass" to { it.pass }, "url" to { it.url }, "epgUrl" to { it.epgUrl }, "ua" to { it.ua }, "fmt" to { it.fmt }, "alt" to { it.alt })
         private fun same(a: Playlist, b: Playlist) = a.type == b.type && (if (a.xtream) a.server == b.server && a.user == b.user && a.pass == b.pass else a.url == b.url)
         private fun hash(v: JsonElement): Long { var a = -0x340d631b7bdddcdbL; for (c in v.toString()) { a = a xor c.code.toLong(); a *= 0x100000001b3L }; return if (a == 0L) 1 else a }
@@ -248,18 +254,18 @@ fun Settings.aj(k: String): JsonPrimitive? = when (k) {
     "theme" -> JsonPrimitive(theme); "mode" -> JsonPrimitive(mode); "tint" -> JsonPrimitive(tint); "seed" -> JsonPrimitive(seed); "h12" -> JsonPrimitive(h12); "audioLang" -> JsonPrimitive(audioLang); "resumeLast" -> JsonPrimitive(resumeLast); "autoNext" -> JsonPrimitive(autoNext); "seekStep" -> JsonPrimitive(seekStep)
     "ua" -> JsonPrimitive(ua); "refreshHours" -> JsonPrimitive(refreshHours); "epgHours" -> JsonPrimitive(epgHours); "backup" -> JsonPrimitive(backup); "epgSource" -> JsonPrimitive(epgSource); "epgOffset" -> JsonPrimitive(epgOffset)
     "tmdb" -> JsonPrimitive(tmdb); "omdb" -> JsonPrimitive(omdb); "osub" -> JsonPrimitive(osub); "pin" -> JsonPrimitive(pin); "pinWord" -> JsonPrimitive(pinWord); "pinFor" -> JsonPrimitive(pinFor); "pinSet" -> JsonPrimitive(pinSet)
-    "vch" -> JsonPrimitive(vch); "vca" -> JsonPrimitive(vca); "vvod" -> JsonPrimitive(vvod); "aspect" -> JsonPrimitive(aspect); "pip" -> JsonPrimitive(pip); "noBar" -> JsonPrimitive(noBar); "listName" -> JsonPrimitive(listName); "football" -> JsonPrimitive(football); "teams" -> JsonPrimitive(teams); "noComps" -> JsonPrimitive(noComps); "kick" -> JsonPrimitive(kick); "kickMin" -> JsonPrimitive(kickMin); else -> null
+    "vch" -> JsonPrimitive(vch); "vca" -> JsonPrimitive(vca); "vvod" -> JsonPrimitive(vvod); "aspect" -> JsonPrimitive(aspect); "pip" -> JsonPrimitive(pip); "noBar" -> JsonPrimitive(noBar); "listName" -> JsonPrimitive(listName); "home" -> JsonPrimitive(home); "noScore" -> JsonPrimitive(noScore); "subSize" -> JsonPrimitive(subSize); "finds" -> JsonPrimitive(finds); "football" -> JsonPrimitive(football); "teams" -> JsonPrimitive(teams); "noComps" -> JsonPrimitive(noComps); "kick" -> JsonPrimitive(kick); "kickMin" -> JsonPrimitive(kickMin); else -> null
 }
 fun Settings.withAj(k: String, v: JsonPrimitive): Settings = when (k) {
     "theme" -> copy(theme = v.content); "mode" -> copy(mode = v.content); "tint" -> copy(tint = v.content); "seed" -> copy(seed = v.content); "h12" -> copy(h12 = v.booleanOrNull ?: h12); "audioLang" -> copy(audioLang = v.content); "resumeLast" -> copy(resumeLast = v.booleanOrNull ?: resumeLast); "autoNext" -> copy(autoNext = v.booleanOrNull ?: autoNext); "seekStep" -> copy(seekStep = v.intOrNull ?: seekStep)
     "ua" -> copy(ua = v.content); "refreshHours" -> copy(refreshHours = v.intOrNull ?: refreshHours); "epgHours" -> copy(epgHours = v.intOrNull ?: epgHours); "backup" -> copy(backup = v.content); "epgSource" -> copy(epgSource = v.content); "epgOffset" -> copy(epgOffset = v.intOrNull ?: epgOffset)
     "tmdb" -> copy(tmdb = v.content); "omdb" -> copy(omdb = v.content); "osub" -> copy(osub = v.content); "pin" -> copy(pin = v.content); "pinWord" -> copy(pinWord = v.content); "pinFor" -> copy(pinFor = v.intOrNull ?: pinFor); "pinSet" -> copy(pinSet = v.booleanOrNull ?: pinSet)
-    "vch" -> copy(vch = v.content); "vca" -> copy(vca = v.content); "vvod" -> copy(vvod = v.content); "aspect" -> copy(aspect = v.content); "pip" -> copy(pip = v.booleanOrNull ?: pip); "noBar" -> copy(noBar = v.booleanOrNull ?: noBar); "listName" -> copy(listName = v.booleanOrNull ?: listName); "football" -> copy(football = v.booleanOrNull ?: football); "teams" -> copy(teams = v.content); "noComps" -> copy(noComps = v.content); "kick" -> copy(kick = v.booleanOrNull ?: kick); "kickMin" -> copy(kickMin = v.intOrNull ?: kickMin); else -> this
+    "vch" -> copy(vch = v.content); "vca" -> copy(vca = v.content); "vvod" -> copy(vvod = v.content); "aspect" -> copy(aspect = v.content); "pip" -> copy(pip = v.booleanOrNull ?: pip); "noBar" -> copy(noBar = v.booleanOrNull ?: noBar); "listName" -> copy(listName = v.booleanOrNull ?: listName); "home" -> copy(home = v.booleanOrNull ?: home); "noScore" -> copy(noScore = v.booleanOrNull ?: noScore); "subSize" -> copy(subSize = v.intOrNull ?: subSize); "finds" -> copy(finds = v.content); "football" -> copy(football = v.booleanOrNull ?: football); "teams" -> copy(teams = v.content); "noComps" -> copy(noComps = v.content); "kick" -> copy(kick = v.booleanOrNull ?: kick); "kickMin" -> copy(kickMin = v.intOrNull ?: kickMin); else -> this
 }
 /** Un ajuste de un perfil cualquiera. */
 private fun Settings.of(p: String, k: String): JsonPrimitive? = if (p == pid) aj(k) else perf[p]?.get(k)
 private fun Settings.with(p: String, k: String, v: JsonPrimitive): Settings = if (p == pid) withAj(k, v) else copy(perf = perf + (p to perf[p].orEmpty() + (k to v)))
 private fun JsonPrimitive?.list() = this?.content.orEmpty().split(',').filter { it.isNotEmpty() }
-/** Cambia de perfil: guarda los ajustes del que sale y pone los del que entra. El fútbol no se hereda: acabaría en la cuenta como si lo hubiera elegido el otro. */
-fun Settings.swap(to: String): Settings = if (to == pid) this else ((Sync.BALL + Sync.SETS.values).associateWith { Settings().aj(it)!! } + perf[to].orEmpty()).entries.fold(copy(pid = to, perf = perf - to + (pid to (Sync.PERF + Sync.OWN + Sync.BALL + Sync.SETS.values).mapNotNull { k -> aj(k)?.let { k to it } }.toMap()))) { s, (k, v) -> s.withAj(k, v) }
+/** Cambia de perfil: guarda los ajustes del que sale y pone los del que entra. */
+fun Settings.swap(to: String): Settings = if (to == pid) this else (Sync.FRESH.associateWith { Settings().aj(it)!! } + perf[to].orEmpty()).entries.fold(copy(pid = to, perf = perf - to + (pid to (Sync.PERF + Sync.OWN + Sync.BALL + Sync.SETS.values).mapNotNull { k -> aj(k)?.let { k to it } }.toMap()))) { s, (k, v) -> s.withAj(k, v) }
 val Settings.profile get() = profs.firstOrNull { it.id == pid } ?: profs.first()

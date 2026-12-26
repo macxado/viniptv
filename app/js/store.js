@@ -6,7 +6,7 @@
     ua: '', uaVia: 'auto',
     fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', blur: true, theme: 'night', mode: 'dark', tint: '', seed: '', fps: 'auto',
     epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, fpsHit: {}, backup: 'all', h12: false, autoUp: true, upSeen: '',
-    vch: 'guide', vca: '', vvod: 'posters', listName: false,                                                       /* vistas: de cada perfil en cada aparato */
+    vch: 'guide', vca: '', vvod: 'posters', listName: false, home: false, noScore: false, subSize: 0, finds: '',                                                       /* vistas: de cada perfil en cada aparato */
     football: false, teams: '', noComps: '', kick: false, kickMin: 0,
     lastCh: {},
     /* Perfiles: los ajustes del que está abierto van arriba; los de los demás, en perf. */
@@ -21,7 +21,7 @@
 
   var store = F.store = {};
   store.PERF = ['theme', 'mode', 'tint', 'seed', 'h12', 'audioLang', 'resumeLast', 'autoNext', 'seekStep'];      /* de cada perfil, en todos sus dispositivos */
-  store.OWN = ['vch', 'vca', 'vvod', 'aspect', 'okFull', 'listName'];                                                           /* de cada perfil, solo en esta TV: no se sincronizan */
+  store.OWN = ['vch', 'vca', 'vvod', 'aspect', 'okFull', 'listName', 'home', 'noScore', 'subSize', 'finds'];                                                           /* de cada perfil, solo en esta TV: no se sincronizan */
   /* Fútbol, de cada perfil y en todos sus dispositivos. SETS: listas separadas por comas, que viajan elemento a elemento */
   store.BALL = ['football', 'kick', 'kickMin']; store.SETS = { eq: 'teams', liga: 'noComps' };
   store.HOUSE = ['ua', 'refreshHours', 'epgHours', 'backup', 'epgSource', 'epgOffset'];                       /* de toda la casa */
@@ -44,7 +44,7 @@
   };
   store.removePlaylist = function (id) {
     var s = store.set(), l = s.playlists.filter(function (p) { return p.id !== id; });
-    store.set({ playlists: l, active: s.active === id ? (l[0] ? l[0].id : null) : s.active });
+    store.set({ playlists: l, active: s.active === id ? (l[0] ? l[0].id : null) : s.active }); F.wire.drop(id);
     s.profs.forEach(function (p) { forget(store.ukey(id, p.id)); delete s.allow[p.id + '/' + id]; }); delete s.locks[id]; store.set({});
     return store.idbDelPrefix(id + ':');
   };
@@ -71,7 +71,7 @@
   store.useProfile = function (pid) {
     var s = store.set(), was = {}, n; if (pid === s.pid) return;
     var ft = store.BALL.concat(['teams', 'noComps']), ks = store.PERF.concat(store.OWN, ft); ks.forEach(function (k) { was[k] = s[k]; }); s.perf[s.pid] = was; n = s.perf[pid] || {}; delete s.perf[pid];
-    s.pid = pid; ks.forEach(function (k) { if (n[k] !== undefined) s[k] = n[k]; else if (ft.indexOf(k) >= 0) s[k] = DEF[k]; });      /* el fútbol no se hereda: acabaría en la cuenta como si lo hubiera elegido el otro */
+    s.pid = pid; ks.forEach(function (k) { if (n[k] !== undefined) s[k] = n[k]; else if (ft.indexOf(k) >= 0 || k === 'finds') s[k] = DEF[k]; });      /* el fútbol no se hereda: acabaría en la cuenta como si lo hubiera elegido el otro */
     store.set({});
   };
   /* Foto de cada perfil: JPEG en base64. Se pone en la web de la cuenta y va aparte de los ajustes, que se escriben a menudo */
@@ -89,7 +89,7 @@
   store.renamePlaylist = function (a, b) {
     var s = store.set();
     s.profs.forEach(function (p) { var x = store.ukey(a, p.id), y = store.ukey(b, p.id), u = store.user(a, p.id); U[y] = u; write('u.' + y, u); if (s.lastCh[x]) s.lastCh[y] = s.lastCh[x]; forget(x); x = p.id + '/' + a; if (s.allow[x]) { s.allow[p.id + '/' + b] = s.allow[x]; delete s.allow[x]; } });
-    if (s.locks[a]) { s.locks[b] = s.locks[a]; delete s.locks[a]; }
+    F.wire.rename(a, b); if (s.locks[a]) { s.locks[b] = s.locks[a]; delete s.locks[a]; }
     s.playlists.forEach(function (l) { if (l.id === a) l.id = b; }); store.set({ active: s.active === a ? b : s.active });
     return store.idbDelPrefix(a + ':');
   };

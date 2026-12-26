@@ -20,7 +20,7 @@
   md.account = function (pl) {
     var x = pl.type === 'xtream' ? pl : F.src.xtreamFromUrl(pl.url || '');
     if (!x) return Promise.resolve(null);
-    return F.src.api({ server: x.server, user: x.user, pass: x.pass, ua: pl.ua }, '').then(function (r) {
+    return F.src.api({ id: pl.id, server: x.server, user: x.user, pass: x.pass, ua: pl.ua }, '').then(function (r) {
       var u = r && r.user_info; if (!u) return null;
       return { act: +u.active_cons || 0, max: +u.max_connections || 0 };
     }).catch(function () { return null; });
@@ -129,7 +129,8 @@
   md.peek = function (url, ua, cb) {
     md.unpeek(); if (/\.m3u8?(\?|$)/i.test(url)) return cb(null); var me = peek = { dead: false, g: null };
     function part(from, max) { if (me.dead) return Promise.resolve(''); var s = ''; me.g = grab(url, function (t) { s = t; return t.length >= max; }, max, 8000, from); return me.g.p.then(function () { return s.slice(0, max); }); }
-    F.net.ensureUa(ua).then(function (ok) { return ok && !me.dead ? F.header.read(part) : null; }).catch(function (e) { F.log('Datos del vídeo', e); return null; }).then(function (t) { if (me.dead) return; peek = null; F.net.ensureUa(F.src.ua(F.src.pl)); cb(t); });
+    var wired = F.wire.on(F.src.pl && F.src.pl.id);
+    (wired ? F.wire.play(F.src.pl, url, ua).then(function (u) { url = u; return true; }) : F.net.ensureUa(ua)).then(function (ok) { return ok && !me.dead ? F.header.read(part) : null; }).catch(function (e) { F.log('Datos del vídeo', e); return null; }).then(function (t) { if (me.dead) return; peek = null; F.net.ensureUa(F.src.ua(F.src.pl)); cb(t); });
   };
 
   var job = null;
@@ -179,7 +180,7 @@
         return uri.length ? read(abs(uri[uri.length > 1 ? uri.length - 2 : 0], base)) : null;
       });
     }
-    F.net.ensureUa(ua).then(function () {
+    (F.wire.on(pl && pl.id) ? F.wire.play(pl, url, ua).then(function (u) { url = u; }) : F.net.ensureUa(ua)).then(function () {
       if (!alive()) return null;      /* aunque la TV no admita cambiar el User-Agent, casi todos los servidores responden */
       var hls = /\.m3u8?(\?|$)/i.test(url);
       return hls ? list(url) : /\.(mkv|mp4|m4v|mov)(\?|$)/i.test(url) ? file(url) : read(url);

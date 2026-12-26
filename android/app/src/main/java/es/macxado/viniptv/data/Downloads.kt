@@ -62,6 +62,9 @@ fun bytes(n: Long): String { val u = if (n >= 1_000_000_000) "GB" else if (n >= 
  */
 class Downloads(private val host: Host, private val store: Store, private val src: Source, client: OkHttpClient, private val scope: CoroutineScope, private val dir: File) {
     private val http = client.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    /** Por dónde va cada lista; nulo si va por la conexión normal. */
+    var route: (String) -> OkHttpClient? = { null }
+    private fun web(d: Download) = route(d.list)?.newBuilder()?.connectTimeout(20, TimeUnit.SECONDS)?.readTimeout(30, TimeUnit.SECONDS)?.build() ?: http
     private val ser = ListSerializer(Download.serializer())
     var all by mutableStateOf(emptyList<Download>()); private set
     var run by mutableStateOf<DlRun?>(null); private set
@@ -171,7 +174,7 @@ class Downloads(private val host: Host, private val store: Store, private val sr
 
     private fun ask(u: String, d: Download, ua: String, from: Long = 0): Response {
         val q = try { Request.Builder().url(u).header("User-Agent", ua).header("Accept-Encoding", "identity").apply { if (d.ck.isNotEmpty()) header("Cookie", d.ck); if (from > 0) header("Range", "bytes=$from-") }.build() } catch (e: IllegalArgumentException) { throw Final("La dirección del vídeo no es válida") }
-        val c = http.newCall(q); mine.get()?.call = c; check(); val r = c.execute(); if (r.isSuccessful || r.code == 416) return r; r.close()
+        val c = web(d).newCall(q); mine.get()?.call = c; check(); val r = c.execute(); if (r.isSuccessful || r.code == 416) return r; r.close()
         throw when (r.code) { 404, 410 -> Final("El servidor no encuentra este vídeo"); 401, 403 -> Told("El servidor rechaza la descarga (HTTP ${r.code})"); else -> Told("El servidor respondió HTTP ${r.code}") }
     }
     private suspend fun fetch(d0: Download, n: Int): Download { val t = turn; return runInterruptible(Dispatchers.IO) { mine.set(t); try { bring(d0, n) } finally { mine.remove() } } }
@@ -241,7 +244,7 @@ class Downloads(private val host: Host, private val store: Store, private val sr
         val keys = HashMap<String, ByteArray>(); val all = ps.sumOf { it.dur }; var done = ps.take(i).sumOf { it.dur }; var speed = 0L
         java.io.RandomAccessFile(f, "rw").use { o -> o.setLength(got); o.seek(got)
             while (i < ps.size) { val p = ps[i]; val t0 = System.nanoTime(); check()
-                val r = if (p.len > 0) http.newCall(Request.Builder().url(p.u).header("User-Agent", ua).header("Range", "bytes=${p.from}-${p.from + p.len - 1}").apply { if (d.ck.isNotEmpty()) header("Cookie", d.ck) }.build()).also { mine.get()?.call = it; check() }.execute() else ask(p.u, d, ua)
+                val r = if (p.len > 0) web(d).newCall(Request.Builder().url(p.u).header("User-Agent", ua).header("Range", "bytes=${p.from}-${p.from + p.len - 1}").apply { if (d.ck.isNotEmpty()) header("Cookie", d.ck) }.build()).also { mine.get()?.call = it; check() }.execute() else ask(p.u, d, ua)
                 var b = r.use { if (!it.isSuccessful) throw Told("El servidor respondió HTTP ${it.code}"); val want = it.body.contentLength(); val x = it.body.bytes(); if (want > 0 && x.size.toLong() != want) throw Told(CUT); if (p.len > 0 && it.code != 206) x.copyOfRange(p.from.toInt(), (p.from + p.len).toInt()) else x }
                 if (p.key != null) { val k = keys.getOrPut(p.key) { ask(p.key, d, ua).use { it.body.bytes() } }; val v = p.iv?.removePrefix("0x")?.removePrefix("0X")?.padStart(32, '0')?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray() ?: java.nio.ByteBuffer.allocate(16).putLong(0).putLong(p.n).array()
                     b = Cipher.getInstance("AES/CBC/PKCS5Padding").run { init(Cipher.DECRYPT_MODE, SecretKeySpec(k, "AES"), IvParameterSpec(v)); doFinal(b) } }
