@@ -128,6 +128,8 @@ class Wires(private val store: Store, private val exe: File?, private val http: 
     /** Sin nada que pase por él, el túnel se cierra solo: abierto gasta batería. */
     private fun rest() = synchronized(ways) { if (clock?.isActive != true) clock = scope.launch(Dispatchers.IO) { do { delay(30_000); ways.values.toList().forEach { if (it.t.idle()) it.drop() } } while (ways.values.toList().any { it.t.running }) } }
     /** El sistema ha tenido la app dormida: las conexiones del motor ya no valen. Se abre otra vez con la siguiente. */
+    /** Se sale de la app: se cierran ya, y con ellos lo que tuvieran abierto. [but]: la lista de una descarga en marcha, que sigue. */
+    fun leave(but: String? = null) { val on = but?.let { of(it)?.text }; ways.filterKeys { it != on }.values.toList().let { l -> if (l.isNotEmpty()) scope.launch(Dispatchers.IO) { l.forEach { it.drop() } } } }
     fun renew() { ways.values.toList().let { l -> if (l.isNotEmpty()) scope.launch(Dispatchers.IO) { l.forEach { it.drop() } } } }
 
     /** Para quien abre sus propias conexiones (mpv): el puerto de un proxy en 127.0.0.1 que sale por el túnel de esa lista. Lo abre si hace falta; si no puede, lanza [WireDown]. */

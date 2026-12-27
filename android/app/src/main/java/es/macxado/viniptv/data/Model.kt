@@ -133,10 +133,10 @@ data class Settings(
     val tmdb: String = "", val omdb: String = "", val osub: String = "",
     /** Control parental (`data/Parental.kt`). [pin] y [pinWord], solo su huella. [pinFor]: minutos sin volver a pedirlo; 0, se pide siempre; -1, hasta cerrar la app. [pinSet]: también para entrar en Ajustes. */
     val pin: String = "", val pinWord: String = "", val pinFor: Int = 0, val pinSet: Boolean = false,
-    /** Enviar el registro de errores a la cuenta. De toda la casa y apagado de serie. */
+    /** Enviar el registro a la cuenta. De toda la casa y encendido de serie. */
     val sendLog: Boolean = true,
-    /** En este dispositivo ya se ha avisado de que se envían. Antes no sale nada. */
-    val logTold: Boolean = false,
+    /** En este dispositivo ya se ha avisado de lo que se envía ahora. Antes no sale nada. */
+    val logSaid: Boolean = false,
     /** Fallos seguidos y cuándo fue el último. De este dispositivo. */
     val pinBad: Int = 0, val pinAt: Long = 0,
     /** Perfiles infantiles, perfiles que piden el PIN para entrar, grupos permitidos en los infantiles («perfil/lista») y bloqueos de cada lista («g/…» y «c/…»). Mismas claves de grupo que [UserData.hidden]. */

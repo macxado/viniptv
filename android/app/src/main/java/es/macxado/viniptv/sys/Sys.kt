@@ -82,6 +82,13 @@ class Host(val app: Application) {
     private val caps get() = runCatching { app.getSystemService(android.net.ConnectivityManager::class.java).run { getNetworkCapabilities(activeNetwork) } }.getOrNull()
     /** La red en uso, para el registro de errores. */
     val link get() = caps?.let { c -> listOf(android.net.NetworkCapabilities.TRANSPORT_WIFI to "Wi-Fi", android.net.NetworkCapabilities.TRANSPORT_ETHERNET to "cable", android.net.NetworkCapabilities.TRANSPORT_CELLULAR to "datos móviles").firstOrNull { c.hasTransport(it.first) }?.second }.orEmpty()
+    /** El sistema, para el registro. */
+    val about: String get() { val m = android.app.ActivityManager.MemoryInfo().also { i -> runCatching { app.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(i) } }
+        return "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()}, ${m.availMem shr 20} de ${m.totalMem shr 20} MB de memoria libres" }
+    /** Por qué terminó la app la vez anterior, si el sistema lo dice. */
+    val ended: String get() = if (Build.VERSION.SDK_INT < 30) "" else runCatching { app.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 1).firstOrNull()?.let { x ->
+        (mapOf(1 to "se cerró sola", 2 to "la cerró el sistema", 3 to "el dispositivo se quedó sin memoria", 4 to "falló la app", 5 to "falló el motor de la app", 6 to "la app no respondía", 9 to "gastaba demasiados recursos", 10 to "la cerró quien la usaba", 11 to "se cerró el usuario del dispositivo", 12 to "se cerró otra app de la que dependía")[x.reason] ?: "motivo ${x.reason}") +
+            ", " + es.macxado.viniptv.data.date(x.timestamp) + " a las " + es.macxado.viniptv.data.time(x.timestamp) } }.getOrNull().orEmpty()
     /** El dispositivo tiene en marcha una VPN propia (la app de Proton, por ejemplo) y esta app va por ella. */
     val vpn get() = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
     /** Motor de los túneles WireGuard (`tunel/`). Nulo donde no existe. */

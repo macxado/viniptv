@@ -92,28 +92,39 @@ private val LANG = mapOf(
 ).flatMap { (n, c) -> c.split(' ').map { it to n } }.toMap()
 fun langName(c: String?): String { val x = c.orEmpty().lowercase().substringBefore('-'); return LANG[x] ?: if (x.isEmpty() || x == "und") "" else x }
 
-/** Registro de errores para Ajustes. Nunca guarda credenciales. */
+/** Registro para Ajustes y para la cuenta (`Sync`). Nunca guarda credenciales ni títulos. Se guarda también en un archivo: así llega lo apuntado justo al cerrar, sin conexión o en un cierre inesperado. */
 object Log {
-    /** [n]: número de orden, para saber qué falta por enviar a la cuenta (`Sync`). [soft]: contexto, no un fallo. */
-    class Line(val n: Long, val t: Long, val s: String, val soft: Boolean = false)
-    private val lines = ArrayDeque<Line>(); private var count = 0L
+    /** [n]: número de orden, para saber qué falta por enviar. [soft]: contexto, no un fallo: se envía con menos prisa. */
+    @kotlinx.serialization.Serializable class Line(val n: Long, val t: Long, val s: String, val soft: Boolean = false)
+    @kotlinx.serialization.Serializable private class Kept(val told: Long = 0, val l: List<Line> = emptyList())
+    private val lines = ArrayDeque<Line>(); private var count = 0L; private var file: java.io.File? = null; @Volatile private var saving = false
     /** Se llama con cada línea nueva, desde cualquier hilo. */
     @Volatile var heard: (() -> Unit)? = null
-    private val HIDE = listOf(
-        Regex("(username|password|api_key|apikey)=[^&\\s]*", RegexOption.IGNORE_CASE) to "$1=…",
-        Regex("/(live|movie|series|timeshift)/[^/\\s]+/[^/\\s]+/") to "/$1/…/…/",
-        Regex("(https?://[^/\\s]+)/[^/\\s]+/[^/\\s]+/(\\d+)") to "$1/…/…/$2",
-    )
-    fun clean(s: String) = HIDE.fold(s) { a, (r, w) -> r.replace(a, w) }
-    fun add(what: String, e: Throwable? = null) { put(what + (e?.let { " — " + (it.message ?: it.javaClass.simpleName) } ?: ""), false); heard?.invoke() }
-    /** Contexto: qué se abre, por dónde y cuándo. Solo sale del dispositivo si después falla algo, para saber qué pasaba justo antes. */
+    /** Última línea enviada. */
+    @Volatile var told = 0L; set(v) { if (v != field) { field = v; later() } }
+    val last get() = synchronized(this) { count }
+    /** Recupera lo de la vez anterior. Solo vale la primera vez. */
+    fun open(f: java.io.File) { synchronized(this) { if (file != null) return; file = f; val k = runCatching { json.decodeFromString(Kept.serializer(), f.readText()) }.getOrNull() ?: return
+        val now = lines.toList(); val base = maxOf(k.told, k.l.firstOrNull()?.n ?: 0); lines.clear(); lines.addAll(now.map { Line(it.n + base, it.t, it.s, it.soft) }); lines.addAll(k.l); count += base; told = k.told } }
+    private fun later() { if (saving || file == null) return; saving = true; kotlin.concurrent.thread(isDaemon = true, name = "registro") { Thread.sleep(3000); save() } }
+    fun save() { val f = file ?: return; saving = false; val t = synchronized(this) { json.encodeToString(Kept.serializer(), Kept(told, lines.take(400))) }
+        synchronized(f) { runCatching { f.parentFile?.mkdirs(); val n = java.io.File(f.path + ".tmp"); n.writeText(t); if (!n.renameTo(f)) { f.delete(); n.renameTo(f) } } } }
+    private val KEYS = Regex("(username|password|api_key|apikey|token)=[^&\\s]*", RegexOption.IGNORE_CASE); private val URL = Regex("(https?://)(?:[^/\\s@?#]*@)?([^/\\s?#]+)([^\\s?#]*)(\\?\\S*)?", RegexOption.IGNORE_CASE); private val HOME = Regex("(\\\\Users\\\\|/home/)[^\\\\/\\s]+")
+    private val OPEN = Regex("(live|movie|series|timeshift|hls|play)", RegexOption.IGNORE_CASE); private val FILE = Regex("(index|playlist|master|mono|video|get|player_api|panel_api|xmltv|portal|epg)\\.\\w{2,5}", RegexOption.IGNORE_CASE); private val NUM = Regex("\\d{1,9}(\\.\\w{2,5})?"); private val EXT = Regex("\\.\\w{2,5}$")
+    /** Nunca credenciales ni títulos: de una dirección quedan el servidor y qué tipo de archivo es. Mismas cuentas que `F.clean`. */
+    fun clean(s: String) = HOME.replace(URL.replace(KEYS.replace(s, "$1=…")) { m -> val (a, host, path, q) = m.destructured; val l = path.split('/')
+        a + host + l.mapIndexed { i, x -> val end = i == l.lastIndex; val ext = EXT.find(x)?.value; if (x.isEmpty() || i == 1 && OPEN.matches(x) || FILE.matches(x) || end && NUM.matches(x) && (ext != null || l.size > 3)) x else "…" + if (end) ext.orEmpty() else "" }.joinToString("/") + if (q.isEmpty()) "" else "?…" }, "$1…")
+    fun add(what: String, e: Throwable? = null) { put(what + (e?.let { " — " + (it.message ?: it.javaClass.simpleName) } ?: ""), false) }
+    /** Contexto: qué se abre, por dónde y cuándo. */
     fun note(what: String) = put(what, true)
+    /** La app se cae: se guarda ya, para enviarlo la próxima vez. */
+    fun crash(e: Throwable) { val c = generateSequence(e) { it.cause }.take(6).last(); val at = c.stackTrace.filter { "viniptv" in it.className }.ifEmpty { c.stackTrace.toList() }.take(6).joinToString(" < ") { "${it.fileName ?: it.className.substringAfterLast('.')}:${it.lineNumber}" }
+        add("Error de la app: ${c.javaClass.simpleName}${c.message?.let { ": ${it.take(200)}" }.orEmpty()} ($at)"); save() }
     private fun put(what: String, soft: Boolean) { synchronized(this) {
-        val s = clean(what); lines.addFirst(Line(++count, System.currentTimeMillis(), s, soft))
-        while (lines.size > 200) lines.removeLast()
-        android.util.Log.i("viniptv", s) } }
+        val s = clean(what).take(590); lines.addFirst(Line(++count, System.currentTimeMillis(), s, soft))
+        while (lines.size > 600) lines.removeLast()
+        android.util.Log.i("viniptv", s) }; later(); heard?.invoke() }
     fun all() = synchronized(this) { lines.map { time(it.t) + "  " + it.s } }
-    /** Lo apuntado después de la línea [n], de más antiguo a más nuevo. El contexto, solo el del cuarto de hora anterior a un fallo. */
-    fun after(n: Long): List<Line> = synchronized(this) { var hard: Line? = null; val out = ArrayList<Line>()
-        for (x in lines) { if (x.n <= n) break; if (!x.soft) hard = x; val h = hard ?: continue; if (!x.soft || h.t - x.t < 900_000) out += x }; out.reversed() }
+    /** Lo apuntado después de la línea [n], de más antiguo a más nuevo. */
+    fun after(n: Long): List<Line> = synchronized(this) { lines.takeWhile { it.n > n }.reversed() }
 }

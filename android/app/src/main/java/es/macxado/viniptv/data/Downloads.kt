@@ -151,7 +151,8 @@ class Downloads(private val host: Host, private val store: Store, private val sr
                 val why = if (held && !spare(d)) "En espera: continuará al terminar la reproducción" else if (store.settings.dlWifi && host.metered) NOWIFI else ""
                 if (why.isNotEmpty()) { waiting = why; run = null; delay(2000); continue }
                 waiting = ""; run = DlRun(d.id, d.got, d.size); val was = d.got
-                try { val x = fetch(d, fails); run = null; put(x.copy(state = DlState.DONE, err = "")); fails = 0; onDone(x) }
+                Log.note("Descarga: " + (if (d.got > 0) "sigue por el MB ${d.got / 1_048_576}" else "empieza") + (if (fails > 0) ", intento ${fails + 1}" else "") + ", ${all.count { it.state == DlState.QUEUED }} en cola")
+                try { val x = fetch(d, fails); Log.note("Descarga terminada, ${x.size / 1_048_576} MB"); run = null; put(x.copy(state = DlState.DONE, err = "")); fails = 0; onDone(x) }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     ensureActive(); val now = all.firstOrNull { it.id == d.id } ?: continue; run = null; Log.add("Descarga", e)

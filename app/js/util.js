@@ -2,7 +2,7 @@
 window.F = window.F || {};
 (function (F) {
   'use strict';
-  F.VERSION = '2.17.3';
+  F.VERSION = '2.18.0';
 
   F.el = function (tag, cls, text) {
     var e = document.createElement(tag);
@@ -93,20 +93,39 @@ window.F = window.F || {};
   F.on = function (ev, fn) { (subs[ev] = subs[ev] || []).push(fn); };
   F.emit = function (ev, a) { (subs[ev] || []).forEach(function (fn) { try { fn(a); } catch (e) { F.log('evento ' + ev, e); } }); };
 
-  var lines = [], count = 0, LOG = 200;
+  /* Registro. Se guarda también lo que falte por enviar: así llega lo apuntado justo al cerrar o sin conexión. open: la vez anterior no se cerró desde la app */
+  var lines = [], count = 0, LOG = 600, KEEP = 300, told = 0, open = false, saving = 0;
+  try {
+    var old = JSON.parse(localStorage.getItem('faro.registro') || 'null');
+    if (old) { lines = old.l.map(function (x) { return { n: x[0], t: x[1], s: x[2], soft: x[3] }; }); told = +old.told || 0; F.crashed = !!old.open; count = Math.max(told, lines.length ? lines[lines.length - 1].n : 0); }
+  } catch (e) { lines = []; }
+  F.logSave = function (on) {
+    if (on !== undefined) open = on; clearTimeout(saving); saving = 0;
+    try { localStorage.setItem('faro.registro', JSON.stringify({ told: told, open: open, l: lines.slice(-KEEP).map(function (x) { return [x.n, x.t, x.s, x.soft]; }) })); } catch (e) {}
+  };
   F.log = function (what, e) { put(what, e); };
-  /* Contexto, no un fallo: qué se abre, por dónde y cuándo. Solo sale de la TV si después falla algo, para saber qué pasaba justo antes */
+  /* Contexto, no un fallo: qué se abre, por dónde y cuándo. Se envía igual, pero sin prisa */
   F.note = function (what) { put(what, null, 1); };
+  /* Nunca se guardan credenciales ni títulos: de una dirección quedan el servidor y qué tipo de archivo es. Mismas cuentas que Log.clean */
+  var OPEN = /^(live|movie|series|timeshift|hls|play)$/i, FILE = /^(index|playlist|master|mono|video|get|player_api|panel_api|xmltv|portal|epg)\.\w{2,5}$/i;
+  F.clean = function (s) {
+    return s.replace(/(username|password|api_key|apikey|token)=[^&\s]*/gi, '$1=…').replace(/http:\/\/127\.0\.0\.1:\d+\/\S*/g, 'WireGuard').replace(/(https?:\/\/)(?:[^\/\s@?#]*@)?([^\/\s?#]+)([^\s?#]*)(\?\S*)?/gi, function (m, a, host, path, q) {
+      var l = path.split('/'); return a + host + l.map(function (x, i) {
+        var last = i === l.length - 1, ext = /\.\w{2,5}$/.exec(x); if (!x || i === 1 && OPEN.test(x) || FILE.test(x) || last && /^\d{1,9}(\.\w{2,5})?$/.test(x) && (ext || l.length > 3)) return x; return '…' + (last && ext ? ext[0] : '');
+      }).join('/') + (q ? '?…' : '');
+    });
+  };
   function put(what, e, soft) {
-    var m = e ? (e.name && e.name !== 'Error' ? e.name + ': ' : '') + (e.message || e) : '';
-    /* Nunca se guardan credenciales en el registro. */
-    var s = (what + (m ? ' — ' + m : '')).replace(/(username|password|api_key|apikey)=[^&\s]*/gi, '$1=…').replace(/\/(live|movie|series|timeshift)\/[^\/\s]+\/[^\/\s]+\//g, '/$1/…/…/').replace(/http:\/\/127\.0\.0\.1:\d+\/\S*/g, 'WireGuard').replace(/(https?:\/\/[^\/\s]+)\/[^\/\s]+\/[^\/\s]+\/(\d+)/g, '$1/…/…/$2');
+    var m = e ? (e.name && e.name !== 'Error' ? e.name + ': ' : '') + (e.message || e) : '', s = F.clean(what + (m ? ' — ' + m : '')).slice(0, 590);
     lines.push({ n: ++count, t: Date.now(), s: s, soft: soft });
     if (lines.length > LOG) lines.shift();
     if (window.console) console.log('[viniptv] ' + s);
-    if (!soft && F.logged) F.logged();
+    if (!saving) saving = setTimeout(F.logSave, 4000);
+    if (F.logged) F.logged();
   }
   F.logLines = function () { return lines.map(function (x) { return F.time(x.t) + '  ' + x.s; }); };
-  /* Lo apuntado después de la línea [n]: es lo que falta por enviar a la cuenta (sync.js). El contexto, solo el del cuarto de hora anterior a un fallo. Mismas cuentas que Log.after */
-  F.logAfter = function (n) { var hard = null, out = []; for (var i = lines.length - 1; i >= 0 && lines[i].n > n; i--) { var x = lines[i]; if (!x.soft) hard = x; if (hard && (!x.soft || hard.t - x.t < 9e5)) out.unshift(x); } return out; };
+  /* Lo apuntado después de la línea [n]: es lo que falta por enviar a la cuenta (sync.js) */
+  F.logAfter = function (n) { return lines.filter(function (x) { return x.n > n; }); };
+  F.logTold = function (n) { if (n !== undefined && n !== told) { told = n; if (!saving) saving = setTimeout(F.logSave, 4000); } return told; };
+  F.logLast = function () { return count; };
 })(window.F);

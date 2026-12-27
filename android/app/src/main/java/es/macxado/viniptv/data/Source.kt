@@ -140,6 +140,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     suspend fun login(p: Playlist): Playlist {
         val r = api(p, ""); val u = r.obj()?.get("user_info").obj()
         if (u == null || u.str("auth") == "0") throw NetError("Usuario o contraseña incorrectos")
+        Log.note("Cuenta del proveedor: " + Trail.read(r, -1).text)
         val st = u.str("status").lowercase()
         if (st.isNotEmpty() && st != "active" && st != "trial") throw NetError("La cuenta está " + (mapOf("expired" to "caducada", "banned" to "bloqueada", "disabled" to "desactivada")[st] ?: st))
         val si = r.obj()?.get("server_info"); var off = 0L

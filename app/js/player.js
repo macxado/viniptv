@@ -43,7 +43,11 @@
         }), live(function (e) { cb.error((e && (e.name || e.message)) || 'prepare'); }));
       } catch (e) { setTimeout(live(function () { cb.error(e.name || e.message || String(e)); }), 0); }
     };
-    this.stop = function () { token++; var s = st(); if (s !== 'NONE' && s !== 'IDLE') try { av.stop(); } catch (e) {} if (s !== 'NONE') try { av.close(); } catch (e) {} };
+    /* Tiene que acabar en NONE: en cualquier otro estado la TV puede seguir conectada al proveedor. Devuelve en qué se ha quedado, si no se ha cerrado */
+    this.stop = function () {
+      token++; var s = st(), n, why = ''; for (n = 0; n < 3 && s !== 'NONE'; n++) { if (s !== 'IDLE' || n) try { av.stop(); } catch (e) { why = e.name || e.message; } try { av.close(); } catch (e) { why = e.name || e.message; } s = st(); }
+      if (s !== 'NONE') F.log('La TV no cierra el vídeo', s + (why ? ', ' + why : '')); return s === 'NONE' ? '' : s;
+    };
     this.pause = function () { try { av.pause(); return true; } catch (e) { return false; } };
     this.resume = function () { try { av.play(); return true; } catch (e) { return false; } };
     this.seek = function (ms, ok) { try { av.seekTo(Math.floor(ms), ok, ok); } catch (e) { ok(e); } };
@@ -90,7 +94,7 @@
     v.addEventListener('error', function () { if (cb && v.getAttribute('src')) cb.error('HTML5 ' + (v.error && v.error.code)); });
     this.name = 'HTML5';
     this.open = function (o, c) { token++; cb = c; v.src = o.url; if (o.start > 0) v.currentTime = o.start / 1000; this.rect(rect); this.aspect(o.aspect); v.play(); };
-    this.stop = function () { cb = null; v.pause(); v.removeAttribute('src'); v.load(); };
+    this.stop = function () { cb = null; v.pause(); v.removeAttribute('src'); v.load(); return ''; };
     this.pause = function () { v.pause(); return true; };
     this.resume = function () { v.play(); return true; };
     this.seek = function (ms, ok) { v.currentTime = ms / 1000; ok(); };
@@ -108,7 +112,7 @@
 
   /* ---- Control ---- */
   pl.init = function () { eng = window.webapis && webapis.avplay ? new AV() : new H5(); pl.engine = eng.name;
-    try { webapis.network.addNetworkStateChangeListener(function (v) { if (v === 4) pl.online(); }); } catch (e) { window.addEventListener('online', pl.online); }        /* 4: hay salida a la red */
+    try { webapis.network.addNetworkStateChangeListener(function (v) { if (v === 4) { F.note('Vuelve la red: ' + (F.media.net().type || 'desconocida')); pl.online(); } else if (v === 5 || v === 2) F.note(v === 2 ? 'Se ha soltado el cable de red' : 'Se ha perdido la red'); }); } catch (e) { window.addEventListener('online', pl.online); }        /* 4: hay salida a la red */
   };
   var ERR = {
     PLAYER_ERROR_CONNECTION_FAILED: 'No se puede conectar con tu proveedor', PLAYER_ERROR_NO_SUCH_FILE: 'Tu proveedor ya no tiene esta emisión', PLAYER_ERROR_NOT_SUPPORTED_FORMAT: 'La TV no admite este formato',
@@ -133,9 +137,9 @@
 
   function open() {
     F.media.stop(); if (pl.fpsState === 'busy') pl.fpsState = '';
-    var me = ++seq, job = cur, S = F.store.set();
+    var me = ++seq, job = cur, S = F.store.set(); if (F.net.away()) { clearTimers(); parked = job; pl.state = 'parked'; return; }          /* fuera de la app no se abre nada: al volver */
     clearTimers(); started = false; job.at = Date.now();
-    set('opening'); F.note('Abre ' + (job.mode === 'live' ? 'un canal' : job.mode === 'archive' ? 'un programa anterior' : 'una película o capítulo') + ': ' + kind(job.urls[job.ui]) + ', intento ' + (pl.tries + 1) + ', ' + F.trail.way((job.sp || job.pl).id));
+    set('opening'); F.note('Abre ' + (job.mode === 'live' ? 'un canal' : job.mode === 'archive' ? 'un programa anterior' : 'una película o capítulo') + ': ' + kind(job.urls[job.ui]) + ', intento ' + (pl.tries + 1) + ', ' + F.trail.way((job.sp || job.pl).id) + (job.ua !== F.src.ua(job.sp || job.pl) ? ', con el User-Agent del propio canal' : '') + (job.start > 0 ? ', desde el min ' + Math.round(job.start / 6e4) : '')); job.stops = job.lost = job.held = 0;
     if (S.fps !== 'never' && picky(job) && !vain(job) && !job.pre && !F.store.user(job.pl.id).fps[fkey(job)]) {      /* una sola conexión: primero se mide y luego se abre */
       job.pre = 1; pl.fpsState = 'busy';
       /* El servidor tarda un momento en dar por cerrado el canal anterior: se espera y, si no deja, se prueba otra vez */
@@ -159,12 +163,12 @@
         pl.pct = p || 0;
         if (!started || pl.state === 'paused') return;
         clearTimeout(watch);
-        if (on) { if (pl.state === 'playing') set('buffering'); watch = setTimeout(function () { if (me === seq) fail('timeout'); }, 30000); }
-        else if (pl.state === 'buffering') set('playing');
+        if (on) { if (pl.state === 'playing') { set('buffering'); job.stops++; job.held = Date.now(); } watch = setTimeout(function () { if (me === seq) fail('timeout'); }, 30000); }
+        else if (pl.state === 'buffering') { flow(job); set('playing'); }
       },
       time: function (t) {
         if (me !== seq) return;
-        if (t !== lastT && pl.state === 'buffering') { clearTimeout(watch); set('playing'); }
+        if (t !== lastT && pl.state === 'buffering') { clearTimeout(watch); flow(job); set('playing'); }
         if (job.mode === 'live' && t - job.t0 > 15000) pl.tries = 0;
         if (!job.t0) job.t0 = t;
         lastT = t; F.emit('time', t);
@@ -183,7 +187,15 @@
   function kind(u) { var m = /\.(\w{2,5})(?:\?|$)/.exec(u); return !m ? 'TS' : /m3u8/i.test(m[1]) ? 'HLS' : m[1].toUpperCase(); }
   /* Al registro: cuánto ha tardado en verse y, si antes había fallado, a la de cuántas */
   function seen(job) { var t = F.trail.secs(Date.now() - job.at), n = pl.tries; job.from = Date.now(); if (n) F.log('Se ve al intento ' + (n + 1) + ', en ' + t); else F.note('Se ve en ' + t); F.trail.fine(job.sp || job.pl); delete job.reply; }
-  function bye(why) { if (cur) F.note(why + (started ? ' tras ' + F.trail.ago(Date.now() - (cur.from || Date.now())) : '')); }
+  function flow(job) { if (job.held) job.lost += Date.now() - job.held; job.held = 0; }
+  /* Cuánto se ha visto y cuántas veces se ha parado a cargar */
+  function seenFor(job) { if (!started) return ''; flow(job); return ' tras ' + F.trail.ago(Date.now() - (job.from || Date.now())) + (job.stops ? ', con ' + job.stops + (job.stops > 1 ? ' parones' : ' parón') + ' (' + F.trail.secs(job.lost) + ' en total)' : ', sin parones'); }
+  function bye(why) { if (cur) F.note(why + seenFor(cur)); }
+  /* Qué vídeo es: tamaño, formato, fps, audio y velocidad */
+  function tech(job) {
+    var v = pl.video(), a = eng.tracks('AUDIO'), t = eng.tracks('TEXT').length, r = eng.rate(), x = a.filter(function (z) { return z.on; })[0] || a[0]; if (!v && !a.length) return;
+    F.note('Vídeo: ' + [v ? v.w + ' × ' + v.h : 'tamaño desconocido', v && v.c ? F.media.codec(v.c) || v.c : '', v && v.fps ? String(v.fps).replace('.', ',') + ' fps' : '', x ? 'audio ' + [x.c, x.ch ? x.ch + ' canales' : ''].filter(Boolean).join(' ') : 'sin pistas de audio', a.length > 1 ? a.length + ' pistas de audio' : '', t ? t + ' de subtítulos' : '', r ? (r / 1e6).toFixed(1).replace('.', ',') + ' Mb/s' : ''].filter(Boolean).join(', '));
+  }
   function first(job, me) {
     pl.subOn = false; eng.subs(false);
     if (job.mode === 'live' && job.urls.length > 1) F.src.worked(job.sp || job.pl, job.urls[job.ui]);
@@ -194,6 +206,7 @@
       F.emit('tracks');
     }, 900);
     if (pl.fpsState !== 'no') setTimeout(function () { if (me === seq && pl.state === 'playing') measure(job); }, 1500);
+    setTimeout(function () { if (me === seq && !job.known) { job.known = 1; tech(job); } }, 10000);
   }
   /* Los fps se guardan por canal; si cambia la resolución se vuelven a medir. */
   function measure(job) {
@@ -239,7 +252,7 @@
   function fail(e) {
     var job = cur; if (!job) return;
     clearTimers(); seq++;
-    F.log('Reproducción' + (F.wire.on((job.sp || job.pl).id) ? ' por WireGuard: ' : ': ') + job.urls[job.ui], e);
+    F.log('Reproducción' + (F.wire.on((job.sp || job.pl).id) ? ' por WireGuard: ' : ': ') + job.urls[job.ui] + seenFor(job), e);
     pl.err = say(e); job.why = e; setTimeout(function () { if (cur === job && pl.state === 'retry' && F.wire.on((job.sp || job.pl).id)) explain(job, e); }, 0);
     var pos = job.mode !== 'live' && started ? eng.time() || lastT : 0;
     eng.stop();
@@ -274,7 +287,8 @@
   }
   /* Sigue con otra copia: el canal es el mismo para la guía y la lista; cambia de dónde sale el vídeo */
   function use(job, c) {
-    delete job.seen; delete job.reply; job.via = c.ch; job.sp = c.pl; job.urls = F.src.liveUrls(c.pl, c.ch); job.ua = c.ch.ua || F.src.ua(c.pl); job.cookie = c.ch.ck; job.ui = 0; job.cuts = []; pl.tries = 0; pl.fpsState = '';
+    F.note('Se pasa a otra copia del canal' + (c.pl.id !== job.pl.id ? ', de otra lista (' + F.trail.host(c.pl) + ')' : ''));
+    delete job.seen; delete job.reply; delete job.known; job.via = c.ch; job.sp = c.pl; job.urls = F.src.liveUrls(c.pl, c.ch); job.ua = c.ch.ua || F.src.ua(c.pl); job.cookie = c.ch.ck; job.ui = 0; job.cuts = []; pl.tries = 0; pl.fpsState = '';
     F.ui.toast('Emisión alternativa: ' + c.ch.n + (c.pl.id !== job.pl.id ? ' (' + c.pl.name + ')' : ''));
   }
   pl.useCopy = function (c) { var job = cur; if (!job) return; clearTimers(); seq++; eng.stop(); if (c) use(job, c); else origin(job); job.t0 = 0; pl.err = ''; open(); };
@@ -295,8 +309,8 @@
   pl.online = function () { if (cur && cur.mode === 'live' && (pl.state === 'error' || pl.state === 'retry')) pl.retry(true); };
   pl.stop = function () { bye('Cerrado'); F.media.stop(); seq++; clearTimers(); cur = null; pl.job = null; pl.mode = null; pl.item = null; if (eng) eng.stop(); set('idle'); };
   pl.toggle = function () {
-    if (pl.state === 'paused') { if (eng.resume()) set('playing'); }
-    else if (pl.state === 'playing' || pl.state === 'buffering') { clearTimeout(watch); if (eng.pause()) set('paused'); }
+    if (pl.state === 'paused') { if (eng.resume()) { F.note('Sigue tras la pausa'); set('playing'); } }
+    else if (pl.state === 'playing' || pl.state === 'buffering') { clearTimeout(watch); if (eng.pause()) { F.note('En pausa'); set('paused'); } }
   };
   pl.play = function () { if (pl.state === 'paused') pl.toggle(); };
   pl.pause = function () { if (pl.state !== 'paused') pl.toggle(); };
@@ -319,11 +333,16 @@
 
   /* Al salir a otra app la TV quita el decodificador: se cierra y se reabre al volver. */
   var parked = null;
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) {
-      if (!cur) return;
-      parked = cur; if (cur.mode !== 'live') parked.start = pl.time();
-      bye('La TV pasa a otra app: se suelta la conexión'); F.emit('park'); seq++; clearTimers(); eng.stop(); pl.state = 'parked';
-    } else if (parked) { var j = parked; parked = null; if (cur === j) { pl.tries = 0; j.t0 = 0; open(); } }
-  });
+  /* Se corta todo lo abierto con el proveedor, sin esperas ni temporizadores: justo después la TV congela la app y ya no se ejecuta nada */
+  pl.leave = function (why) {
+    if (F.net.away()) return; var was = cur, left, n;
+    if (cur) { parked = cur; if (cur.mode !== 'live' && started) parked.start = pl.time(); bye(why); seq++; clearTimers(); }
+    left = eng ? eng.stop() : ''; F.media.stop(); F.media.unpeek(); n = F.net.cut(); F.wire.cut();
+    F.log(why, (was ? left ? 'el vídeo no se ha cerrado (' + left + ')' : 'vídeo cerrado' : 'sin vídeo') + (n ? ', ' + n + (n > 1 ? ' conexiones más cortadas' : ' conexión más cortada') : '') + (left ? '' : '. No queda nada abierto con el proveedor'));
+    if (was) { F.emit('park'); pl.state = 'parked'; }
+    F.trail.flush(); F.logSave(false); F.sync.flush();
+  };
+  pl.comeback = function () { if (!F.net.away()) return; F.net.wake(); F.log('Se vuelve a la app'); F.logSave(true); if (parked) { var j = parked; parked = null; if (cur === j) { pl.tries = 0; j.t0 = 0; open(); } } };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) pl.leave('La app pasa a segundo plano'); else pl.comeback(); });
+  window.addEventListener('pagehide', function () { pl.leave('Se cierra la app'); });
 })(window.F);

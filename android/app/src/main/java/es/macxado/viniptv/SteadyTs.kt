@@ -17,7 +17,7 @@ import java.net.SocketTimeoutException
  * Solo actúa si lo que llega es TS sin final conocido; con cualquier otra cosa deja pasar los datos tal cual.
  */
 @OptIn(UnstableApi::class)
-class SteadyTs(private val up: DataSource, private val pauses: LongArray = longArrayOf(0, 500, 1000, 2000, 3000, 4000), private val onCut: () -> Unit = {}) : DataSource {
+class SteadyTs(private val up: DataSource, private val pauses: LongArray = longArrayOf(0, 500, 1000, 2000, 3000, 4000), private val alive: () -> Boolean = { true }, private val onCut: () -> Unit = {}) : DataSource {
     private lateinit var spec: DataSpec
     private val buf = ByteArray(P * 200); private var have = 0; private var pos = 0; private var end = 0
     private var ts: Boolean? = null; private var endless = false; private var tries = 0; private var since = 0L; private var over = false
@@ -37,7 +37,7 @@ class SteadyTs(private val up: DataSource, private val pauses: LongArray = longA
 
     private fun fill(): Boolean {
         if (over) return false
-        val n = try { up.read(buf, have, buf.size - have) } catch (e: IOException) { if (stopped(e) || ts != true) throw e; again(e); return true }
+        val n = try { up.read(buf, have, buf.size - have) } catch (e: IOException) { if (!alive() || stopped(e) || ts != true) throw e; again(e); return true }
         if (n < 0) { if (ts == true) { again(null); return !over }; over = true; end = have; return have > 0 }
         have += n
         if (ts == null) { if (have < P * 3) return true; ts = sync(0) >= 0; if (ts == false) { end = have; return true } }
@@ -54,7 +54,7 @@ class SteadyTs(private val up: DataSource, private val pauses: LongArray = longA
 
     private fun again(why: IOException?) {
         onCut(); have = 0; var e: IOException? = why
-        while (tries < pauses.size) {
+        while (tries < pauses.size && alive()) {
             try { Thread.sleep(pauses[tries++]) } catch (x: InterruptedException) { throw InterruptedIOException() }
             runCatching { up.close() }
             try { up.open(spec); since = System.nanoTime(); holding = 0; for (i in last.indices) { hold[i] = last[i] >= 0; if (hold[i]) holding++ }; dropped = 0; return } catch (x: IOException) { if (stopped(x)) throw x; e = x }

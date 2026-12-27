@@ -90,14 +90,24 @@ class PinAsk(val key: String, val why: String, val fresh: Boolean, val still: ()
 /** Subtítulos bajados de internet para lo que se está viendo ([vid]). [shift]: milisegundos que se retrasan. */
 class NetSub(val vid: String, val hit: SubHit, val lines: List<SubLine>) { var shift by mutableStateOf(0L); fun at(ms: Long): String { val t = ms - shift; val i = lines.binarySearchBy(t) { it.from }.let { if (it < 0) -it - 2 else it }; return (i downTo maxOf(0, i - 2)).mapNotNull { lines.getOrNull(it)?.takeIf { l -> t < l.to } }.reversed().joinToString("\n") { it.text } } }
 
-class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet(http), val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), val bell: Bell = Bell(dir, net, host.ringer, scope)) {
+class AppModel(val host: Host, dir: File, private val http: OkHttpClient, net: Net = HttpNet(http), val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), val bell: Bell = Bell(dir, net, host.ringer, scope)) {
     val store = Store(dir, scope); val guard = Parental(store, scope); val src = Source(store, net, guard); val extra = Extra(store, src, net); val epg = Epg(store, src, net, scope)
     /** El WireGuard de cada lista que lo tenga. */
     val wires = Wires(store, host.tunnel, http, scope).also { w -> (net as? HttpNet)?.route = w::client }
     val foot = Football(store, src, epg, net, bell)
     /** La app no está a la vista: nada de pedir datos. */
     var away by mutableStateOf(false)
-    val trail by lazy { Trail(src, net, wires, http, scope, { host.link }, { host.vpn }) { sync.telling } }
+    private val gate = (net as? HttpNet)?.gate ?: Gate(); private var gone = false
+    /**
+     * Se sale de la app: en el acto se cierra todo lo abierto con los proveedores, sin esperar a nada. Muchas cuentas admiten una sola conexión y la
+     * que quede colgada impide verla en otro sitio. Solo sigue lo que se ha pedido que siga: Chromecast y las descargas.
+     */
+    fun leave(why: String) { if (gone) return; gone = true
+        val on = pb.play != null; val cast = pb.cast.on && on; val dlOn = dl.run?.let { r -> dl.all.firstOrNull { it.id == r.id } }; pb.park(); trail.flush(); if (cast) return Log.add("$why. Sigue en el Chromecast")
+        val n = gate.shut(); wires.leave(dlOn?.list); scope.launch(Dispatchers.IO) { repeat(2) { http.connectionPool.evictAll(); delay(1500) } }
+        Log.add("$why — " + (if (on) "vídeo cerrado" else "sin vídeo") + (if (n > 0) ", $n consulta${if (n > 1) "s" else ""} cortada${if (n > 1) "s" else ""}" else "") + if (dlOn != null) ". Sigue la descarga en marcha" else ". No queda nada abierto con el proveedor"); scope.launch(Dispatchers.IO) { Log.save() } }
+    fun comeback() { if (!gone) return; gone = false; gate.open(); Log.add("Se vuelve a la app"); pb.unpark() }
+    val trail by lazy { Trail(src, net, wires, http, scope, { host.link }, { host.vpn }, gate, { store.settings.playlists }) { sync.telling } }
     val pb = Playback(host, store, http, scope)
     val dl = Downloads(host, store, src, http, scope, File(dir, "descargas"))
 
@@ -134,7 +144,13 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     var gid: String get() = gidNow; set(v) { if (v != gidNow) { guard.leave("g/$v"); gidNow = v } }
     val zap get() = src.channels(gid)
 
+    /** El dispositivo y los ajustes que influyen en cómo va, para el registro. */
+    fun aboutLog() { val s = store.settings; Log.note("Dispositivo: VINIPTV ${BuildConfig.VERSION_NAME}, ${host.about}, red: ${host.link.ifEmpty { "desconocida" }}${if (host.vpn) ", con una VPN en el dispositivo" else ""}, interfaz ${if (tv) "de TV" else "táctil"}")
+        Log.note("Ajustes: ${s.playlists.size} ${if (s.playlists.size == 1) "lista" else "listas"}, actualizar cada ${s.refreshHours} h, búfer ${s.buffer} s, emisión alternativa: ${s.backup}, User-Agent general: ${trail.ua(null)}, tema ${s.theme}, ${if (s.blur) "con" else "sin"} desenfoque, ventana flotante ${if (s.pip) "activada" else "desactivada"}") }
+    private fun screen() = when (val p = if (full) null else pages.lastOrNull()) { null -> if (full) "reproductor" else tab.label; is Page.Set -> "Ajustes"; is Page.Info -> "ficha"; is Page.Form -> "editar lista"; is Page.Pair -> "alta con el móvil"; is Page.Tunnel -> "WireGuard"; Page.Link -> "conectar la cuenta"; is Page.Groups -> "grupos"; Page.Keys -> "claves de API"; is Page.Carta -> "TV a la carta"; is Page.Past -> "programas anteriores"; Page.Downloads -> "descargas"; Page.Search -> "Búsqueda"; else -> "otra" }
     init {
+        Log.open(File(dir, "registro.json")); (net as? HttpNet)?.gate?.heard = { u, r, n -> trail.heard(u, r, n) }; host.ended.let { if (it.isNotEmpty()) Log.note("La vez anterior: $it") }; aboutLog()
+        scope.launch { snapshotFlow { screen() }.collect { Log.note("Pantalla: $it") } }
         pb.trail = { trail }; pb.cast.route = wires::client; pb.cast.proxy = wires::proxy; pb.cast.using = wires::using; dl.route = wires::client; val moved = store.renamed; store.renamed = { a, b -> wires.rename(a, b); moved(a, b) }; tidyWires()
         pb.onWorked = { p, a -> val f = if (a.hls) "m3u8" else "ts"; src.worked(p, a.srv); if (p.xtream) store.playlist(p.id)?.let { if (it.okFmt != f || it.okSrv.ifEmpty { it.server } != a.srv) src.touch(it.copy(okFmt = f, okSrv = a.srv)) } }
         pb.findCopies = { p -> copies(p) }
@@ -219,7 +235,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
             try {
                 val old = src.open(p) { t -> scope.launch { if (busy != null) busy = t } }
                 busy = null; opened(); if (old) quietRefresh()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { busy = null; Log.add("Abrir lista " + trail.way(p.id), e); trail.failed(p, (e as? NetError)?.let { Reply(it.status.coerceAtLeast(0), why = if (it.status > 0) "" else it.message.orEmpty()) }, down = (e as? WireDown)?.message.orEmpty()); val why = e.message ?: "No se pudo conectar"; val was = src.playlist
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { busy = null; Log.add("Abrir lista " + trail.way(p.id), e); trail.failed(p, (e as? NetError)?.let { Reply(it.status.coerceAtLeast(0), why = if (it.status > 0) "" else it.message.orEmpty()) }, down = (e as? WireDown)?.message.orEmpty()); val why = (e.message ?: "No se pudo conectar") + Trail.hint((e as? NetError)?.status ?: 0).let { if (it.isEmpty()) "" else ".$it" }; val was = src.playlist
                 // Con otra lista abierta, se sigue en ella y se dice qué ha pasado: si no, parecería que el botón no hace nada.
                 if (was == null || was.id == p.id) problem = why else { pend = null; store.update { it.copy(active = was.id) }; failed(p, why) } }
         }
@@ -231,7 +247,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val entering get() = if (busy == null) null else store.settings.active.takeIf { it != src.playlist?.id }
     private fun opened() {
         epg.reset(); gid = Source.ALL; val p = src.playlist ?: return
-        Log.note("Lista abierta: ${if (p.xtream) "Xtream" else "M3U"}, ${trail.host(p)}, ${trail.way(p.id)}")
+        Log.note("Lista abierta: ${if (p.xtream) "Xtream" else "M3U"}, ${trail.host(p)}" + (if (p.alts.isNotEmpty()) ", ${p.alts.size} de reserva" else "") + ", ${src.live?.chans?.size ?: 0} canales" + (if (p.updated > 0) ", guardada hace ${Trail.ago(System.currentTimeMillis() - p.updated)}" else "") + p.info?.let { i -> ", cuenta con ${i.max} ${if (i.max == 1) "conexión" else "conexiones"}" + if (i.exp > 0) ", caduca el ${date(i.exp * 1000)}" else "" }.orEmpty() + ", " + trail.way(p.id))
         val c = store.settings.lastCh[ukey(p.id, store.settings.pid)]?.let { src.byKey[it] }?.takeIf(src::free)
         if (tab !in tabs) tab = first
         // Fuera de Directo no se empieza a reproducir: se ha cambiado de lista desde otra sección.
@@ -260,8 +276,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val free get() = sheet == null && ask == null && !full && !pipMode && pages.isEmpty() && !choosing
     fun offer(r: Release) { sheet = Sheet("Versión ${r.v} disponible", listOf(Option(if (IOS) "Descargar" else "Descargar e instalar", main = true) { update.install() }, Option("Más tarde") { store.update { it.copy(upSeen = r.v, upAt = System.currentTimeMillis()) } }),
         "Versión instalada: ${BuildConfig.VERSION_NAME}" + if (r.size > 0) " · ${(r.size + 524_288) / 1_048_576} MB" else "", r.notes) }
-    /** «Enviar errores» viene encendido: se dice una vez en cada dispositivo. Hasta entonces no sale nada. */
-    fun tellLog() { sheet = Sheet("Envío de errores", listOf(Option("Entendido", main = true) { store.update { it.copy(logTold = true) } }, Option("No enviar") { store.update { it.copy(sendLog = false, logTold = true) }; say("No se enviarán errores") }), body = LOG_NOTICE) }
+    /** «Enviar registro» viene encendido: se dice una vez en cada dispositivo. Hasta entonces no sale nada. */
+    fun tellLog() { sheet = Sheet("Envío del registro", listOf(Option("Entendido", main = true) { store.update { it.copy(logSaid = true) }; aboutLog() }, Option("No enviar") { store.update { it.copy(sendLog = false, logSaid = true) }; say("No se enviará el registro") }), body = LOG_NOTICE) }
     private suspend fun quietRefresh() {
         val p = src.playlist ?: return; updating = true; tried = System.currentTimeMillis()
         try { src.refresh(p); epg.reset(); say("Lista actualizada") } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Actualización automática", e) } finally { updating = false }

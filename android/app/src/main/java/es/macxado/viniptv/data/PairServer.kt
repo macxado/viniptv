@@ -81,7 +81,7 @@ class PairServer(private val m: AppModel, private val sel: String?, /** La pági
             pass = t("pass").orEmpty().ifEmpty { b.pass }, url = t("url").orEmpty().ifEmpty { b.url }, epgUrl = t("epgUrl").orEmpty().ifEmpty { b.epgUrl })) } catch (e: IllegalArgumentException) { return done(false, e.message + ".") }
         val wg = (o["wg"] as? JsonPrimitive)?.contentOrNull.orEmpty(); val wire = if (wg.isBlank() || !m.wires.able) m.wires.of(p.id) else try { Wire.of(t("wgName").orEmpty(), wg) } catch (e: IllegalArgumentException) { return done(false, "WireGuard: " + e.message + ".") }
         say("Comprobando «${p.name}»…", false)
-        m.save(p, { say(it, false) }, wire, if (m.wires.of(p.id) == null) m.sync.on else m.wires.everywhere(p.id)) { e, code -> if (e == null) done(true, if (old != null) "Cambios guardados." else "Lista añadida. Disponible en la TV.") else done(false, "$e." + if (code == 401 || code == 403) " Prueba con otro User-Agent." else "") }
+        m.save(p, { say(it, false) }, wire, if (m.wires.of(p.id) == null) m.sync.on else m.wires.everywhere(p.id)) { e, code -> if (e == null) done(true, if (old != null) "Cambios guardados." else "Lista añadida. Disponible en la TV.") else done(false, "$e." + Trail.hint(code)) }
     }
     companion object {
         private const val ABC = "abcdefghjkmnpqrstuvwxyz23456789"; private val PORTS = listOf(8741, 8742, 8743)

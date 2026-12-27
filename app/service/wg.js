@@ -173,7 +173,7 @@ var WG = (function () {
     p = this.ix[r32(m, m[0] === 2 ? 8 : 4)]; if (!p) return; if (m[0] === 4) p.take(m); else if (m[0] === 2) p.second(m); else if (m[0] === 3 && m.length === 64 && p.hs && p.hs.mac) { v = xopen(p.ck, m.slice(8, 32), m.slice(32, 64), p.hs.mac); if (v) p.cookie = { v: v, at: Date.now() }; }
   };
   Tunnel.prototype.beat = function () { var now = Date.now(), t = this; t.peers.forEach(function (p) { if (!p.live()) return; if (p.need && now - p.need > 12e3 && !p.hs) { p.need = 0; p.shake(); } else if (p.alive && now - Math.max(p.sent, p.keys[0].at) > p.alive) p.ping(); else if (p.got > p.sent && now - p.got > 9e3 && now - p.got < 11e3) p.ping(); }); };
-  Tunnel.prototype.close = function () { var t = this; if (t.dead) return; Object.keys(t.tcp).forEach(function (k) { t.tcp[k].destroy(fail(SAY.mute)); }); t.dead = true; clearInterval(t.clock); t.peers.forEach(function (p) { if (p.hs) clearTimeout(p.hs.w); p.hs = null; p.done(fail(SAY.mute)); }); if (t.s) try { t.s.close(); } catch (e) {} t.s = null; };
+  Tunnel.prototype.close = function () { var t = this; if (t.dead) return; Object.keys(t.tcp).forEach(function (k) { t.tcp[k].destroy(fail(SAY.mute)); }); t.dead = true; clearInterval(t.clock); t.peers.forEach(function (p) { if (p.hs) clearTimeout(p.hs.w); p.hs = null; p.done(fail(SAY.mute)); }); var s = t.s; t.s = null; if (s) setTimeout(function () { try { s.close(); } catch (e) {} }, 300); /* cerrado al momento se perderían los avisos de cierre al proveedor, y seguiría contando la conexión */ };
   Tunnel.prototype.route = function (a) { var best = null, n = -1; this.peers.forEach(function (p) { p.nets.forEach(function (c) { if (c.n > n && within(c, a)) { n = c.n; best = p; } }); }); return best; };
 
   /* ---- IP, UDP y nombres ---- */
@@ -324,7 +324,7 @@ var WG = (function () {
     function bad(e) { if (over) return; over = true; clearInterval(idle); if (r.headersSent) { try { q.socket.destroy(); } catch (x) {} return; } var h = { 'X-Wire': encodeURIComponent(e && e.wire ? e.message : 'El servidor de la lista ha cortado la conexión') }; if (asked && !(e && e.slow)) h['X-Wire-Cut'] = '1'; r.writeHead(502, h); r.end(); }
     function said(m) { t.said = m; return fail(m); }
     function quit() { if (over) return; over = true; clearInterval(idle); if (up) up.abort(); if (conn) conn.destroy(); }
-    r.on('close', quit); r.on('finish', function () { over = true; clearInterval(idle); if (conn) conn.destroy(); });
+    r.on('close', quit); q.on('aborted', quit); r.on('finish', function () { over = true; clearInterval(idle); if (conn) conn.destroy(); });
     t.connect(hp[1], +hp[2] || (m[5] === 'https' ? 443 : 80), function (e, c) {
       if (e) return bad(e); if (over) return c.destroy(); conn = c; c.on('error', bad); if (m[5] === 'http') return go(c);
       var s = tls.connect({ socket: c, servername: ip4(hp[1]) < 0 ? hp[1] : undefined }, function () { go(s); }); s.on('error', function (x) { if (!x.wire) { t.said = 'El servidor de la lista tiene un certificado que la TV no acepta'; x = fail(t.said); } bad(x); });
@@ -358,6 +358,8 @@ var WG = (function () {
     calm: function (id) { if (T[id]) T[id].said = ''; },
     ids: function () { return Object.keys(T); },
     rest: function () { Object.keys(T).forEach(function (k) { var t = T[k]; if (!t.dead && !Object.keys(t.tcp).length && Date.now() - t.used > 60e3) t.close(); }); },
+    /* Se ha salido de la app: todo lo abierto se cierra ya. La siguiente petición vuelve a abrir el túnel */
+    cut: function () { Object.keys(T).forEach(function (k) { T[k].close(); T[k].said = ''; }); },
     any: function () { return Object.keys(T).length > 0; },
     stop: function () { this.keep([]); if (srv) try { srv.close(); } catch (e) {} srv = null; port = 0; },
     test: { x25519: x25519, blake: blake, seal: seal, open: open, words: words, xopen: xopen, Tunnel: Tunnel, rewrite: rewrite, b64: b64 }

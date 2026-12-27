@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.17.3.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.17.3.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.17.3-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.18.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.18.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.18.0-windows.exe` |
 
 ## Características
 
@@ -81,7 +81,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto. Con foto, que se pone desde la web de la cuenta. Vienen desactivados: se activan en Ajustes.
 - **Control parental:** un PIN para bloquear grupos, canales o los ajustes, y perfiles infantiles que solo ven los grupos elegidos.
 - Cuenta opcional, en un servidor propio, para tener lo mismo en todos los dispositivos.
-- Registro de errores en tu cuenta, para saber si falla la VPN, el proveedor o la app. La app avisa antes y se puede desactivar; se borra a las 2 semanas.
+- Registro en tu cuenta de cómo va la app, para saber si falla la VPN, el proveedor o la app. La app avisa antes y se puede desactivar; se borra a las 2 semanas.
 
 ### Aspecto
 
@@ -103,7 +103,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 | Datos de TMDB, notas y subtítulos de internet | ✓ | ✓ | ✓ | ✓ |
 | Programas de días anteriores | ✓ | ✓ | ✓ | ✓ |
 | WireGuard en cada lista | ✓ | ✓ | ✓ | ✓ |
-| Enviar errores a la cuenta | ✓ | ✓ | ✓ | ✓ |
+| Enviar el registro a la cuenta | ✓ | ✓ | ✓ | ✓ |
 | Pantalla de Inicio y temporizador | ✓ | ✓ | ✓ | ✓ |
 | Fútbol: partidos del día y su canal | ✓ | ✓ | ✓ | ✓ |
 | Fútbol: fichas de clubes y jugadores | ✓ | ✓ | ✓ | ✓ |

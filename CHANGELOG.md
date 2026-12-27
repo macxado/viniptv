@@ -2,6 +2,23 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.18.0
+
+### Nuevo
+
+- Si tu proveedor no acepta el User-Agent de la lista, la app lo detecta y el registro dice cuál funciona.
+
+### Cambios
+
+- El registro cuenta mucho más, para encontrar antes los fallos: conexión, proveedor, vídeos y errores de la app. Nunca nombres de canales, usuarios ni contraseñas. La app te avisa antes de enviarlo y puedes desactivarlo en Ajustes › Acerca de.
+- Si el servidor contesta «no encontrado» al abrir una lista, se sugiere probar con otro User-Agent.
+
+### Arreglado
+
+- Al salir de la app, la conexión con tu proveedor se corta al instante. Antes podía seguir ocupada y no dejarte ver la lista en otro dispositivo.
+- WireGuard: al salir, también se avisa al proveedor de que la conexión ha terminado.
+- Registro: ya no se culpa a un canal cuando el servidor rechaza toda la lista.
+
 ## 2.17.3
 
 ### Nuevo

@@ -23,6 +23,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 class App : Application(), SingletonImageLoader.Factory {
+    override fun onCreate() { super.onCreate(); Thread.getDefaultUncaughtExceptionHandler().let { old -> Thread.setDefaultUncaughtExceptionHandler { t, e -> es.macxado.viniptv.data.Log.crash(e); old?.uncaughtException(t, e) } } }
     /** Solo HTTP/1.1: con HTTP/2 algunos paneles dejan a medias las descargas largas, como la guía completa. */
     val http by lazy { OkHttpClient.Builder().protocols(listOf(okhttp3.Protocol.HTTP_1_1)).connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build() }
     /** Los avisos de partidos funcionan sin abrir la app: no necesitan el resto. */

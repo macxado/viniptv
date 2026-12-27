@@ -200,36 +200,41 @@
   sy.now = function () { if (!on) return; if (poll) { poll.stop(); poll = null; } fails = 0; go(); };
   F.on('dirty', F.debounce(function () { if (!on) return; diff(); if (Object.keys(sh.p).length && !sy.busy) sy.now(); }, 900));
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sy.now(); });
-  /* Registro de errores: con «Enviar errores», lo nuevo se manda a la cuenta en grupos. Un envío fallido no se apunta: se llamaría a sí mismo. */
-  var told = 0, wait = 0;
-  function tell(ms) {
-    if (wait || !F.trail.on() || !F.logAfter(told).length) return;
-    wait = setTimeout(function () {
-      var l = F.logAfter(told); if (!F.trail.on() || !l.length) { wait = 0; return; }
-      call('/api/registro', { version: F.VERSION, ahora: Date.now(), lineas: l.map(function (x) { return [x.t, x.s]; }) }, 15000, function (e) { wait = 0; if (!e) told = l[l.length - 1].n; tell(e ? 3e5 : 0); });
-    }, typeof ms === 'number' && ms || 5000);
+  /* Registro: con «Enviar registro», lo nuevo se manda a la cuenta en grupos; los fallos, enseguida, y el contexto, cada minuto. Un envío fallido no se apunta: se llamaría a sí mismo.
+     Lo que se apunta sin cuenta o con el envío desactivado no se manda después */
+  var ready = false, sending = false, wait = 0, due = 0, rest = 0;
+  function tell() {
+    if (!ready) return; if (!on || !S().sendLog) return void F.logTold(F.logLast()); if (sending || !F.trail.on()) return; var l = F.logAfter(F.logTold()); if (!l.length) return;
+    var at = Math.max(Date.now() + (l.every(function (x) { return x.soft; }) ? 60000 : 5000), rest); if (wait && at >= due) return;
+    clearTimeout(wait); due = at; wait = setTimeout(push, at - Date.now());
   }
+  function push() {
+    clearTimeout(wait); wait = 0; var l = F.logAfter(F.logTold()).slice(0, 200); if (sending || !F.trail.on() || !l.length) return; sending = true;
+    call('/api/registro', { version: F.VERSION, ahora: Date.now(), lineas: l.map(function (x) { return [x.t, x.s]; }) }, 15000, function (e) { sending = false; rest = e ? Date.now() + 3e5 : 0; if (!e) F.logTold(l[l.length - 1].n); if (!e && l.length === 200) push(); else tell(); });
+  }
+  /* Al salir de la app no se espera al siguiente grupo */
+  sy.flush = push;
   F.logged = tell; F.on('dirty', tell); F.on('sync', tell);
   /* Viene encendido: se dice una vez en cada dispositivo, y hasta entonces no sale nada. Espera a saber si en la cuenta ya se había desactivado y a que no haya nada delante */
   var asking = 0;
   function notice() {
-    clearTimeout(asking); if (!on || !S().sendLog || S().logTold || !sy.at) return; if (!F.app.free()) { asking = setTimeout(notice, 1000); return; }
-    F.ui.choose('Envío de errores', [{ ic: 'check', n: 'Entendido', act: function () { S({ logTold: true }); } }, { ic: 'hide', n: 'No enviar', act: function () { S({ sendLog: false, logTold: true }); F.ui.toast('No se enviarán errores'); } }],
-      'Si algo falla, la app lo apunta en tu cuenta para poder arreglarlo: qué ha pasado, en qué dispositivo y cómo se conecta tu lista. Nunca tu usuario ni tu contraseña. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Se cambia en Ajustes › Acerca de.', F.noop);
+    clearTimeout(asking); if (!on || !S().sendLog || S().logSaid || !sy.at) return; if (!F.app.free()) { asking = setTimeout(notice, 1000); return; }
+    F.ui.choose('Envío del registro', [{ ic: 'check', n: 'Entendido', act: function () { S({ logSaid: true }); F.trail.device(); } }, { ic: 'hide', n: 'No enviar', act: function () { S({ sendLog: false, logSaid: true }); F.ui.toast('No se enviará el registro'); } }],
+      'Para encontrar fallos, la app apunta en tu cuenta cómo funciona en este dispositivo: cuándo la abres, qué pantallas usas, cómo se conecta tu lista, qué contesta tu proveedor, cómo van los vídeos y qué falla. No incluye nombres de canales ni de películas, ni tu usuario ni tu contraseña. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Se cambia en Ajustes › Acerca de.', F.noop);
   }
   F.on('sync', notice);
   /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves, fútbol): se pide otra vez, una sola */
   function fresh(k) { if (acc.v >= 5) return false; if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
   sy.init = function () {
-    on = !!acc.token; if (!on) return;
+    on = !!acc.token; ready = true; if (!on) return tell();
     /* 7: «Enviar errores» pasa a venir encendido. Con fecha cero, manda lo que haya en la cuenta: quien lo desactivó sigue así */
-    if (acc.v !== 7) { if (!S().logTold && acc.v === 6 && sh.m[SL] && sh.m[SL][0]) S({ logTold: true }); S({ sendLog: true }); Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.m[SL] = [hash(true), 0]; delete sh.p[SL]; sh.rev = 0; acc.v = 7; keep(); keepAcc(); }
+    if (acc.v !== 7) { S({ sendLog: true }); Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.m[SL] = [hash(true), 0]; delete sh.p[SL]; sh.rev = 0; acc.v = 7; keep(); keepAcc(); }
     go(1500); tell();
   };
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail, v: 7 }; if (!S().logTold) S({ sendLog: true }); sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 7 }; if (!S().logSaid) S({ sendLog: true }); sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });

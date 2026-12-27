@@ -2,7 +2,7 @@
 (function (F) {
   'use strict';
   /* Resumen de servidor/cuenta.py (p_privacidad). El mismo texto que PRIVACY en SettingsUi.kt. */
-  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API, tu PIN y el WireGuard de tus listas. Si algo falla, también el registro de errores: qué ha pasado, en qué dispositivo y cómo se conecta tu lista, sin usuarios ni contraseñas. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Puedes desactivarlo en Ajustes › Acerca de. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
+  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API, tu PIN y el WireGuard de tus listas. También el registro, para encontrar fallos: cuándo abres la app y en qué dispositivo, qué pantallas usas, cómo se conecta tu lista, qué contesta tu proveedor, cómo van los vídeos y qué falla. No incluye nombres de canales ni de películas, usuarios ni contraseñas. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Puedes desactivarlo en Ajustes › Acerca de. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
   var el = F.el, add = F.add, ui = F.ui;
   var UAS = [
     ['Predeterminado', ''],
@@ -16,6 +16,7 @@
   ];
   F.UAS = UAS;
   function uaName(v) { if (!v) return ''; var f = UAS.filter(function (u) { return u[1] === v; })[0]; return f ? f[0] : v; }
+  F.uaName = uaName;
   function pickUa(now, done, first) {
     var known = UAS.some(function (u) { return u[1] === now; });
     ui.choose('User-Agent', UAS.map(function (u, i) { return { n: i ? u[0] : first || u[0], v: i ? u[1].slice(0, 34) : '', cur: u[1] === now, act: function () { done(u[1]); } }; }).concat([{ n: 'Escribir otro…', v: known ? '' : now.slice(0, 34), cur: !known, act: function () { ui.prompt('User-Agent personalizado', now, 'Se envía al servidor sin modificar.', function (v) { done(v.replace(/[\r\n]+/g, ' ')); }); } }]));
@@ -85,7 +86,7 @@
     }
     function send() {
       var was = F.wire.of(p.id); busy = true; F.app.loading('Conectando…'); F.wire.put(p.id, wg);
-      F.src.refresh(p, function (t) { F.app.loading(t); }).then(function () { busy = false; F.store.set({ active: p.id }); return F.app.start(); }, function (x) { busy = false; F.wire.put(p.id, was); F.app.loading(null); er.textContent = x.message + '.' + (x.status === 403 || x.status === 401 ? ' Prueba con otro User-Agent.' : ''); box.scrollTop = 1e5; F.log('Alta de lista', x); });
+      F.src.refresh(p, function (t) { F.app.loading(t); }).then(function () { busy = false; F.store.set({ active: p.id }); return F.app.start(); }, function (x) { busy = false; F.wire.put(p.id, was); F.app.loading(null); er.textContent = x.message + '.' + F.trail.hint(x.status); box.scrollTop = 1e5; F.log('Alta de lista', x); });
     }
     s.enter = function (a) { if (!a.type) return; type = a.type; isNew = !a.pl; p = a.pl ? JSON.parse(JSON.stringify(a.pl)) : { id: 'p' + Date.now().toString(36), type: type }; wg = F.wire.of(p.id); build(); };
     s.key = function (k) { if (busy) return; if (k === 'back') return F.app.back(); fa.key(k); hint(); };
@@ -334,8 +335,8 @@
         });
         opt('Privacidad', '', 'Qué datos se usan y cómo se protegen.', function () { ui.read('Privacidad', F.PRIV); });
         sw('Avisar de versiones nuevas', 'autoUp', '');
-        if (F.sync.on()) sw('Enviar errores', 'sendLog', 'Qué ha fallado y cómo se conecta tu lista, sin usuarios ni contraseñas. Se borra a las 2 semanas. Vale para todos tus dispositivos.', function () { S({ logTold: true }); });
-        opt('Registro de errores', '', 'Información de diagnóstico, sin usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
+        if (F.sync.on()) sw('Enviar registro', 'sendLog', 'Cómo funciona la app, cómo se conecta tu lista y qué falla, sin nombres de canales ni contraseñas. Se borra a las 2 semanas. Vale para todos tus dispositivos.', function () { S({ logSaid: true }); });
+        opt('Registro', '', 'Información de diagnóstico, sin usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
         note('Motor de vídeo: ' + F.player.engine + '. Tizen: ' + (F.player.tizen() || 'no detectado') + '. Identificación de la TV: ' + F.net.deviceUa);
         note('Software libre con licencia GPL-3.0. Código: github.com/macxado/viniptv. Tipografía Geist (OFL 1.1) y pako (MIT). WireGuard es una marca registrada de Jason A. Donenfeld.');
       }

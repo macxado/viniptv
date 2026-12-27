@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -117,6 +118,14 @@ func serverPeer(t *testing.T, bind conn.Bind, priv, clientPub []byte) {
 	})
 	mux.HandleFunc("/big", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "big.ts", time.Time{}, bytes.NewReader(bigBody))
+	})
+	// Un vídeo que empieza y se calla: solo se entera de que la app se ha ido si alguien se lo dice.
+	mux.HandleFunc("/silent", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(bigBody[:5000])
+		w.(http.Flusher).Flush()
+		watching.Add(1)
+		<-r.Context().Done()
+		watching.Add(-1)
 	})
 	go http.Serve(ln, mux)
 	pc, err := tnet.ListenUDP(&net.UDPAddr{Port: 53})
@@ -226,6 +235,54 @@ func get(t *testing.T, port int, host, path string) *http.Response {
 		t.Fatal(err)
 	}
 	return res
+}
+
+var watching atomic.Int32
+
+func waitWatching(t *testing.T, n int32, what string) {
+	t.Helper()
+	for t0 := time.Now(); watching.Load() != n; time.Sleep(5 * time.Millisecond) {
+		if time.Since(t0) > 2*time.Second {
+			t.Fatalf("%s: el servidor cuenta %d conexiones, no %d", what, watching.Load(), n)
+		}
+	}
+}
+
+// Al colgar la app, o al cerrar el túnel, el proveedor tiene que darse cuenta en el acto.
+func TestTheServerHearsTheEnd(t *testing.T) {
+	e := pair(t, nil)
+	relay, err := e.forward("tv.wg.test", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	px, err := e.proxy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func(port int, line string) net.Conn {
+		c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(c, "%s HTTP/1.1\r\nHost: tv.wg.test\r\n\r\n", line)
+		_, _ = io.ReadFull(c, make([]byte, 1000))
+		return c
+	}
+	for _, x := range []struct {
+		port int
+		line string
+	}{{relay, "GET /silent"}, {px, "GET http://tv.wg.test/silent"}} {
+		c := open(x.port, x.line)
+		waitWatching(t, 1, x.line+", abierto")
+		_ = c.Close()
+		waitWatching(t, 0, x.line+", cerrado por la app")
+	}
+	a, b := open(relay, "GET /silent"), open(px, "GET http://tv.wg.test/silent")
+	defer a.Close()
+	defer b.Close()
+	waitWatching(t, 2, "dos abiertos")
+	e.close()
+	waitWatching(t, 0, "túnel cerrado")
 }
 
 func TestRelayThroughTheTunnel(t *testing.T) {

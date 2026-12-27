@@ -66,6 +66,7 @@
         var m = /(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)/.exec(si.time_now);
         if (m) off = Math.round((Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 - si.timestamp_now) / 900) * 900;
       }
+      F.note('Cuenta del proveedor: ' + F.trail.read(r).t);
       pl.info = { exp: +u.exp_date || 0, max: +u.max_connections || 0, act: +u.active_cons || 0, fm: arr(u.allowed_output_formats), off: off };
       return pl;
     });
@@ -142,7 +143,7 @@
     src.kinds = { movie: d.movie, series: d.series };
     src.mem = {};
     if (techOf !== pl.id) src.loadTech(pl);
-    F.epg.reset(pl); F.note('Lista abierta: ' + (pl.type === 'm3u' ? 'M3U' : 'Xtream') + ', ' + F.trail.host(pl) + ', ' + F.trail.way(pl.id));
+    F.epg.reset(pl); F.note('Lista abierta: ' + (pl.type === 'm3u' ? 'M3U' : 'Xtream') + ', ' + F.trail.host(pl) + (pl.alt ? ', ' + pl.alt.split(', ').length + ' de reserva' : '') + ', ' + d.chans.length + ' canales en ' + d.groups.length + ' grupos, guardada hace ' + F.trail.ago(Date.now() - d.t) + (pl.info ? ', cuenta con ' + pl.info.max + (pl.info.max === 1 ? ' conexión' : ' conexiones') + (pl.info.exp ? ', caduca el ' + F.date(pl.info.exp * 1000) : '') : '') + ', ' + F.trail.way(pl.id));
     F.emit('source');
   }
 

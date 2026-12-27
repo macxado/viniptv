@@ -65,12 +65,14 @@ class MainActivity : ComponentActivity() {
         val v = m.pb.size; val r = if (v.height > 0) (v.width * v.pixelWidthHeightRatio / v.height).coerceIn(.45f, 2.3f) else 16 / 9f
         return PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).toInt(), 1000)).setSourceRectHint(m.videoAt?.takeIf { !it.isEmpty }?.let { android.graphics.Rect(it.left, it.top, it.right, it.bottom) }).apply { if (Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(sounding && floats); setSeamlessResizeEnabled(true) } }.build()
     }
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31 && sounding && floats) runCatching { enterPictureInPictureMode(pip()) } }
+    /** Se ha pulsado Inicio o se ha abierto otra app: onStop puede tardar varios segundos en llegar, y la conexión se suelta ya. */
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (!(sounding && floats)) m.leave("Se sale de la app") else if (Build.VERSION.SDK_INT < 31) runCatching { enterPictureInPictureMode(pip()) } }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); m.pipMode = on; if (on) m.sheet = null }
     private var clock: kotlinx.coroutines.Job? = null
-    private val net = object : android.net.ConnectivityManager.NetworkCallback() { override fun onAvailable(n: android.net.Network) { runOnUiThread { m.online() } } }
-    override fun onStart() { super.onStart(); m.away = false; runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(net) }; m.pb.unpark(); m.sync.wake(); m.seen.trySend(Unit); m.host.resumeInstall(); m.news(true); m.bell.fresh(); clock = m.scope.launch { while (true) { delay(300_000); m.auto() } } }
-    override fun onResume() { super.onResume(); m.bell.ringer?.look(); m.host.boot?.back()?.let(m::say) }
-    override fun onStop() { super.onStop(); m.away = true; runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(net) }; clock?.cancel(); m.pb.park(); m.sync.rest() }
-    override fun onDestroy() { super.onDestroy(); if (isFinishing && !m.pb.cast.on) { m.full = false; m.pb.release() } }
+    private val net = object : android.net.ConnectivityManager.NetworkCallback() { override fun onAvailable(n: android.net.Network) { runOnUiThread { es.macxado.viniptv.data.Log.note("Red: ${m.host.link.ifEmpty { "desconocida" }}${if (m.host.vpn) ", con una VPN en el dispositivo" else ""}"); m.online() } }
+        override fun onLost(n: android.net.Network) { es.macxado.viniptv.data.Log.note("Se ha perdido la red") } }
+    override fun onStart() { super.onStart(); m.away = false; runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(net) }; m.pb.unpark(); m.comeback(); m.sync.wake(); m.seen.trySend(Unit); m.host.resumeInstall(); m.news(true); m.bell.fresh(); clock = m.scope.launch { while (true) { delay(300_000); m.auto() } } }
+    override fun onResume() { super.onResume(); m.comeback(); m.bell.ringer?.look(); m.host.boot?.back()?.let(m::say) }
+    override fun onStop() { super.onStop(); m.away = true; runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(net) }; clock?.cancel(); m.leave("La app pasa a segundo plano"); m.sync.rest() }
+    override fun onDestroy() { super.onDestroy(); if (isFinishing && !m.pb.cast.on) { m.full = false; m.leave("Se cierra la app"); m.pb.release() } }
 }

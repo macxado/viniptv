@@ -60,10 +60,10 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     var err by mutableStateOf(""); private set
     var at by mutableStateOf(0L); private set
     private val kick = Queue<Unit>(Queue.CONFLATED); private var job: Job? = null; private var soon: Job? = null; private var awake = false
-    private var told = 0L; private var tale: Job? = null
+    private var tale: Job? = null; private var due = 0L; private var rest = 0L; private var sending = false
     init {
         // 7: «Enviar errores» pasa a venir encendido. Con fecha cero, manda lo que haya en la cuenta: quien lo desactivó sigue así.
-        if (on && seat.v < V) { if (seat.v == 6 && (sh.m[SL]?.h ?: 0L) != 0L) store.update { it.copy(logTold = true) }; store.update { it.copy(sendLog = true) } }
+        if (on && seat.v < V) store.update { it.copy(sendLog = true) }
         store.dirty = ::touched; bell?.dirty = ::touched; Log.heard = { scope.launch { tell() } }
         // Las versiones anteriores daban por recibido lo que no conocían: se pide otra vez, una sola.
         if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || seat.v < 5 && (ball(k) || k.startsWith("wg/"))) } + (SL to Mark(hash(JsonPrimitive(true)), 0)), p = sh.p - SL)); keepSeat(seat.copy(v = V)) } }
@@ -205,20 +205,27 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     /** Cuántos datos quedan por enviar. */
     fun changed(): Int { diff(); return sh.p.size }
     internal fun pending() = sh.p.toString().take(600)
-    /** Registro de errores: con «Enviar errores», que viene encendido, y una vez avisado, lo nuevo se manda a la cuenta en grupos. Un envío fallido no se apunta: se llamaría a sí mismo. */
-    private fun tell() { fun fresh() = if (telling) Log.after(told) else emptyList()
-        if (tale?.isActive == true || fresh().isEmpty()) return
-        tale = scope.launch { delay(5000); while (true) { val l = fresh(); if (l.isEmpty()) break
-            val b = buildJsonObject { put("version", BuildConfig.VERSION_NAME); put("ahora", System.currentTimeMillis()); put("lineas", JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.t), JsonPrimitive(it.s))) })) }.toString()
-            try { post("/api/registro", b); told = l.last().n } catch (e: CancellationException) { throw e } catch (e: Exception) { delay(300_000) } } } }
+    /**
+     * Registro: con «Enviar registro», que viene encendido, y una vez avisado, lo nuevo se manda a la cuenta en grupos; los fallos, enseguida, y el contexto, cada minuto.
+     * Un envío fallido no se apunta: se llamaría a sí mismo. Lo que se apunta sin cuenta o con el envío desactivado no se manda después.
+     */
+    private fun tell() {
+        if (!on || !store.settings.sendLog) { Log.told = Log.last; return }; if (sending || !telling) return; val l = Log.after(Log.told); if (l.isEmpty()) return
+        val now = System.currentTimeMillis(); val at = maxOf(now + if (l.all { it.soft }) 60_000 else 5000, rest); if (tale?.isActive == true && at >= due) return
+        tale?.cancel(); due = at; tale = scope.launch { delay(at - now); push() }
+    }
+    private suspend fun push() { if (sending) return; sending = true
+        try { while (true) { val l = if (telling) Log.after(Log.told).take(200) else emptyList(); if (l.isEmpty()) break
+            post("/api/registro", buildJsonObject { put("version", BuildConfig.VERSION_NAME); put("ahora", System.currentTimeMillis()); put("lineas", JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.t), JsonPrimitive(it.s))) })) }.toString()); Log.told = l.last().n }; rest = 0 }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { rest = System.currentTimeMillis() + 300_000; scope.launch { delay(1000); tell() } } finally { sending = false } }
     /** Los errores se envían. */
-    val telling get() = on && store.settings.let { it.sendLog && it.logTold }
+    val telling get() = on && store.settings.let { it.sendLog && it.logSaid }
     /** Falta avisar de que se envían. Espera a saber si en la cuenta ya se había desactivado. */
-    val untold get() = on && at > 0 && store.settings.let { it.sendLog && !it.logTold }
+    val untold get() = on && at > 0 && store.settings.let { it.sendLog && !it.logSaid }
     private fun touched() { if (!on) return; tell(); soon?.cancel(); soon = scope.launch { delay(900); diff(); if (sh.p.isNotEmpty()) run() } }
     /** Con la app a la vista se escucha al servidor; al salir se envía lo pendiente y se para. */
     fun wake() { awake = true; run(); tell() }
-    fun rest() { awake = false; run() }
+    fun rest() { awake = false; run(); if (!sending && telling) { tale?.cancel(); tale = scope.launch { push() } } }
 
     suspend fun code(name: String, kind: String) = json.decodeFromString(LinkCode.serializer(), post("/api/enlace", buildJsonObject { put("nombre", name); put("tipo", kind); put("equipo", device); put("listas", store.settings.playlists.size) }.toString()))
     suspend fun state(secret: String) = json.decodeFromString(LinkState.serializer(), post("/api/enlace/estado", buildJsonObject { put("secreto", secret) }.toString()))

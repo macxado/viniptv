@@ -138,11 +138,5 @@ func (e *engine) serveProxy(c net.Conn) {
 	if err := q.Write(up); err != nil {
 		return
 	}
-	e.pipe(c, r, &oneWay{up})
+	e.pipe(c, r, up)
 }
-
-// oneWay: si la app cuelga, se cuelga también con el servidor. Muchos
-// proveedores solo admiten una conexión: no puede quedar abierta al cambiar de canal.
-type oneWay struct{ net.Conn }
-
-func (o *oneWay) CloseWrite() error { return o.Conn.Close() }

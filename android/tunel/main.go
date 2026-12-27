@@ -212,15 +212,30 @@ type engine struct {
 	active int64
 	// lns: los puertos abiertos aquí, para cerrarlos con el túnel.
 	lns []net.Listener
+	// ups: conexiones abiertas con el servidor de la lista.
+	ups map[net.Conn]struct{}
 }
 
 func (e *engine) close() {
 	e.mu.Lock()
 	l := e.lns
 	e.lns = nil
+	n := e.relays
+	ups := make([]net.Conn, 0, len(e.ups))
+	for x := range e.ups {
+		ups = append(ups, x)
+	}
 	e.mu.Unlock()
 	for _, x := range l {
 		_ = x.Close()
+	}
+	// El proveedor tiene que enterarse: si el túnel se cierra sin decirle nada,
+	// da la conexión por ocupada varios minutos.
+	for _, x := range ups {
+		_ = x.Close()
+	}
+	if n > 0 {
+		time.Sleep(200 * time.Millisecond)
 	}
 	e.dev.Close()
 }
@@ -278,6 +293,7 @@ func startWith(c tunnelConfig, bind conn.Bind) (*engine, error) {
 		token:  hex.EncodeToString(token),
 		fwd:    map[string]int{},
 		names:  map[string]answer{},
+		ups:    map[net.Conn]struct{}{},
 	}, nil
 }
 
@@ -390,12 +406,15 @@ func (e *engine) pipe(c net.Conn, in io.Reader, up net.Conn) {
 	e.mu.Lock()
 	e.relays++
 	e.active++
+	e.ups[up] = struct{}{}
 	e.mu.Unlock()
-	defer func() { e.mu.Lock(); e.active--; e.mu.Unlock() }()
+	defer func() { e.mu.Lock(); e.active--; delete(e.ups, up); e.mu.Unlock() }()
 	errc := make(chan error, 2)
 	go func() {
 		_, err := io.Copy(up, in)
-		halfClose(up)
+		// Si la app cuelga, se cuelga también con el servidor: quien pide un
+		// vídeo nunca cierra solo su mitad.
+		_ = up.Close()
 		errc <- err
 	}()
 	go func() {

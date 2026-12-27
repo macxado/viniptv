@@ -102,18 +102,19 @@
   };
 
   function grab(url, onText, max, ms, from) {        /* se corta en cuanto hay bastante */
-    var x = new XMLHttpRequest(), dead = false;
+    var x = new XMLHttpRequest(), dead = false, p0 = null, end = F.net.track(function () { if (p0) p0(); });
     var p = new Promise(function (ok, ko) {
+      if (F.net.away()) { dead = true; end(); return ok(); }
       var t = setTimeout(function () { done(); }, ms);
       function seen() { x.status_ = x.status; x.got = x.status < 400 ? x.responseText.length : 0; }          /* abort() borra los dos */
-      function done() { if (dead) return; dead = true; clearTimeout(t); try { x.abort(); } catch (e) {} ok(); }
+      function done() { if (dead) return; dead = true; end(); clearTimeout(t); try { x.abort(); } catch (e) {} ok(); }
       x.open('GET', url, true); if (from) x.setRequestHeader('Range', 'bytes=' + from + '-'); x.overrideMimeType('text/plain; charset=x-user-defined');
       x.onprogress = function () { if (dead) return; seen(); if (x.status >= 400) return done(); try { if (onText(x.responseText, x.responseURL || url) || x.responseText.length > max) done(); } catch (e) { done(); } };
       x.onload = function () { if (dead) return; seen(); if (x.status < 400) try { onText(x.responseText, x.responseURL || url); } catch (e) {} done(); };
       x.onerror = function () { done(); };
       p0 = done;
       x.send();
-    }), p0;
+    });
     return { p: p, stop: function () { if (p0) p0(); }, deny: function () { return x.status_ >= 400 || !x.got; }, say: function () { return 'respuesta ' + (x.status_ || 'ninguna') + ', ' + Math.round((x.got || 0) / 1024) + ' KB'; } };
   }
   function abs(u, base) {
@@ -141,6 +142,7 @@
     md.stop();
     var me = job = { dead: false, g: null };
     if (F.store.set().fps === 'never' && !force) return cb(null);
+    var at = Date.now(); F.note('Se miden los fps con otra conexión corta');
     function alive() { return !me.dead; }
     function read(u) {
       var ts = new md.Ts();
@@ -187,6 +189,7 @@
     }).then(function (r) {
       F.net.ensureUa(F.src.ua(F.src.pl));
       var no = !r && me.g && me.g.deny(); if (!r && alive()) F.log('Medir fps', no ? 'el servidor no admite otra conexión (' + me.g.say() + ')' : 'datos insuficientes (' + (me.g ? me.g.say() : 'sin conexión') + ')');
+      if (r && alive()) F.note('Fps medidos: ' + String(r.fps).replace('.', ',') + (r.inter ? ', entrelazado' : '') + ', en ' + F.trail.secs(Date.now() - at));
       if (alive()) { job = null; cb(r, no ? 'deny' : 'few'); }
     }, function (e) { F.log('Medir fps', e); if (alive()) { job = null; cb(null); } });
   };

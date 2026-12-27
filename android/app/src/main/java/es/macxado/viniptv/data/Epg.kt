@@ -107,7 +107,7 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
             n += x.n; x.map.forEach { (k, v) -> m.putIfAbsent(k, v) }; x.alias.forEach { (k, v) -> if (v in x.map) al.putIfAbsent(k, v) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e; Log.add("Guía XMLTV", e) }
         if (n > 0) {
-            map = ConcurrentHashMap(m); alias = al; state = EpgState(t = System.currentTimeMillis(), n = n, err = err?.message.orEmpty()); changed()
+            map = ConcurrentHashMap(m); alias = al; state = EpgState(t = System.currentTimeMillis(), n = n, err = err?.message.orEmpty()); changed(); Log.note("Guía: $n programas de ${m.size} canales")
             withContext(Dispatchers.IO) { store.put(p.id + "-guia", Saved.serializer(), Saved(state.t, n, days, key, m, al)) }
         } else state = state.copy(busy = false, err = err?.message ?: "La guía no contiene programas para estos canales")
     }

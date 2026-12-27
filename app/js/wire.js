@@ -96,5 +96,7 @@
     function end() { if (live[w.t]) delete live[w.t].test; if (!had) sweep(); } if (!live[w.t]) live[w.t] = {}; live[w.t].test = true;
     return ready(w.t).then(function (x) { return ask('/tv/wire/check', { id: x.id, host: m[2], port: +m[3] || (/s$/i.test(m[1]) ? 443 : 80) }, 25000); }).then(function (r) { end(); if (r.ok) return r.ms; var e = new Error(r.msg || 'No se pudo comprobar'); e.wire = true; throw e; }, function (e) { end(); if (e.wire) throw e; throw new Error('No se pudo comprobar'); });
   };
+  /* Se sale de la app: el servicio corta en el acto lo que pase por los túneles. No depende de que la app siga viva para mandarlo */
+  wire.cut = function () { if (!port || !ids().length) return; var u = 'http://127.0.0.1:' + port + '/tv/wire/cut'; try { if (navigator.sendBeacon && navigator.sendBeacon(u, '{}')) return; } catch (e) {} ask('/tv/wire/cut', {}, 2000).catch(F.noop); };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) Object.keys(live).forEach(function (t) { if (live[t].at) live[t].at = 1; }); });
 })(window.F);

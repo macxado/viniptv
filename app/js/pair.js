@@ -89,7 +89,7 @@
         return reply(true, (old ? 'Cambios guardados. ' : 'Lista añadida. ') + (r.chans.length ? F.num(r.chans.length) + ' canales en la TV.' : 'Disponible en la TV.')).then(function () {
           if (me !== run) return; F.store.set({ active: p.id }); ui.toast(old ? 'Cambios guardados' : 'Lista añadida desde el móvil'); return F.app.start();
         });
-      }, function (x) { if (wg) F.wire.put(p.id, was); busy = false; s.bad = true; var m = x.message + '.' + (x.status === 401 || x.status === 403 ? ' Prueba con otro User-Agent.' : ''); F.log('Alta desde el móvil', x); if (me === run) say(m, 'err'); return reply(false, m); });
+      }, function (x) { if (wg) F.wire.put(p.id, was); busy = false; s.bad = true; var m = x.message + '.' + F.trail.hint(x.status); F.log('Alta desde el móvil', x); if (me === run) say(m, 'err'); return reply(false, m); });
     }
     s.enter = function (a) { only = a.wire ? a : null; h1.textContent = only ? 'WireGuard desde el móvil' : 'Configurar desde el móvil'; ls[2].textContent = only ? 'Elige el archivo .conf y envíalo.' : 'Escribe los datos y envíalos.'; s.sel = a.pl ? a.pl.id : null; type = a.type; s.bad = false; open(); };
     s.leave = function () { run++; if (port) call(port, '/tv/close').catch(F.noop); port = 0; };

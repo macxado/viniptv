@@ -98,7 +98,7 @@ internal var LocalClockStill = false
     var p by remember(pg) { mutableStateOf(pg.list) }; var err by remember { mutableStateOf("") }; var busy by remember { mutableStateOf<String?>(null) }; var show by remember { mutableStateOf(false) }; var wire by remember(pg) { mutableStateOf(m.wires.of(pg.list.id)) }; var share by remember(pg) { mutableStateOf(if (wire != null) m.wires.everywhere(pg.list.id) else m.sync.on) }
     var more by remember { mutableStateOf(!pg.isNew && (wire != null || pg.list.epgUrl.isNotEmpty() || pg.list.alt.isNotEmpty())) }; var ask by remember { mutableStateOf(false) }
     val x = p.xtream; val general = m.store.settings.ua
-    fun send() { err = ""; busy = "Conectando…"; m.save(p, { busy = it }, wire, share && wire != null) { e, code -> busy = null; if (e != null) err = e + if (code == 401 || code == 403) ". Prueba con otro User-Agent." else "." } }
+    fun send() { err = ""; busy = "Conectando…"; m.save(p, { busy = it }, wire, share && wire != null) { e, code -> busy = null; if (e != null) err = e + "." + Trail.hint(code) } }
     fun go() {
         p = try { Source.check(p.copy(server = p.server.trim(), user = p.user.trim(), pass = p.pass.trim(), url = p.url.trim(), epgUrl = p.epgUrl.trim(), name = p.name.trim())) } catch (e: IllegalArgumentException) { err = e.message + "."; return }
         val alt = if (!p.xtream && pg.isNew) Source.xtreamFromUrl(p.url) else null

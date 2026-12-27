@@ -70,6 +70,14 @@ class PlaybackTest {
             while (seen.size < 24) { m.view(120 + n * 8 % 200, 90 + n * 4 % 90); n++; Thread.sleep(40); if (System.currentTimeMillis() - t > 12_000) fail("no llegan fotogramas: ${seen.size}") }
             Thread.sleep(300); assertTrue("todos iguales: no prueba nada", seen.map { it.second }.distinct().size > 5); seen.forEachIndexed { i, (f, s) -> assertEquals("el fotograma $i ha cambiado", s, sum(f)) }
         } finally { m.close() } }
+    /** Al salir, el proveedor ve cerrada la conexión en el acto, también si en ese momento no manda nada. */
+    @Test fun alSalirSeSuelta() { val open = AtomicInteger(); val s = ServerSocket(0, 20, InetAddress.getByName("127.0.0.1")); val ts = File(dir, "vivo.ts").readBytes()
+        thread(isDaemon = true) { while (!s.isClosed) { val c = runCatching { s.accept() }.getOrNull() ?: break; thread(isDaemon = true) { runCatching { c.use { val i = it.getInputStream(); val r = i.bufferedReader(); while (!r.readLine().isNullOrEmpty()) { /* cabeceras */ }
+            open.incrementAndGet(); try { val o = it.getOutputStream(); o.write("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\n".toByteArray()); o.write(ts, 0, ts.size / 2); o.flush(); runCatching { while (i.read() >= 0) { /* hasta que cuelgue */ } } } finally { open.decrementAndGet() } } } } } }
+        fun live() = Play(Mode.LIVE, Playlist("1", "m3u"), "Prueba", "", listOf(Attempt("http://127.0.0.1:${s.localPort}/x.ts")), "Prueba/1")
+        try { player { pb -> on { pb.start(live()) }; until("imagen") { pb.state == PState.PLAYING && open.get() == 1 }; on { pb.park() }; until("suelta al aparcar", 1000) { open.get() == 0 }
+            on { pb.unpark() }; until("vuelve") { open.get() == 1 }; until("imagen otra vez") { pb.state == PState.PLAYING }; val t = System.currentTimeMillis(); on { pb.release() }; until("suelta al cerrar", 300) { open.get() == 0 }; println("cerrado en ${System.currentTimeMillis() - t} ms") } } finally { s.close() } }
+
     @Test fun cambiosRapidos() = player { pb -> repeat(12) { i -> on { pb.start(play(if (i % 2 == 0) Mode.LIVE else Mode.VOD, if (i % 2 == 0) "vivo.ts" else "peli.mkv")) }; Thread.sleep(60L * (i % 4)) }
         until("el último") { pb.state == PState.PLAYING && pb.duration > 15_000 }; on { pb.stop(); assertEquals(PState.IDLE, pb.state); assertNull(pb.play) } }
 

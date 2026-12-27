@@ -40,6 +40,8 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.session.MediaSession
 import es.macxado.viniptv.sys.Host
+import es.macxado.viniptv.data.Line
+import es.macxado.viniptv.data.Stops
 import es.macxado.viniptv.data.Copy
 import es.macxado.viniptv.data.Attempt
 import es.macxado.viniptv.data.Cast
@@ -108,7 +110,8 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     private val ctx: Context = host.app
     var player by mutableStateOf<Player?>(null); private set
     var play by mutableStateOf<Play?>(null); private set
-    var state by mutableStateOf(PState.IDLE); private set
+    private var stops = Stops(); private var stateNow by mutableStateOf(PState.IDLE)
+    var state: PState get() = stateNow; private set(v) { val was = stateNow; if (v != was) { stateNow = v; stops.moved(was, v) } }
     var error by mutableStateOf(""); private set
     /** Lo que ha contestado el servidor al fallar, para «Información de la emisión». */
     private var code = 0
@@ -144,8 +147,11 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     var onEnded: (Play) -> Unit = {}
 
     private fun quick(c: OkHttpClient) = c.newBuilder().readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
-    private fun heard(c: OkHttpClient) = c.newBuilder().addInterceptor(ear).build()
-    private val liveHttp by lazy { heard(quick(http)) }; private val vodHttp by lazy { heard(http) }     // un directo que calla diez segundos está cortado
+    private val liveHttp by lazy { quick(http) }     // un directo que calla diez segundos está cortado
+    /** Conexiones de lo que está abierto ahora. */
+    private var line: Line? = null
+    /** Para el reproductor y cierra en el acto lo que tuviera abierto con el proveedor. */
+    private fun halt() { exo?.stop(); line?.cut(); line = null }
     /** Chromecast: si hay dispositivo elegido, lo que se abre va allí y no a ExoPlayer. */
     val cast = Cast(http, scope, host.cache) { store.settings.audioLang }.also { it.events = object : CastEvents {
         override fun ready() { watch?.cancel(); if (!started) first() }
@@ -155,9 +161,9 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
         override fun failed(why: String) = fail(why, null)
         override fun gone(why: String?) { val p = play ?: return; if (p.vod != null && started) onSave(p, position, duration, false); quiet(); if (play?.mode != Mode.LIVE) resumeAt = position; started = false; shown = false; error = why.orEmpty(); state = if (why == null) PState.IDLE else PState.ERROR; if (why == null) stop() }
     } }
-    fun castTo(d: CastDevice) { savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); exo?.stop(); cast.join(d); if (play != null) { tries = 0; open() } }
+    fun castTo(d: CastDevice) { Log.note("Se pasa a un Chromecast"); savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); halt(); cast.join(d); if (play != null) { tries = 0; open() } }
     /** Deja de transmitir; con [here] sigue en este aparato, en el mismo punto. */
-    fun castEnd(here: Boolean) { savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); started = false; shown = false; cast.leave(false); if (here && play != null) { tries = 0; lagging = false; open() } else stop() }
+    fun castEnd(here: Boolean) { Log.note("Se deja de transmitir"); savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); started = false; shown = false; cast.leave(false); if (here && play != null) { tries = 0; lagging = false; open() } else stop() }
     private var exo: ExoPlayer? = null; private var session: MediaSession? = null; private var bufferCfg = -1
     private var ui = 0; private var started = false; private var resumeAt = 0L; var parked by mutableStateOf(false); private set
     /** La app no está a la vista: lo que se pida ahora (la lista que acaba de cargar, un canal que esperaba) no se conecta hasta volver. */
@@ -190,13 +196,13 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
         started = false; state = PState.OPENING
         if (out && !cast.on) { parked = true; return }
         meter = FpsMeter(); fps = 0f; okSince = 0; cues = CueGroup.EMPTY_TIME_ZERO; ear.last = null; since = System.currentTimeMillis()
-        Log.note("Abre " + (when (p.mode) { Mode.LIVE -> "un canal"; Mode.ARCHIVE -> "un programa anterior"; else -> "una película o capítulo" }) + ": " + (if (a.hls) "HLS" else a.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5)) + ", intento ${tries + 1}, " + (if ("://" !in a.url) "descarga" else trail()?.way((p.via?.list ?: p.list).id).orEmpty()) + if (cast.on) ", en Chromecast" else "")
+        stops = Stops(); Log.note("Abre " + (when (p.mode) { Mode.LIVE -> "un canal"; Mode.ARCHIVE -> "un programa anterior"; else -> "una película o capítulo" }) + ": " + (if (a.hls) "HLS" else a.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5)) + ", intento ${tries + 1}, " + (if ("://" !in a.url) "descarga" else trail()?.way((p.via?.list ?: p.list).id).orEmpty()) + (if (p.ua != trail()?.agent(p.via?.list ?: p.list)) ", con el User-Agent del propio canal" else "") + (if (resumeAt > 0) ", desde el min ${resumeAt / 60_000}" else "") + if (cast.on) ", en Chromecast" else "")
         // Lo que no es HTTP no sabe ir por el túnel, y por fuera no puede salir.
         val wire = cast.route((p.via?.list ?: p.list).id)?.takeIf { "://" in a.url }; if (wire != null && !a.url.startsWith("http", true)) { tries = maxTries; return fail("Este tipo de enlace no puede ir por WireGuard", null) }
-        if (cast.on) { exo?.stop(); tracks = Tracks.EMPTY; size = VideoSize.UNKNOWN; guard(75_000); ticker(); return cast.load(p, a, resumeAt, duration) }
+        if (cast.on) { halt(); tracks = Tracks.EMPTY; size = VideoSize.UNKNOWN; guard(75_000); ticker(); return cast.load(p, a, resumeAt, duration) }
         val e = engine()
-        val live = p.mode == Mode.LIVE
-        val web = OkHttpDataSource.Factory(if (wire != null) heard(if (live) quick(wire) else wire) else if (live) liveHttp else vodHttp).setUserAgent(p.ua).setDefaultRequestProperties(if (p.cookie.isEmpty()) emptyMap() else mapOf("Cookie" to p.cookie))
+        val live = p.mode == Mode.LIVE; line?.cut(); val now = Line(); line = now
+        val web = OkHttpDataSource.Factory((if (wire != null) (if (live) quick(wire) else wire) else if (live) liveHttp else http).newBuilder().addInterceptor(ear).addInterceptor(now).build()).setUserAgent(p.ua).setDefaultRequestProperties(if (p.cookie.isEmpty()) emptyMap() else mapOf("Cookie" to p.cookie))
         // Sin FLAG_DETECT_ACCESS_UNITS: con ella el vídeo TS se clava a los 0,5 s mientras el audio sigue.
         val ex = DefaultExtractorsFactory().setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
         val item = MediaItem.Builder().setUri(a.url).apply { if (a.hls) { setMimeType(MimeTypes.APPLICATION_M3U8); val b = store.settings.buffer; if (live && b > 0) setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(b * 1000L + 6000).build()) } }
@@ -204,7 +210,7 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subsOn).setPreferredAudioLanguage(store.settings.audioLang.ifEmpty { null }).build()
         // Un enlace que el motor no conoce falla aquí mismo, no como error de reproducción.
-        val source = try { DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, web).let { f -> if (live && !a.hls) DataSource.Factory { SteadyTs(f.createDataSource()) { scope.launch(Dispatchers.Main) { saved++ } } } else f }, ex).setLoadErrorHandlingPolicy(Hasty { started }).createMediaSource(item) } catch (x: RuntimeException) { tries = maxTries; return fail("Este dispositivo no admite este tipo de enlace", x) }
+        val source = try { DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, web).let { f -> if (live && !a.hls) DataSource.Factory { SteadyTs(f.createDataSource(), alive = { !now.off }) { scope.launch(Dispatchers.Main) { saved++; Log.note("Corte del proveedor salvado sin parar el vídeo") } } } else f }, ex).setLoadErrorHandlingPolicy(Hasty { started }).createMediaSource(item) } catch (x: RuntimeException) { tries = maxTries; return fail("Este dispositivo no admite este tipo de enlace", x) }
         e.setMediaSource(source, if (resumeAt > 0) resumeAt else C.TIME_UNSET)
         e.prepare(); e.playWhenReady = true
         guard(if (live && (p.urls.size > 1 || !spare.isNullOrEmpty())) 15_000L + store.settings.buffer * 1000 else 25_000); ticker()
@@ -248,7 +254,7 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     private fun sync() { val e = exo ?: return; if (started && e.playbackState == Player.STATE_READY) state = if (e.playWhenReady) PState.PLAYING else PState.PAUSED }
     private fun first() {
         started = true; error = ""; val p = play ?: return
-        val t = Trail.secs(System.currentTimeMillis() - since); if (tries > 0) Log.add("Se ve al intento ${tries + 1}, en $t") else Log.note("Se ve en $t"); trail()?.fine(p.via?.list ?: p.list); since = System.currentTimeMillis()
+        val t = Trail.secs(System.currentTimeMillis() - since); if (tries > 0) Log.add("Se ve al intento ${tries + 1}, en $t") else Log.note("Se ve en $t"); trail()?.fine(p.via?.list ?: p.list); since = System.currentTimeMillis(); val mine = stops; scope.launch { delay(10_000); if (mine === stops && started && !cast.on) tech() }
         if (p.mode == Mode.LIVE && p.urls.size > 1) onWorked(p.via?.list ?: p.list, p.urls[ui])
     }
     private fun say(e: PlaybackException): String { code = 0; generateSequence<Throwable>(e) { it.cause }.firstOrNull { it is WireDown }?.let { return it.message!! }; return when (e.errorCode) {
@@ -264,10 +270,10 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     private fun fail(msg: String, cause: Throwable?) {
         val p = play ?: return; watch?.cancel()
         val from = p.via?.list ?: p.list; val u = p.urls[ui].url; val down = cause?.let { c -> generateSequence(c) { it.cause }.take(12).firstOrNull { it is WireDown }?.message }.orEmpty()
-        Log.add((if (cast.route(from.id) != null) "Reproducción por WireGuard: " else "Reproducción: ") + u + " — " + msg + (if (code > 0) " (HTTP $code)" else "") + if (cause == null) "" else " — " + ((cause as? PlaybackException)?.let { it.errorCodeName.removePrefix("ERROR_CODE_") + ", " }.orEmpty()) + root(cause))
+        Log.add((if (cast.route(from.id) != null) "Reproducción por WireGuard: " else "Reproducción: ") + u + (if (started) stops.text(since) else "") + " — " + msg + (if (code > 0) " (HTTP $code)" else "") + if (cause == null) "" else " — " + ((cause as? PlaybackException)?.let { it.errorCodeName.removePrefix("ERROR_CODE_") + ", " }.orEmpty()) + root(cause))
         if (!cast.on && u.startsWith("http", true)) { val slow = cause == null && !started; trail()?.failed(from, ear.last ?: if (slow) Reply(0, System.currentTimeMillis() - since) else null, if ((cause as? PlaybackException)?.errorCode in 3000..5999) Fall.OPEN else if (started) Fall.CUT else if (slow) Fall.SLOW else Fall.OPEN, down) }
         val e = exo; if (p.mode != Mode.LIVE && started && cast.on) resumeAt = position else if (p.mode != Mode.LIVE && started && e != null) resumeAt = e.currentPosition.takeIf { it > 0 } ?: position
-        e?.stop(); error = msg; tries++
+        halt(); error = msg; tries++
         val live = p.mode == Mode.LIVE; val now = System.currentTimeMillis(); val was = started; retry?.cancel()
         if (live && was) { cuts += now; while (now - cuts.first() > 120_000) cuts.removeFirst() }
         if (!live) return next(p, false, was)
@@ -277,7 +283,7 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     /** Tras un fallo: la misma emisión, su otra dirección, otra copia del canal o, si no queda nada, el aviso. */
     private fun next(p: Play, live: Boolean, was: Boolean) {
         val c = spare?.firstOrNull(); val i = ui
-        if (live && c != null && (tries >= maxTries || cuts.size > 2)) { spare = spare!!.drop(1); play = c; ui = 0; tries = 0; cuts.clear(); onCopy(c) }
+        if (live && c != null && (tries >= maxTries || cuts.size > 2)) { spare = spare!!.drop(1); Log.note("Se pasa a otra copia del canal" + c.via?.list?.takeIf { it.id != p.list.id }?.let { ", de otra lista (${trail()?.host(it)})" }.orEmpty()); play = c; ui = 0; tries = 0; cuts.clear(); onCopy(c) }
         else if (tries >= maxTries) { state = PState.ERROR; shown = false
             // En directo se vuelve a probar solo cada medio minuto, durante un cuarto de hora.
             if (live && revived++ < 30) retry = scope.launch { delay(30_000); if (state == PState.ERROR) revive() }
@@ -290,7 +296,7 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     /** Al volver la red no se espera al siguiente intento. */
     fun online() { if (play?.mode == Mode.LIVE && !parked && (state == PState.ERROR || state == PState.RETRY)) revive() }
     /** Cambia a mano a otra copia, o al canal original si es nulo. */
-    fun useCopy(c: Play?) { quiet(); exo?.stop(); spare = null; cuts.clear(); revived = 0; play = c ?: orig ?: return; tries = 0; ui = 0; shown = false; open() }
+    fun useCopy(c: Play?) { quiet(); halt(); spare = null; cuts.clear(); revived = 0; play = c ?: orig ?: return; tries = 0; ui = 0; shown = false; open() }
     fun again() { if (play != null) { revived = 0; if (play?.mode == Mode.LIVE) revive() else { tries = 0; ui = 0; lagging = false; open() } } }
     fun toLive() { if (play?.mode == Mode.LIVE) { tries = 0; ui = 0; lagging = false; open() } }
 
@@ -309,11 +315,12 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
     /** Al salir de la app se suelta la conexión con el servidor; al volver se retoma. */
     /** Hay un vídeo en marcha, aunque aún se esté abriendo. */
     val watching get() = !cast.on && play != null && (state == PState.PLAYING || state == PState.BUFFERING || state == PState.OPENING)
-    private fun bye(why: String) { if (play != null) Log.note(why + if (started) " tras " + Trail.ago(System.currentTimeMillis() - since) else "") }
-    fun park() { out = true; if (cast.on || play == null || parked || state == PState.IDLE) return; bye("La app pasa a segundo plano: se suelta la conexión"); savePoint(); parked = true; if (play?.mode != Mode.LIVE) resumeAt = position; quiet(); exo?.stop() }
+    private fun bye(why: String) { if (play != null) Log.note(why + if (started) stops.text(since) else "") }
+    /** Fuera de la app no queda nada abierto con el proveedor, tampoco si se estaba abriendo o reintentando. */
+    fun park() { out = true; if (cast.on) return; if (play != null && !parked && state != PState.IDLE) { bye("Se suelta el vídeo"); savePoint(); parked = true; if (play?.mode != Mode.LIVE) resumeAt = position }; quiet(); halt() }
     fun unpark() { out = false; if (parked) { tries = 0; open() } }
     private fun quiet() { retry?.cancel(); watch?.cancel(); tick?.cancel() }
-    fun stop() { bye("Cerrado"); savePoint(); quiet(); parked = false; if (cast.on) cast.halt(); play = null; exo?.run { stop(); clearMediaItems() }; state = PState.IDLE; error = ""; cues = CueGroup.EMPTY_TIME_ZERO; tracks = Tracks.EMPTY; size = VideoSize.UNKNOWN }
+    fun stop() { bye("Cerrado"); savePoint(); quiet(); parked = false; if (cast.on) cast.halt(); play = null; halt(); exo?.clearMediaItems(); state = PState.IDLE; error = ""; cues = CueGroup.EMPTY_TIME_ZERO; tracks = Tracks.EMPTY; size = VideoSize.UNKNOWN }
     private fun free() { session?.release(); session = null; exo?.release(); exo = null; player = null }
     fun release() { stop(); cast.leave(true); free() }
 
@@ -353,6 +360,10 @@ class Playback(host: Host, private val store: Store, private val http: OkHttpCli
             "Conexión" to if ("://" in u.url && cast.route((p.via?.list ?: p.list).id) != null) "WireGuard" else "", "Servidor" to if (u.url.startsWith("http", true)) android.net.Uri.parse(u.url).host.orEmpty() else "Ninguno, es una descarga", "User-Agent" to p.ua,
         ).filter { it.second.isNotEmpty() }
     }
+    /** Al registro: qué vídeo es. */
+    private fun tech() { val v = exo?.videoFormat; val a = exo?.audioFormat; val n = list(C.TRACK_TYPE_AUDIO).size; val t = list(C.TRACK_TYPE_TEXT).size
+        Log.note("Vídeo: " + listOf(v?.let { "${it.width} × ${it.height}, ${codec(it)}" } ?: "sin imagen", (if (fps > 0) fps else v?.frameRate ?: 0f).let { if (it > 0) fpsText(it) else "" }, a?.let { "audio ${codec(it)} ${it.channelCount} canales" } ?: "sin audio", if (n > 1) "$n pistas de audio" else "", if (t > 0) "$t de subtítulos" else "",
+            String.format(java.util.Locale.GERMANY, "red a %.1f Mb/s", DefaultBandwidthMeter.getSingletonInstance(ctx).bitrateEstimate / 1e6)).filter { it.isNotEmpty() }.joinToString(", ")) }
     private fun codec(f: Format) = when (f.sampleMimeType) {
         MimeTypes.VIDEO_H264 -> "H.264"; MimeTypes.VIDEO_H265 -> "HEVC"; MimeTypes.VIDEO_AV1 -> "AV1"; MimeTypes.VIDEO_MPEG2 -> "MPEG-2"; MimeTypes.AUDIO_AAC -> "AAC"; MimeTypes.AUDIO_AC3 -> "Dolby Digital"
         MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "Dolby Digital+"; MimeTypes.AUDIO_MPEG -> "MP3"; MimeTypes.AUDIO_MPEG_L2 -> "MP2"; else -> f.sampleMimeType?.substringAfter('/')?.uppercase().orEmpty()

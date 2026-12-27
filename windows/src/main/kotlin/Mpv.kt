@@ -140,7 +140,8 @@ class Mpv(private val on: MpvEvents, private val show: (Image) -> Unit) {
     /** Fotograma que llega antes de saber el tamaño: se descarta para que mpv siga. */
     private fun skip(wait: Memory) { val one = Memory(4).apply { setInt(0, 1) }; lib.mpv_render_context_render(ctx, Params().add(13, one).add(12, wait).end()) }
 
-    fun close() { if (!alive) return; alive = false; lib.mpv_render_context_set_update_callback(ctx, null, null); wake.release(); lib.mpv_wakeup(h); work.shutdown()
+    /** La orden de parar va por delante: así mpv suelta ya la conexión, aunque cerrar del todo tarde algo más. */
+    fun close() { if (!alive) return; lib.mpv_command_async(h, 0, StringArray(arrayOf("stop"), "UTF-8")); alive = false; lib.mpv_render_context_set_update_callback(ctx, null, null); wake.release(); lib.mpv_wakeup(h); work.shutdown()
         threads.forEach { it.join(1500) }; work.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS); if (threads.none { it.isAlive }) { lib.mpv_render_context_free(ctx); lib.mpv_terminate_destroy(h) } }
 
     /** Lista de parámetros de mpv: parejas de tipo y puntero, acabada en cero. El bloque guarda las piezas a las que apunta: si no, Java podría liberarlas antes de que mpv las lea. */

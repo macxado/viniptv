@@ -13,8 +13,8 @@
     pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true, people: false,
     /* Claves propias de TMDB, OMDb y OpenSubtitles, y control parental: el PIN nunca se guarda tal cual (pin.js) */
     tmdb: '', omdb: '', osub: '', pin: '', pinWord: '', pinFor: 0, pinSet: false, pinBad: 0, pinAt: 0,
-    /* Enviar el registro de errores a la cuenta: de toda la casa y encendido de serie. logTold: en esta TV ya se ha avisado; antes no se envía nada */
-    sendLog: true, logTold: false,
+    /* Enviar el registro de errores a la cuenta: de toda la casa y encendido de serie. logSaid: en esta TV ya se ha avisado de lo que se envía ahora; antes no sale nada */
+    sendLog: true, logSaid: false,
     kids: {}, shut: {}, allow: {}, locks: {}
   };
   var S = null;

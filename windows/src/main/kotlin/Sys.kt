@@ -106,6 +106,9 @@ class Host(val dir: File) {
     val metered get() = false
     /** Aquí no se sabe qué red es; sí si hay una VPN en marcha, por el nombre de su adaptador. */
     val link get() = ""
+    /** El sistema, para el registro. */
+    val about get() = "${System.getProperty("os.name")} (${System.getProperty("os.version")}), ${System.getProperty("os.arch")}, ${Runtime.getRuntime().availableProcessors()} núcleos, ${runCatching { (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize shr 20 }.getOrDefault(0)} MB de memoria"
+    val ended get() = ""
     val vpn get() = runCatching { java.net.NetworkInterface.getNetworkInterfaces().asSequence().any { it.isUp && !it.isLoopback && VPN.containsMatchIn(it.displayName.orEmpty() + " " + it.name) && it.inetAddresses.hasMoreElements() } }.getOrDefault(false)
     private companion object { val VPN = Regex("wireguard|wintun|proton|nordlynx|openvpn|tap-windows|mullvad|surfshark|expressvpn", RegexOption.IGNORE_CASE) }
     /** Motor de los túneles WireGuard (`android/tunel/`): va junto a mpv. En las pruebas, el de Linux. */

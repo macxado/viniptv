@@ -14,6 +14,7 @@ import es.macxado.viniptv.data.Log
 import es.macxado.viniptv.data.Playlist
 import es.macxado.viniptv.data.Fall
 import es.macxado.viniptv.data.Reply
+import es.macxado.viniptv.data.Stops
 import es.macxado.viniptv.data.Trail
 import es.macxado.viniptv.data.Store
 import es.macxado.viniptv.data.WireDown
@@ -40,7 +41,8 @@ data class Track(val label: String, val info: String, val on: Boolean, val type:
  */
 class Playback(private val host: Host, private val store: Store, http: OkHttpClient, private val scope: CoroutineScope) {
     var play by mutableStateOf<Play?>(null); private set
-    var state by mutableStateOf(PState.IDLE); private set
+    private var stops = Stops(); private var stateNow by mutableStateOf(PState.IDLE)
+    var state: PState get() = stateNow; private set(v) { val was = stateNow; if (v != was) { stateNow = v; stops.moved(was, v) } }
     var error by mutableStateOf(""); private set
     /** Detalle para el registro de errores. */
     var trail: () -> Trail? = { null }
@@ -82,9 +84,9 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
         override fun failed(why: String) = fail(why, null)
         override fun gone(why: String?) { val p = play ?: return; if (p.vod != null && started) onSave(p, position, duration, false); quiet(); if (play?.mode != Mode.LIVE) resumeAt = position; started = false; shown = false; error = why.orEmpty(); state = if (why == null) PState.IDLE else PState.ERROR; if (why == null) stop() }
     } }
-    fun castTo(d: CastDevice) { savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); turn++; mpv?.command("stop"); cast.join(d); if (play != null) { tries = 0; open() } }
+    fun castTo(d: CastDevice) { Log.note("Se pasa a un Chromecast"); savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); turn++; mpv?.command("stop"); cast.join(d); if (play != null) { tries = 0; open() } }
     /** Deja de transmitir; con [here] sigue en este aparato, en el mismo punto. */
-    fun castEnd(here: Boolean) { savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); started = false; shown = false; cast.leave(false); if (here && play != null) { tries = 0; lagging = false; open() } else stop() }
+    fun castEnd(here: Boolean) { Log.note("Se deja de transmitir"); savePoint(); if (started && play?.mode != Mode.LIVE) resumeAt = position; quiet(); started = false; shown = false; cast.leave(false); if (here && play != null) { tries = 0; lagging = false; open() } else stop() }
     private var mpv: Mpv? = null; private var dead = false; @Volatile private var turn = 0
     private var ui = 0; private var started = false; private var paused = false; private var resumeAt = 0L; var parked by mutableStateOf(false); private set
     private var retry: Job? = null; private var watch: Job? = null; private var tick: Job? = null; private var okSince = 0L; private var speed = 0L; private var declared = 0f
@@ -106,7 +108,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     private fun open() {
         val p = play ?: return; val a = p.urls[ui]; retry?.cancel(); parked = false; turn++
         started = false; paused = false; state = PState.OPENING; fps = 0f; declared = 0f; okSince = 0; since = System.currentTimeMillis()
-        Log.note("Abre " + (when (p.mode) { Mode.LIVE -> "un canal"; Mode.ARCHIVE -> "un programa anterior"; else -> "una película o capítulo" }) + ": " + (if (a.hls) "HLS" else a.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5)) + ", intento ${tries + 1}, " + (if ("://" !in a.url) "descarga" else trail()?.way((p.via?.list ?: p.list).id).orEmpty()) + if (cast.on) ", en Chromecast" else "")
+        stops = Stops(); Log.note("Abre " + (when (p.mode) { Mode.LIVE -> "un canal"; Mode.ARCHIVE -> "un programa anterior"; else -> "una película o capítulo" }) + ": " + (if (a.hls) "HLS" else a.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5)) + ", intento ${tries + 1}, " + (if ("://" !in a.url) "descarga" else trail()?.way((p.via?.list ?: p.list).id).orEmpty()) + (if (p.ua != trail()?.agent(p.via?.list ?: p.list)) ", con el User-Agent del propio canal" else "") + (if (resumeAt > 0) ", desde el min ${resumeAt / 60_000}" else "") + if (cast.on) ", en Chromecast" else "")
         // Lo que no es HTTP no sabe ir por el túnel, y por fuera no puede salir.
         val id = (p.via?.list ?: p.list).id; val wire = "://" in a.url && cast.route(id) != null; if (wire && !a.url.startsWith("http", true)) { tries = maxTries; return fail("Este tipo de enlace no puede ir por WireGuard", null) }
         if (cast.on) { mpv?.command("stop"); tracks = emptyList(); size = VideoSize.UNKNOWN; guard(75_000); ticker(); return cast.load(p, a, resumeAt, duration) }
@@ -175,7 +177,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     }
     private fun sync() { if (started) state = if (paused) PState.PAUSED else PState.PLAYING }
     private fun first() { started = true; error = ""; val p = play ?: return; shown = true; readTracks()
-        val t = Trail.secs(System.currentTimeMillis() - since); if (tries > 0) Log.add("Se ve al intento ${tries + 1}, en $t") else Log.note("Se ve en $t"); trail()?.fine(p.via?.list ?: p.list); since = System.currentTimeMillis()
+        val t = Trail.secs(System.currentTimeMillis() - since); if (tries > 0) Log.add("Se ve al intento ${tries + 1}, en $t") else Log.note("Se ve en $t"); trail()?.fine(p.via?.list ?: p.list); since = System.currentTimeMillis(); val mine = stops; scope.launch { delay(10_000); if (mine === stops && started && !cast.on) tech() }
         if (p.mode == Mode.LIVE && p.urls.size > 1) onWorked(p.via?.list ?: p.list, p.urls[ui]) }
     private fun say(w: String): String { val c = Regex("HTTP error (\\d{3})").find(w)?.groupValues?.get(1)?.toInt() ?: 0; code = c; val t = w.lowercase(); return when {
         c == 404 -> "Tu proveedor ya no tiene esta emisión"
@@ -189,7 +191,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     private fun fail(msg: String, cause: String?, down: String = "") {
         val p = play ?: return; watch?.cancel(); turn++
         val from = p.via?.list ?: p.list; val u = p.urls[ui].url; val web = !cast.on && u.startsWith("http", true); val how = if (started) Fall.CUT else if (cause == null) Fall.SLOW else Fall.OPEN
-        Log.add((if (cast.route(from.id) != null) "Reproducción por WireGuard: " else "Reproducción: ") + u + " — " + msg + if (cause.isNullOrEmpty()) "" else " ($cause)")
+        Log.add((if (cast.route(from.id) != null) "Reproducción por WireGuard: " else "Reproducción: ") + u + (if (started) stops.text(since) else "") + " — " + msg + if (cause.isNullOrEmpty()) "" else " ($cause)")
         if (p.mode != Mode.LIVE && started) resumeAt = position
         mpv?.command("stop"); error = msg; tries++
         val live = p.mode == Mode.LIVE; val now = System.currentTimeMillis(); val was = started; started = false; retry?.cancel()
@@ -204,7 +206,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     }
     private fun next(p: Play, live: Boolean, was: Boolean) {
         val c = spare?.firstOrNull(); val i = ui
-        if (live && c != null && (tries >= maxTries || cuts.size > 2)) { spare = spare!!.drop(1); play = c; ui = 0; tries = 0; cuts.clear(); onCopy(c) }
+        if (live && c != null && (tries >= maxTries || cuts.size > 2)) { spare = spare!!.drop(1); Log.note("Se pasa a otra copia del canal" + c.via?.list?.takeIf { it.id != p.list.id }?.let { ", de otra lista (${trail()?.host(it)})" }.orEmpty()); play = c; ui = 0; tries = 0; cuts.clear(); onCopy(c) }
         else if (tries >= maxTries) { state = PState.ERROR; shown = false
             if (live && !dead && revived++ < 30) retry = scope.launch { delay(30_000); if (state == PState.ERROR) revive() }
             return }
@@ -232,7 +234,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     fun hush(on: Boolean = !mute) { if (cast.on) return cast.hush(on); ownMute = on; mpv?.set("mute", if (on) "yes" else "no"); host.prefs.keep { it.mute = on } }
 
     val watching get() = !cast.on && play != null && (state == PState.PLAYING || state == PState.BUFFERING || state == PState.OPENING)
-    private fun bye(why: String) { if (play != null) Log.note(why + if (started) " tras " + Trail.ago(System.currentTimeMillis() - since) else "") }
+    private fun bye(why: String) { if (play != null) Log.note(why + if (started) stops.text(since) else "") }
     fun park() { if (cast.on || play == null || parked || state == PState.IDLE) return; bye("La app pasa a segundo plano: se suelta la conexión"); savePoint(); parked = true; if (play?.mode != Mode.LIVE) resumeAt = position; quiet(); turn++; mpv?.command("stop") }
     fun unpark() { if (parked) { tries = 0; open() } }
     private fun quiet() { retry?.cancel(); watch?.cancel(); tick?.cancel() }
@@ -249,6 +251,10 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     fun exact(): Long = if (cast.on) position else mpv?.get("time-pos")?.toDoubleOrNull()?.let { (it * 1000).toLong() } ?: position
     fun subsOff() { subsOn = false; mpv?.set("sid", "no") }
 
+    /** Al registro: qué vídeo es. */
+    private fun tech() { val n = list(AUDIO).size; val t = list(TEXT).size; val hw = mpv?.get("hwdec-current").orEmpty()
+        Log.note("Vídeo: " + listOf(if (size.height > 0) "${size.width} × ${size.height}" else "sin imagen", codec(mpv?.get("video-format").orEmpty()), if (fps > 0) fpsText(fps) else "", mpv?.get("audio-codec-name")?.let { "audio ${codec(it)} ${mpv?.get("audio-params/channel-count").orEmpty()} canales" } ?: "sin audio", if (n > 1) "$n pistas de audio" else "", if (t > 0) "$t de subtítulos" else "",
+            if (hw.isEmpty() || hw == "no") "por software" else "por hardware ($hw)", if (speed > 0) String.format(java.util.Locale.GERMANY, "%.1f Mb/s", speed * 8 / 1e6) else "").filter { it.isNotEmpty() }.joinToString(", ")) }
     private fun rateText() = if (fps > 0) fpsText(fps) else if (state == PState.PLAYING) "midiendo fps…" else ""
     private fun res() = if (size.height <= 0) "" else if (size.height >= 2000) "4K" else "${size.height}p"
     fun quality() = if (size.height <= 0) "" else listOf(res(), rateText()).filter { it.isNotEmpty() }.joinToString("  ·  ")

@@ -55,6 +55,7 @@ private fun home(): File = File(System.getProperty("viniptv.datos") ?: if (WINDO
 
 fun main() {
     val dir = home(); val one = One(dir); if (!one.first) return
+    Thread.getDefaultUncaughtExceptionHandler().let { old -> Thread.setDefaultUncaughtExceptionHandler { t, e -> Log.crash(e); old?.uncaughtException(t, e) ?: e.printStackTrace() } }
     System.setProperty("compose.interop.blending", "true"); System.setProperty("sun.awt.noerasebackground", "true")
     // Solo HTTP/1.1: con HTTP/2 algunos paneles dejan a medias las descargas largas, como la guía completa.
     val http = OkHttpClient.Builder().protocols(listOf(Protocol.HTTP_1_1)).connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
@@ -65,7 +66,7 @@ fun main() {
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { okhttp3.Call.Factory { r -> (m.wires.image(r.url, m.src.playlist?.id) ?: http).newCall(r.newBuilder().header("User-Agent", if (r.url.host.endsWith("wikimedia.org")) DEFAULT_UA else m.src.ua(m.src.playlist)).build()) } })) }.build() }
     java.awt.EventQueue.invokeLater { m.boot() }
     application(exitProcessOnExit = true) {
-        val quit = { m.pb.release(); m.sync.rest(); exitApplication() }; SideEffect { m.host.quit = quit }
+        val quit = { m.leave("Se cierra la app"); m.pb.release(); m.sync.rest(); Log.save(); exitApplication() }; SideEffect { m.host.quit = quit }
         CompositionLocalProvider(LocalQuit provides quit) { MainWindow(m, one, quit); if (m.pipMode && m.pb.play != null) MiniWindow(m) }
     }
 }

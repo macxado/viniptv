@@ -208,7 +208,7 @@
       }).catch(function (e) { err = e; });
     }, Promise.resolve()).then(function () {
       if (g !== gen) return;
-      epg.state.busy = false;
+      epg.state.busy = false; if (err && err.gone) { F.net.back().then(function () { if (g === gen) epg.load(); }); return; }
       if (err) { epg.state.err = err.message; F.log('Guía XMLTV', err); }
       if (n) {
         map = m; alias = al; epg.state.t = Date.now(); epg.state.n = n;

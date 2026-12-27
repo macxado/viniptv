@@ -39,6 +39,7 @@ function local(req) {
 function wire(path, res, o) {
   heard = Date.now();
   if (path === 'open') return WG.open(o, function (e, r) { send(res, 200, e ? { msg: e.message } : r); });
+  if (path === 'cut') { WG.cut(); return send(res, 200, {}); }
   if (path === 'check') return WG.check(String(o.id), String(o.host), +o.port, function (e, ms) { send(res, 200, e ? { ok: false, msg: e.wire ? e.message : '' } : { ok: true, ms: ms }); });
   if (path === 'ping') { WG.keep(Array.isArray(o.ids) ? o.ids : []); var s = o.why && WG.state(o.why), v = o.see && WG.state(o.see); if (s) WG.calm(o.why); return send(res, 200, { ids: WG.ids(), why: s ? s.err : '', see: v ? { up: v.up, rx: v.rx, tx: v.tx, err: v.err } : null }); }
   send(res, 404, {});
