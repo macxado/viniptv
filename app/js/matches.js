@@ -77,9 +77,9 @@
   F.openMatch = function (k) { var d; if (!S().football) return; foot.slug = ''; for (d = -1; d <= foot.DAYS; d++) if (k.at >= foot.lo(d) && k.at < foot.lo(d + 1)) foot.day = d; foot.want = { id: k.id, t: Date.now() }; F.app.go('football'); };
 
   /* ---- Tarjeta ---- */
-  var W = 554, GAP = 22, H = 288, DONE = 232;
+  var W = 554, GAP = 22, H = 288;
   function card(x, tall) {
-    var n = el('div', 'mt'), h = tall || (x.state === 'done' ? DONE : H), k = foot.kits(x.home, x.away), z = Math.round(h * 1.4), v = el('div', 'vl2');
+    var n = el('div', 'mt'), h = tall || H, k = foot.kits(x.home, x.away), z = Math.round(h * 1.4), v = el('div', 'vl2');
     n.style.cssText = 'width:' + W + 'px;height:' + h + 'px;background-image:linear-gradient(to right,' + k[0] + ' 30%,' + k[1] + ' 70%)'; n.x = x; n.state = x.state;
     /* Un escudo enorme y tenue detrás de cada equipo. No sale de su mitad y se apaga hacia el centro */
     [x.home, x.away].forEach(function (t, i) { var g = el('div', 'gh g' + i), m = img(); m.style.cssText += ';width:' + z + 'px;height:' + z + 'px;left:' + Math.round((W / 2 - z) / 2 + z * (i ? 0.12 : -0.12)) + 'px;top:' + Math.round((h - z) / 2) + 'px'; g.appendChild(m); n.appendChild(g); if (t.logo) crest(m, t, true); });
@@ -95,7 +95,7 @@
     F.show(n.bl, x.state === 'next' && bell.has(x)); F.show(n.st, foot.mine(x, teams)); n.sd.forEach(function (s, i) { F.toggle(s, 'lost', beat(x, i)); });
     n.sc.textContent = x.score ? dash(x.score) : !off && x.timed ? F.time(x.at) : ''; F.toggle(n.sc, 'hr', !x.score); n.pn.textContent = x.pens ? dash(x.pens) + ' pen.' : '';
     n.ck.textContent = off ? x.note : live ? x.clock || 'En directo' : done ? (x.note && !x.pens ? 'Final, ' + x.note.toLowerCase() : 'Final') : x.timed ? '' : 'Hora por confirmar'; F.toggle(n.ck, 'live', live);
-    F.show(n.ch, !done && !off); if (done || off) return;
+    F.show(n.ch, !done && !off); F.toggle(n, 'mid', done || off); if (done || off) return;
     F.show(n.ci, !!c); F.toggle(n.ch, 'no', !c); if (c) ui.setLogo(n.ci, c.l, c.n); n.cn.textContent = c ? c.n + (l.length > 1 ? ' y ' + (l.length - 1) + ' más' : '') : foot.searching() ? 'Buscando el canal…' : 'Sin canal en la guía';
     n.pl.style.display = c && (live || foot.soon(x, Date.now())) ? '' : 'none';
   }
@@ -123,10 +123,10 @@
       function mine(a, b) { return (foot.mine(b, teams) ? 1 : 0) - (foot.mine(a, teams) ? 1 : 0); }
       rows.forEach(function (r) { r.n.forEach(function (n) { if (n) kept[n.x.id] = n; }); }); heads.forEach(function (h) { box.removeChild(h); }); rows = []; heads = []; flat = [];
       [['En directo', 'live'], ['Próximos', 'next'], ['Terminados', 'done']].forEach(function (p) {
-        var g = l.filter(function (x) { return x.state === p[1]; }).map(function (x, j) { return [x, j]; }), h = p[1] === 'done' ? DONE : H, t; if (!g.length) return;
+        var g = l.filter(function (x) { return x.state === p[1]; }).map(function (x, j) { return [x, j]; }), t; if (!g.length) return;
         g.sort(function (a, b) { return mine(a[0], b[0]) || (p[1] === 'done' ? a[0].comp.rank - b[0].comp.rank : 0) || a[1] - b[1]; });
         t = el('h3', null, p[0]); t.style.top = y + 'px'; box.appendChild(t); heads.push(t); y += 56;
-        for (i = 0; i < g.length; i += 3) { rows.push({ y: y, h: h, first: !i, at: flat.length, n: [] }); g.slice(i, i + 3).forEach(function (q) { flat.push({ x: q[0], r: rows.length - 1 }); }); y += h + GAP; }
+        for (i = 0; i < g.length; i += 3) { rows.push({ y: y, h: H, first: !i, at: flat.length, n: [] }); g.slice(i, i + 3).forEach(function (q) { flat.push({ x: q[0], r: rows.length - 1 }); }); y += H + GAP; }
         y += 14;
       });
       /* Lo que ya estaba pintado se aprovecha */

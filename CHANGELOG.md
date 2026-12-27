@@ -2,6 +2,12 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.17.2
+
+### Arreglado
+
+- Fútbol: las tarjetas de los partidos ya miden todas lo mismo, también las de los terminados.
+
 ## 2.17.1
 
 ### Arreglado

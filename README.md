@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.17.1.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.17.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.17.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.17.2.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.17.2.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.17.2-windows.exe` |
 
 ## Características
 

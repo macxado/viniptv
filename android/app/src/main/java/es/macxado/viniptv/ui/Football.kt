@@ -169,7 +169,7 @@ internal fun kits(h: Team, a: Team): Pair<Color, Color> {
 @Composable internal fun MatchCard(m: AppModel, x: Match, teams: Set<String>, modifier: Modifier, dated: Boolean = false) {
     val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val down by src.collectIsPressedAsState(); val lit = tv && foc; val now = rememberNow()
     val l = m.foot.on[x.id]; val c = l?.firstOrNull()?.ch; val live = x.state == When.LIVE; val open = live || x.soon(now); val shape = MaterialTheme.shapes.large; val done = x.state == When.DONE
-    val more = { m.showMatch(x) }; val quick = open && c != null; val (a, b) = remember(x.home, x.away) { kits(x.home, x.away) }; val ring = color.primary; val h = if (done || dated) 152.dp else 188.dp
+    val more = { m.showMatch(x) }; val quick = open && c != null; val (a, b) = remember(x.home, x.away) { kits(x.home, x.away) }; val ring = color.primary; val h = if (dated) 152.dp else 188.dp /* igual para todas: sin canal, los escudos se centran */
     val k by animateFloatAsState(if (down) .97f else if (lit) 1.04f else 1f, motion.fastSpatialSpec(), label = "pulsar"); val names = "${x.home.n}, ${x.away.n}. "
     // En la TV, OK en un partido que se juega lo pone; en el móvil hay un botón para eso y la tarjeta abre los detalles.
     OnVideo { val soft = Color.White.copy(alpha = .84f)

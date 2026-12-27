@@ -135,6 +135,9 @@ class FootballPhoneTest : Shots() {
 class FootballTvTest : TvBase() {
     private fun go(a: AppModel.() -> Unit = {}) { m = footModel(app); m.store.update { it.copy(tv = "on") }; shot("tv-tmp", m, TV, ticks = 25) { a(); tab = Tab.FOOTBALL }; until(20_000) { step(); m.foot.on.size >= 3 }; idle(12) }
     /** El foco empieza en el primer partido, OK lo pone y al volver sigue en él. */
+    /** En directo, por jugar o terminado, con canal o sin él: todas las tarjetas miden lo mismo. */
+    @Test fun mismaAltura() { go(); val seen = HashMap<String, Int>(); fun look() = m.foot.list!!.forEach { x -> rule.onAllNodes(hasContentDescription("${x.home.n}, ${x.away.n}. ")).fetchSemanticsNodes().forEach { seen[x.id] = it.size.height } }
+        look(); repeat(8) { keys(KeyEvent.KEYCODE_DPAD_DOWN); look() }; val l = m.foot.list!!.filter { it.id in seen }; assertTrue("falta ver alguno terminado y alguno sin terminar", l.any { it.state == When.DONE } && l.any { it.state != When.DONE }); assertEquals("$seen", 1, seen.values.toSet().size) }
     @Test fun tele() { go(); snap("f10-tv-futbol"); assertEquals("1", m.foot.last); keys(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("4", m.foot.last); keys(KeyEvent.KEYCODE_DPAD_CENTER); idle(); assertTrue(m.full); assertEquals(m.foot.on["4"]!![0].ch.n, m.pb.play?.name)
         rule.runOnUiThread { m.back() }; idle(20); assertFalse(m.full); assertEquals("4", m.foot.last); keys(KeyEvent.KEYCODE_DPAD_DOWN); snap("f11-tv-futbol-abajo"); assertNotEquals("4", m.foot.last); keys(KeyEvent.KEYCODE_DPAD_CENTER); idle(); assertNotNull(m.sheet); snap("f12-tv-partido") }
     @Test fun dias() { go { store.update { it.copy(theme = "glass", teams = "100") } }; keys(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP); snap("f13-tv-dias"); keys(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER); idle(20); assertEquals(1, m.foot.day); snap("f14-tv-manana") }
