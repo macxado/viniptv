@@ -285,6 +285,26 @@ var WG = (function () {
     });
   };
 
+  /* Lo que contesta el servidor, con la cabecera pasada a limpio. Muchos paneles mandan la longitud repetida o a la vez que los trozos, avisos antes
+     de la respuesta o cabeceras enormes: un móvil lo acepta y Node no. Solo se conserva lo que se usa */
+  function Clean(s) {
+    stream.Duplex.call(this, { allowHalfOpen: true }); var c = this; c.s = s; c.got = false; c.wait = NONE; c.gone = false;
+    s.on('data', function (d) { c.got = true; if (c.wait) { c.wait = Buffer.concat([c.wait, d]); d = c.head(); if (!d || !d.length) return; } if (!c.push(d)) s.pause(); });
+    s.on('end', function () { if (c.gone) return; if (c.wait && c.wait.length) c.push(c.wait); c.wait = null; c.push(null); }); s.on('close', function () { c.destroy(); }); c.on('finish', function () { s.end(); });
+  }
+  util.inherits(Clean, stream.Duplex);
+  ['setNoDelay', 'setKeepAlive', 'ref', 'unref', 'setTimeout'].forEach(function (k) { Clean.prototype[k] = function () { return this; }; });
+  Clean.prototype._read = function () { if (!this.gone) this.s.resume(); }; Clean.prototype._write = function (d, e, cb) { this.s.write(d, e, cb); };
+  Clean.prototype.destroy = function () { var c = this; if (c.gone) return c; c.gone = true; c.s.destroy(); setImmediate(function () { c.emit('close'); }); return c; }; Clean.prototype.destroySoon = function () { this.end(); try { this.writable = false; } catch (e) {} /* Node 4 lo comprueba */ if (this.s.destroySoon) this.s.destroySoon(); };
+  Clean.prototype.head = function () {
+    var c = this, b = c.wait, t, m, l, o, seen, first; for (;;) {
+      t = b.toString('binary', 0, 262144); m = /\r?\n\r?\n/.exec(t); first = /^HTTP\/1\.([01]) +(\d{3})/.exec(t); if (!m && t.length < 262144 && (first || t.length < 16)) { c.wait = b; return null; } if (!m || !first) { c.wait = null; return b; }
+      l = t.slice(0, m.index).split(/\r?\n/).slice(1); b = b.slice(m.index + m[0].length); if (first[2].charAt(0) !== '1' || first[2] === '101') break;
+    }
+    o = ['HTTP/1.' + first[1] + ' ' + first[2] + ' OK']; seen = {}; l.forEach(function (x) { var k = /^([\w-]+)[ \t]*:[ \t]*(.*)$/.exec(x), n = k && k[1].toLowerCase(), v; if (!k || KEEP.concat(['location', 'set-cookie', 'transfer-encoding']).indexOf(n) < 0) return; v = k[2].replace(/[\x00-\x08\x0a-\x1f\x7f]/g, ''); if (n === 'content-length' && !(v = (/^\d+/.exec(v) || [''])[0]) || seen[n] && n !== 'set-cookie') return; seen[n] = v; o.push([n, v]); });
+    o = o.filter(function (x) { return x[0] !== 'content-length' || !/chunked/i.test(seen['transfer-encoding'] || ''); }).map(function (x, i) { return i ? x.join(': ') : x; }); c.wait = null; return Buffer.concat([from(o.join('\r\n') + '\r\nConnection: close\r\n\r\n', 'binary'), b]);
+  };
+
   /* ---- La puerta para la app: http://127.0.0.1:<puerto>/<clave>/<túnel>/<d|p>/<User-Agent>/<http|https>/<servidor>/<ruta> ----
      d: datos, tal cual; p: reproducción, y entonces las listas HLS se reescriben para que lo que enlazan también venga por aquí */
   var T = {}, key = crypto.randomBytes(18).toString('hex'), srv = null, port = 0, KEEP = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag', 'content-encoding', 'cache-control', 'content-disposition'];
@@ -295,13 +315,14 @@ var WG = (function () {
   /* Sin nada que pase por él, el túnel se cierra: abierto, molestaría a otro dispositivo con el mismo archivo. Vuelve con la siguiente petición */
   function wake(id) { var t = T[id]; if (t && t.dead) { var n = T[id] = new Tunnel(t.conf); n.conf = t.conf; n.said = t.said; t = n; } return t; }
   function serve(q, r) {
-    var m = /^\/([0-9a-f]+)\/(\w+)\/([dp])\/([\w-]*)\/(https?)\/([^\/?]+)(.*)$/.exec(q.url), t, head, up, base, hp, over = false, idle, conn; r.on('error', function () {});
-    r.setHeader('Access-Control-Allow-Origin', '*'); r.setHeader('Access-Control-Expose-Headers', 'X-Wire, Content-Range, Content-Length');
+    var m = /^\/([0-9a-f]+)\/(\w+)\/([dp])\/([\w-]*)\/(https?)\/([^\/?]+)(.*)$/.exec(q.url), t, head, up, base, hp, over = false, idle, conn, asked = false; r.on('error', function () {});
+    r.setHeader('Access-Control-Allow-Origin', '*'); r.setHeader('Access-Control-Expose-Headers', 'X-Wire, X-Wire-Cut, Content-Range, Content-Length');
     if (!m || !same(from(m[1]), 0, from(key), 0, Math.max(m[1].length, key.length))) { r.writeHead(403); return r.end(); }
     if (q.method === 'OPTIONS') { r.writeHead(204, { 'Access-Control-Allow-Headers': 'Range, Content-Type', 'Access-Control-Allow-Methods': 'GET, HEAD', 'Access-Control-Max-Age': '86400' }); return r.end(); }
     if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405); return r.end(); }
     t = wake(m[2]); if (!t) return bad(fail('WireGuard está desactivado')); head = '/' + [m[1], m[2], m[3], m[4], ''].join('/'); hp = /^(.*?)(?::(\d+))?$/.exec(m[6]); base = m[5] + '://' + m[6] + (m[7] || '/');
-    function bad(e) { if (over) return; over = true; clearInterval(idle); if (r.headersSent) { try { q.socket.destroy(); } catch (x) {} return; } r.writeHead(502, { 'X-Wire': encodeURIComponent(e && e.wire ? e.message : '') }); r.end(); }
+    function bad(e) { if (over) return; over = true; clearInterval(idle); if (r.headersSent) { try { q.socket.destroy(); } catch (x) {} return; } var h = { 'X-Wire': encodeURIComponent(e && e.wire ? e.message : 'El servidor de la lista ha cortado la conexión') }; if (asked && !(e && e.slow)) h['X-Wire-Cut'] = '1'; r.writeHead(502, h); r.end(); }
+    function said(m) { t.said = m; return fail(m); }
     function quit() { if (over) return; over = true; clearInterval(idle); if (up) up.abort(); if (conn) conn.destroy(); }
     r.on('close', quit); r.on('finish', function () { over = true; clearInterval(idle); if (conn) conn.destroy(); });
     t.connect(hp[1], +hp[2] || (m[5] === 'https' ? 443 : 80), function (e, c) {
@@ -309,10 +330,10 @@ var WG = (function () {
       var s = tls.connect({ socket: c, servername: ip4(hp[1]) < 0 ? hp[1] : undefined }, function () { go(s); }); s.on('error', function (x) { if (!x.wire) { t.said = 'El servidor de la lista tiene un certificado que la TV no acepta'; x = fail(t.said); } bad(x); });
     });
     function go(sock) {
-      if (over) return; var h = { Host: m[6], Connection: 'close' }, ua = m[4] ? unb64(m[4]) : q.headers['user-agent'], was = 0, still = 0; if (ua) h['User-Agent'] = ua; ['range', 'cookie', 'accept'].forEach(function (k) { if (q.headers[k]) h[k] = q.headers[k]; }); if (m[3] === 'd' && q.headers['accept-encoding']) h['accept-encoding'] = 'gzip';
-      up = http.request({ method: q.method, path: m[7].charAt(0) === '/' ? m[7] : '/' + m[7], headers: h, insecureHTTPParser: true, createConnection: function () { return sock; } }); up.on('error', bad); up.on('response', answered); up.end();
+      if (over) return; asked = true; sock = new Clean(sock); var h = { Host: m[6].replace(m[5] === 'http' ? /:80$/ : /:443$/, ''), Connection: 'close' }, ua = m[4] ? unb64(m[4]) : q.headers['user-agent'], was = 0, still = 0; if (ua) h['User-Agent'] = ua; ['range', 'cookie', 'accept'].forEach(function (k) { if (q.headers[k]) h[k] = q.headers[k]; }); if (m[3] === 'd' && q.headers['accept-encoding']) h['accept-encoding'] = 'gzip';
+      up = http.request({ method: q.method, path: m[7].charAt(0) === '/' ? m[7] : '/' + m[7], headers: h, insecureHTTPParser: true, createConnection: function () { return sock; } }); up.on('error', function (e) { bad(e && e.wire ? e : said(sock.got ? 'La TV no entiende la respuesta del servidor de la lista' : 'El servidor de la lista ha cortado sin responder')); }); up.on('response', answered); up.end();
       /* Si en veinte segundos no llega nada y no es porque la TV esté en pausa, se da por cortado */
-      idle = setInterval(function () { if (conn.kept || was !== conn.rcv) { was = conn.rcv; still = 0; } else if (++still > 3) bad(fail('Tu proveedor tarda demasiado en responder')); }, 5000);
+      idle = setInterval(function () { if (conn.kept || was !== conn.rcv) { was = conn.rcv; still = 0; } else if (++still > 3) { var x = fail('Tu proveedor tarda demasiado en responder'); x.slow = true; bad(x); } }, 5000);
     }
     function answered(a) {
       var h = {}, loc = a.headers.location, first = null; if (over) return; KEEP.forEach(function (k) { if (a.headers[k]) h[k] = a.headers[k]; }); if (a.headers['set-cookie']) h['set-cookie'] = a.headers['set-cookie'].map(function (c) { return c.replace(/;\s*(domain|path|secure|samesite)(=[^;]*)?/gi, '') + '; Path=/'; }); if (loc) h.Location = link(head, url.resolve(base, loc)); a.on('error', bad); a.on('aborted', function () { bad(fail('La conexión se ha cortado')); });

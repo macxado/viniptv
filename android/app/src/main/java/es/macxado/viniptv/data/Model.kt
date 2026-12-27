@@ -98,7 +98,7 @@ data class Profile(val id: String, val n: String, val c: Int = 0)
 data class Settings(
     val playlists: List<Playlist> = emptyList(), val active: String = "",
     val ua: String = "", val fmt: String = "auto", val buffer: Int = 0, val resumeLast: Boolean = true, val autoNext: Boolean = true,
-    val seekStep: Int = 10, val aspect: String = "fit", val audioLang: String = "", val pip: Boolean = true,
+    val seekStep: Int = 10, val aspect: String = "fit", val audioLang: String = "", val pip: Boolean = false,
     /** Ocultar la barra de estado del móvil. De cada perfil, sin sincronizar. */
     val noBar: Boolean = false,
     /** El nombre de la lista en uso junto al logo. De cada perfil, sin sincronizar. */
@@ -134,7 +134,9 @@ data class Settings(
     /** Control parental (`data/Parental.kt`). [pin] y [pinWord], solo su huella. [pinFor]: minutos sin volver a pedirlo; 0, se pide siempre; -1, hasta cerrar la app. [pinSet]: también para entrar en Ajustes. */
     val pin: String = "", val pinWord: String = "", val pinFor: Int = 0, val pinSet: Boolean = false,
     /** Enviar el registro de errores a la cuenta. De toda la casa y apagado de serie. */
-    val sendLog: Boolean = false,
+    val sendLog: Boolean = true,
+    /** En este dispositivo ya se ha avisado de que se envían. Antes no sale nada. */
+    val logTold: Boolean = false,
     /** Fallos seguidos y cuándo fue el último. De este dispositivo. */
     val pinBad: Int = 0, val pinAt: Long = 0,
     /** Perfiles infantiles, perfiles que piden el PIN para entrar, grupos permitidos en los infantiles («perfil/lista») y bloqueos de cada lista («g/…» y «c/…»). Mismas claves de grupo que [UserData.hidden]. */

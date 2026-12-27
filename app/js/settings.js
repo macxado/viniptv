@@ -2,7 +2,7 @@
 (function (F) {
   'use strict';
   /* Resumen de servidor/cuenta.py (p_privacidad). El mismo texto que PRIVACY en SettingsUi.kt. */
-  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API, tu PIN y el WireGuard de tus listas. Si activas «Enviar errores», también el registro de errores, que se borra a las 2 semanas. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
+  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API, tu PIN y el WireGuard de tus listas. Si algo falla, también el registro de errores: qué ha pasado, en qué dispositivo y cómo se conecta tu lista, sin usuarios ni contraseñas. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Puedes desactivarlo en Ajustes › Acerca de. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
   var el = F.el, add = F.add, ui = F.ui;
   var UAS = [
     ['Predeterminado', ''],
@@ -334,7 +334,7 @@
         });
         opt('Privacidad', '', 'Qué datos se usan y cómo se protegen.', function () { ui.read('Privacidad', F.PRIV); });
         sw('Avisar de versiones nuevas', 'autoUp', '');
-        if (F.sync.on()) sw('Enviar errores', 'sendLog', 'Se guardan 2 semanas en tu cuenta, sin usuarios ni contraseñas. Vale para todos tus dispositivos.');
+        if (F.sync.on()) sw('Enviar errores', 'sendLog', 'Qué ha fallado y cómo se conecta tu lista, sin usuarios ni contraseñas. Se borra a las 2 semanas. Vale para todos tus dispositivos.', function () { S({ logTold: true }); });
         opt('Registro de errores', '', 'Información de diagnóstico, sin usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
         note('Motor de vídeo: ' + F.player.engine + '. Tizen: ' + (F.player.tizen() || 'no detectado') + '. Identificación de la TV: ' + F.net.deviceUa);
         note('Software libre con licencia GPL-3.0. Código: github.com/macxado/viniptv. Tipografía Geist (OFL 1.1) y pako (MIT). WireGuard es una marca registrada de Jason A. Donenfeld.');

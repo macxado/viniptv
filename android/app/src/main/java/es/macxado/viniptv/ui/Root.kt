@@ -51,6 +51,7 @@ import es.macxado.viniptv.data.MOVIE
 import es.macxado.viniptv.data.SERIES
 import es.macxado.viniptv.data.Update
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal fun Tab.icon(): ImageVector = when (this) { Tab.HOME -> Icons.Rounded.Home; Tab.LIVE -> Icons.Rounded.LiveTv; Tab.MOVIES -> Icons.Rounded.Movie; Tab.SERIES -> Icons.Rounded.VideoLibrary; Tab.FOOTBALL -> Icons.Rounded.SportsSoccer; Tab.SEARCH -> Icons.Rounded.Search; Tab.SETTINGS -> Icons.Rounded.Settings }
@@ -58,6 +59,7 @@ internal fun Tab.icon(): ImageVector = when (this) { Tab.HOME -> Icons.Rounded.H
 @Composable fun Root(m: AppModel) = CompositionLocalProvider(LocalTv provides m.tv, LocalNoBar provides (m.store.settings.noBar && !m.tv)) { TvScrolls(TV_ALL, m.tv) { ViniTheme(m.store.settings) {
     SystemLook(m)
     val r = m.fresh; val free = m.free && (!m.intro || LocalClockStill); LaunchedEffect(r, free) { if (r != null && free) { m.fresh = null; m.offer(r) } }
+    val untold = m.sync.untold; LaunchedEffect(untold, free, r) { if (untold && free && r == null && !LocalClockStill) { delay(1200); m.tellLog() } }
     run { Surface(Modifier.fillMaxSize().page(), color = Color.Transparent, contentColor = color.onSurface) {
         BoxWithConstraints(Modifier.softened(!m.tv && m.sheet != null && !m.full)) {
             val wide = maxWidth >= 600.dp; val twoPane = maxWidth >= 840.dp || (wide && maxWidth > maxHeight)

@@ -6,7 +6,7 @@
 (function (F) {
   'use strict';
   var net = F.net = {};
-  var ORIG = navigator.userAgent, cur = ORIG, viaDl = {};
+  var ORIG = navigator.userAgent, cur = ORIG, viaDl = {}, asApp = {}, APP = 'VINIPTV/1.0';
   net.webUa = function () { return cur; };
   net.deviceUa = ORIG;
   net.uaState = 'Sin cambios';
@@ -100,7 +100,12 @@
   /* who: un User-Agent o una lista. Si la lista va por WireGuard, la dirección pasa a ser la de su túnel, que ya lleva el User-Agent */
   function via(who, url, plain) {
     if (!who || typeof who !== 'object') return plain(url, who); var ua = F.src.ua(who); if (!F.wire.on(who.id)) return plain(url, ua);
-    return F.wire.data(who, url, ua).then(function (u) { return plain(u, null, true); });
+    function go(ua) { return F.wire.data(who, url, ua).then(function (u) { return plain(u, null, true); }); }
+    /* Hay proveedores que cuelgan o rechazan a un navegador, y la TV se presenta como tal. Si no se ha elegido otro User-Agent, se repite con el de la app en el móvil */
+    var k = origin(url); if (ua) return go(ua); return go(asApp[k] ? APP : '').catch(function (e) {
+      if (asApp[k] || !(e.cut || e.status === 403 || e.status === 404 || e.status === 406 || e.status >= 500)) throw e;
+      return go(APP).then(function (r) { asApp[k] = true; return r; }, function (x) { throw x.wire || !x.status ? e : x; });
+    });
   }
   function canRetry(ua) { return ua && F.store.set().uaVia === 'auto' && window.tizen && tizen.download; }
 
@@ -119,12 +124,20 @@
       });
     });
   }
-  /* Qué contesta el servidor a una dirección, sin descargarla. 0 si no contesta */
-  net.status = function (url, who) {
+  /* Qué contesta el servidor a una dirección, sin descargarla: {code (0, nada), ms, type, by, to, text, why, down}. Nunca falla. down: es cosa del túnel */
+  net.look = function (url, who, ms) {
+    var t0 = Date.now(); function host(u) { return (/^https?:\/\/(?:[^@\/]*@)?([^\/?#]+)/i.exec(u || '') || [])[1] || ''; }
     return via(who, url, function (u, ua) { return net.ensureUa(ua || net.webUa()).then(function () { return new Promise(function (ok) {
-      var x = new XMLHttpRequest(), end = false; function done(v) { if (end) return; end = true; ok(v); try { x.abort(); } catch (e) {} }
-      x.open('GET', u, true); x.timeout = 8000; x.onreadystatechange = function () { if (x.readyState >= 2) done(x.status || 0); }; x.onerror = x.ontimeout = function () { done(0); }; x.send();
-    }); }); }).catch(function () { return 0; });
+      var x = new XMLHttpRequest(), end = false, t; function done(r) { if (end) return; end = true; clearTimeout(t); r.ms = Date.now() - t0; ok(r); try { x.abort(); } catch (e) {} }
+      function head(k) { try { return x.getResponseHeader(k) || ''; } catch (e) { return ''; } }
+      function full() { var to = host(x.responseURL), s = ''; try { s = x.responseText.slice(0, 2000); } catch (e) {} done({ code: x.status, type: head('Content-Type').split(';')[0], by: head('Server').slice(0, 40), to: to && to !== host(u) && !/^127\./.test(to) ? to : '', text: page() ? s : '' }); }
+      function page() { return x.status >= 300 || /^text\/html|json/.test(head('Content-Type')); }
+      x.open('GET', u, true); x.timeout = ms || 8000; x.onreadystatechange = function () {
+        if (end || x.readyState < 2) return; var w = F.wire.error(x); if (w) return done({ code: 0, why: w.message }); if (!x.status) return;
+        if (!page() || x.readyState === 4) full(); else if (!t) t = setTimeout(full, 1500);         /* una página de error se espera un poco: dice por qué */
+      };
+      x.onerror = function () { done({ code: 0, why: 'conexión rechazada o cortada' }); }; x.ontimeout = function () { done({ code: 0, why: 'sin respuesta' }); }; x.send();
+    }); }); }).catch(function (e) { return { code: 0, ms: Date.now() - t0, why: e.message, down: !!e.wire }; });
   };
   net.json = function (url, ua, timeout) {
     return net.text(url, ua, timeout).then(function (t) {

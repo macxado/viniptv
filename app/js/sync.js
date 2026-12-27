@@ -13,7 +13,7 @@
 (function (F) {
   'use strict';
   var S = F.store.set, store = F.store, sy = F.sync = { busy: false, err: '', at: 0 }, URL_ = String(window.FARO_CUENTA || 'https://viniptv.macxado.wtf');
-  var LF = ['type', 'name', 'server', 'user', 'pass', 'url', 'epgUrl', 'ua', 'fmt', 'alt'], IF = ['id', 'n', 'i', 'l', 'r', 'x', 'y', 'u', 'ua', 'ck'], MAX = 600;
+  var LF = ['type', 'name', 'server', 'user', 'pass', 'url', 'epgUrl', 'ua', 'fmt', 'alt'], IF = ['id', 'n', 'i', 'l', 'r', 'x', 'y', 'u', 'ua', 'ck'], MAX = 600, SL = 'aj/sendLog';
   function read(k, d) { try { return JSON.parse(localStorage.getItem('faro.' + k)) || d; } catch (e) { return d; } }
   var acc = read('cuenta', {}), sh = read('sombra', { rev: 0, m: {}, p: {} }), poll = null, turn = 0, fails = 0, on = false, off = acc.off || 0;
   function keep() { try { localStorage.setItem('faro.sombra', JSON.stringify(sh)); } catch (e) { F.log('Guardar la sincronización', e); } }
@@ -37,7 +37,7 @@
     s.profs.forEach(function (p) { put('perfil/' + p.id, { n: p.n, c: p.c }); put('foto/' + p.id, store.photo(p.id) || null); });
     s.playlists.forEach(function (p) { var l = {}; LF.forEach(function (k) { if (p[k]) l[k] = p[k]; }); put('lista/' + p.id, l); var w = F.wire.house(p.id); if (w) put('wg/' + p.id, w.on ? { n: w.n, t: w.t } : { n: w.n, t: w.t, off: 1 }); });
     store.HOUSE.forEach(function (k) { put('aj/' + k, s[k]); });
-    store.EXTRA.forEach(function (k) { if (s[k] !== store.base(k)) put('aj/' + k, s[k]); });
+    store.EXTRA.forEach(function (k) { if (s[k] !== store.base(k) || k === 'sendLog') put('aj/' + k, s[k]); });
     s.profs.forEach(function (p) { if (s.kids[p.id]) put('kid/' + p.id, 1); if (s.shut[p.id]) put('pide/' + p.id, 1); s.playlists.forEach(function (l) { Object.keys(s.allow[p.id + '/' + l.id] || {}).forEach(function (g) { put('k/' + p.id + '/' + l.id + '/' + g, 1); }); }); });
     s.playlists.forEach(function (l) { Object.keys(s.locks[l.id] || {}).forEach(function (g) { put('b/' + l.id + '/' + g, 1); }); });
     s.profs.forEach(function (p) {
@@ -102,7 +102,7 @@
       } else if (a[0] === 'wg') {
         if ((v || store.playlist(a[1])) && F.wire.take(a[1], v) && cur === a[1]) did.open = true;
       } else if (a[0] === 'aj' && a.length === 2 && store.EXTRA.indexOf(a[1]) >= 0) {
-        u = store.base(a[1]); s[a[1]] = v !== null && typeof v === typeof u ? v : u; if (a[1] === 'pin') { s.pinBad = 0; F.pin.lock(); } did.user = did.set = true;
+        u = a[1] !== 'sendLog' && store.base(a[1]); s[a[1]] = v !== null && typeof v === typeof u ? v : u; if (a[1] === 'pin') { s.pinBad = 0; F.pin.lock(); } did.user = did.set = true;
       } else if (a[0] === 'kid' || a[0] === 'pide') {
         if (!s.profs.some(function (q) { return q.id === a[1]; })) return; u = a[0] === 'kid' ? s.kids : s.shut; if (v) u[a[1]] = 1; else delete u[a[1]]; did.user = did.set = true;
       } else if (a[0] === 'k' || a[0] === 'b') {
@@ -189,8 +189,10 @@
       var bad = fails > 0; fails = 0; sy.err = ''; sy.at = Date.now();
       diff();                                     /* lo que haya cambiado aquí mientras tanto lleva su propia fecha */
       var news = r.cambios.filter(function (x) { return !sh.m[x.k] || sh.m[x.k][1] < x.t; }), did = news.length ? apply(news) : null;
+      if (sh.m[SL] && !sh.m[SL][1]) delete sh.m[SL];         /* la cuenta no decía nada: se le dice */
       sh.rev = r.rev; if (send.length || r.cambios.length) keep();
       if (did) show(did); else if (bad || send.length) F.emit('sync');
+      notice();
       go();
     });
   }
@@ -201,24 +203,33 @@
   /* Registro de errores: con «Enviar errores», lo nuevo se manda a la cuenta en grupos. Un envío fallido no se apunta: se llamaría a sí mismo. */
   var told = 0, wait = 0;
   function tell(ms) {
-    if (wait || !on || !S().sendLog || !F.logAfter(told).length) return;
+    if (wait || !F.trail.on() || !F.logAfter(told).length) return;
     wait = setTimeout(function () {
-      var l = F.logAfter(told); if (!on || !S().sendLog || !l.length) { wait = 0; return; }
+      var l = F.logAfter(told); if (!F.trail.on() || !l.length) { wait = 0; return; }
       call('/api/registro', { version: F.VERSION, ahora: Date.now(), lineas: l.map(function (x) { return [x.t, x.s]; }) }, 15000, function (e) { wait = 0; if (!e) told = l[l.length - 1].n; tell(e ? 3e5 : 0); });
     }, typeof ms === 'number' && ms || 5000);
   }
   F.logged = tell; F.on('dirty', tell); F.on('sync', tell);
+  /* Viene encendido: se dice una vez en cada dispositivo, y hasta entonces no sale nada. Espera a saber si en la cuenta ya se había desactivado y a que no haya nada delante */
+  var asking = 0;
+  function notice() {
+    clearTimeout(asking); if (!on || !S().sendLog || S().logTold || !sy.at) return; if (!F.app.free()) { asking = setTimeout(notice, 1000); return; }
+    F.ui.choose('Envío de errores', [{ ic: 'check', n: 'Entendido', act: function () { S({ logTold: true }); } }, { ic: 'hide', n: 'No enviar', act: function () { S({ sendLog: false, logTold: true }); F.ui.toast('No se enviarán errores'); } }],
+      'Si algo falla, la app lo apunta en tu cuenta para poder arreglarlo: qué ha pasado, en qué dispositivo y cómo se conecta tu lista. Nunca tu usuario ni tu contraseña. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Se cambia en Ajustes › Acerca de.', F.noop);
+  }
+  F.on('sync', notice);
   /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves, fútbol): se pide otra vez, una sola */
-  function fresh(k) { if (k === 'aj/sendLog') return true; if (acc.v === 5) return false; if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
+  function fresh(k) { if (acc.v >= 5) return false; if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
   sy.init = function () {
     on = !!acc.token; if (!on) return;
-    if (acc.v !== 6) { Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.rev = 0; acc.v = 6; keep(); keepAcc(); }
+    /* 7: «Enviar errores» pasa a venir encendido. Con fecha cero, manda lo que haya en la cuenta: quien lo desactivó sigue así */
+    if (acc.v !== 7) { if (!S().logTold && acc.v === 6 && sh.m[SL] && sh.m[SL][0]) S({ logTold: true }); S({ sendLog: true }); Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.m[SL] = [hash(true), 0]; delete sh.p[SL]; sh.rev = 0; acc.v = 7; keep(); keepAcc(); }
     go(1500); tell();
   };
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail, v: 6 }; sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 7 }; if (!S().logTold) S({ sendLog: true }); sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });
@@ -232,7 +243,7 @@
         if (a[3] === 'r') x.v = x.v.concat(m.filter(function (k) { return x.v.indexOf(k) < 0; })).slice(0, 40);
         return true;
       });
-      apply(l); F.wire.join(); diff(true); sh.rev = r.rev; keepAcc(); keep(); on = true; sy.at = Date.now(); sy.err = ''; F.ui.fx(); F.ui.rail.refresh(); F.foot.bell.follow(); go(200);
+      apply(l); F.wire.join(); diff(true); sh.rev = r.rev; keepAcc(); keep(); on = true; sy.at = Date.now(); sy.err = ''; F.ui.fx(); F.ui.rail.refresh(); F.foot.bell.follow(); go(200); notice();
     }).catch(function (e) { acc = {}; throw e; });
   };
   sy.leave = function () { if (poll) { poll.stop(); poll = null; } call('/api/salir', {}, 8000, F.noop); lost(); };

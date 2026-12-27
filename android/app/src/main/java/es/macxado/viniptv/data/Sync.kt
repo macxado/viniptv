@@ -61,9 +61,12 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     var at by mutableStateOf(0L); private set
     private val kick = Queue<Unit>(Queue.CONFLATED); private var job: Job? = null; private var soon: Job? = null; private var awake = false
     private var told = 0L; private var tale: Job? = null
-    init { store.dirty = ::touched; bell?.dirty = ::touched; Log.heard = { scope.launch { tell() } }
+    init {
+        // 7: «Enviar errores» pasa a venir encendido. Con fecha cero, manda lo que haya en la cuenta: quien lo desactivó sigue así.
+        if (on && seat.v < V) { if (seat.v == 6 && (sh.m[SL]?.h ?: 0L) != 0L) store.update { it.copy(logTold = true) }; store.update { it.copy(sendLog = true) } }
+        store.dirty = ::touched; bell?.dirty = ::touched; Log.heard = { scope.launch { tell() } }
         // Las versiones anteriores daban por recibido lo que no conocían: se pide otra vez, una sola.
-        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || seat.v < 5 && (ball(k) || k.startsWith("wg/")) || k == "aj/sendLog") })); keepSeat(seat.copy(v = V)) } }
+        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || seat.v < 5 && (ball(k) || k.startsWith("wg/"))) } + (SL to Mark(hash(JsonPrimitive(true)), 0)), p = sh.p - SL)); keepSeat(seat.copy(v = V)) } }
 
     private fun now() = System.currentTimeMillis() + seat.off
     private fun keep(s: Shadow) { if (s != sh) { sh = s; store.save("sombra", Shadow.serializer(), s) } }
@@ -81,7 +84,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         s.playlists.forEach { p -> wires?.house?.get(p.id)?.let { w -> out("wg/${p.id}", buildJsonObject { put("n", w.name); put("t", w.text); if (!w.on) put("off", 1) }) } }
         HOUSE.forEach { out("aj/$it", s.aj(it)) }
         // Solo si no están vacíos: un dispositivo recién actualizado no debe pisar con vacíos lo que ya haya en la cuenta.
-        EXTRA.forEach { k -> s.aj(k).takeIf { it != PLAIN.aj(k) }?.let { out("aj/$k", it) } }
+        EXTRA.forEach { k -> s.aj(k).takeIf { it != PLAIN.aj(k) || k == "sendLog" }?.let { out("aj/$k", it) } }
         s.kids.forEach { out("kid/$it", one) }; s.shut.forEach { out("pide/$it", one) }; s.allow.forEach { (p, l) -> l.forEach { out("k/$p/$it", one) } }; s.locks.forEach { (p, l) -> l.forEach { out("b/$p/$it", one) } }
         bell?.turn(s.pid); val stale = now() - 6 * 3_600_000L
         s.profs.forEach { p -> if (all || p.id == s.pid) { val b = "aj/${p.id}/"
@@ -122,7 +125,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
                 // Si la lista se va también, su túnel se queda hasta que no lo use ninguna descarga.
                 a[0] == "wg" -> if (v != null || s.playlists.any { it.id == a[1] }) { if (wires?.take(a[1], v.str("n"), v?.str("t"), v.int("off") == 0) == true && cur == a[1]) open = true }
                 a[0] == "aj" && a.size == 2 && a[1] in HOUSE -> if (v is JsonPrimitive) { val n = s.withAj(a[1], v); if (n != s && a[1].startsWith("epg")) epg = true; s = n }
-                a[0] == "aj" && a.size == 2 -> if (a[1] in EXTRA) s = s.withAj(a[1], v as? JsonPrimitive ?: PLAIN.aj(a[1])!!)
+                a[0] == "aj" && a.size == 2 -> if (a[1] in EXTRA) s = s.withAj(a[1], v as? JsonPrimitive ?: if (a[1] == "sendLog") JsonPrimitive(false) else PLAIN.aj(a[1])!!)
                 a[0] == "kid" -> s = s.copy(kids = if (v == null || s.profs.none { it.id == a[1] }) s.kids - a[1] else s.kids + a[1])
                 a[0] == "pide" -> s = s.copy(shut = if (v == null || s.profs.none { it.id == a[1] }) s.shut - a[1] else s.shut + a[1])
                 a[0] == "k" -> if (v == null || s.profs.any { it.id == a[1] } && s.playlists.any { it.id == a[2] }) s = s.allowing(a[1], a[2], listOf(k.substring("k/${a[1]}/${a[2]}/".length)), v != null)
@@ -195,19 +198,23 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
             keep(sh.copy(p = sh.p - send.filter { sh.m[it.k]?.t == it.t }.mapTo(HashSet()) { it.k }))
             diff()                                     // lo que haya cambiado aquí mientras tanto lleva su propia fecha
             val news = r.cambios.filter { (sh.m[it.k]?.t ?: -1) < it.t }; val did = if (news.isEmpty()) null else apply(news)
-            keep(sh.copy(rev = r.rev)); if (did != null) show(did)
+            keep(sh.copy(rev = r.rev, m = if (sh.m[SL]?.t == 0L) sh.m - SL else sh.m)); if (did != null) show(did)      // la cuenta no decía nada de «Enviar errores»: se le dice
         }
     }
     private fun run() { if (!on) return; if (job?.isActive == true) kick.trySend(Unit) else job = scope.launch { loop() } }
     /** Cuántos datos quedan por enviar. */
     fun changed(): Int { diff(); return sh.p.size }
     internal fun pending() = sh.p.toString().take(600)
-    /** Registro de errores: con «Enviar errores», lo nuevo se manda a la cuenta en grupos. Un envío fallido no se apunta: se llamaría a sí mismo. */
-    private fun tell() { fun fresh() = if (on && store.settings.sendLog) Log.after(told) else emptyList()
+    /** Registro de errores: con «Enviar errores», que viene encendido, y una vez avisado, lo nuevo se manda a la cuenta en grupos. Un envío fallido no se apunta: se llamaría a sí mismo. */
+    private fun tell() { fun fresh() = if (telling) Log.after(told) else emptyList()
         if (tale?.isActive == true || fresh().isEmpty()) return
         tale = scope.launch { delay(5000); while (true) { val l = fresh(); if (l.isEmpty()) break
             val b = buildJsonObject { put("version", BuildConfig.VERSION_NAME); put("ahora", System.currentTimeMillis()); put("lineas", JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.t), JsonPrimitive(it.s))) })) }.toString()
             try { post("/api/registro", b); told = l.last().n } catch (e: CancellationException) { throw e } catch (e: Exception) { delay(300_000) } } } }
+    /** Los errores se envían. */
+    val telling get() = on && store.settings.let { it.sendLog && it.logTold }
+    /** Falta avisar de que se envían. Espera a saber si en la cuenta ya se había desactivado. */
+    val untold get() = on && at > 0 && store.settings.let { it.sendLog && !it.logTold }
     private fun touched() { if (!on) return; tell(); soon?.cancel(); soon = scope.launch { delay(900); diff(); if (sh.p.isNotEmpty()) run() } }
     /** Con la app a la vista se escucha al servidor; al salir se envía lo pendiente y se para. */
     fun wake() { awake = true; run(); tell() }
@@ -244,7 +251,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         val HOUSE = listOf("ua", "refreshHours", "epgHours", "backup", "epgSource", "epgOffset")
         /** De toda la casa también, pero solo se envían si tienen valor. */
         val EXTRA = listOf("tmdb", "omdb", "osub", "pin", "pinWord", "pinFor", "pinSet", "sendLog")
-        private const val V = 6; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
+        private const val V = 7; private const val SL = "aj/sendLog"; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
         private val LISTA = listOf<Pair<String, (Playlist) -> String>>("type" to { it.type }, "name" to { it.name }, "server" to { it.server }, "user" to { it.user }, "pass" to { it.pass }, "url" to { it.url }, "epgUrl" to { it.epgUrl }, "ua" to { it.ua }, "fmt" to { it.fmt }, "alt" to { it.alt })
         private fun same(a: Playlist, b: Playlist) = a.type == b.type && (if (a.xtream) a.server == b.server && a.user == b.user && a.pass == b.pass else a.url == b.url)
         private fun hash(v: JsonElement): Long { var a = -0x340d631b7bdddcdbL; for (c in v.toString()) { a = a xor c.code.toLong(); a *= 0x100000001b3L }; return if (a == 0L) 1 else a }

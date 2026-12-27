@@ -119,9 +119,12 @@
   /* La TV no dice por qué falla: con el error ya en pantalla se le pregunta al túnel o al servidor, y se explica mejor */
   function explain(job, e) {
     var L = job.sp || job.pl, was = pl.err; function put(t) { if (t && cur === job && pl.err === was && (pl.state === 'error' || pl.state === 'retry')) { pl.err = t; F.emit('player', pl.state); } }
-    if (e && e.wire) return; if (F.wire.on(L.id)) { F.wire.why(L).then(function (t) { if (t) put(t); else if (pl.state === 'error') ask(); }); } else if (pl.state === 'error') ask();
-    function ask() { F.net.status(job.urls[job.ui], L).then(function (n) { if (n < 400 || cur !== job) return; pl.code = n; put(denied(n)); }); }
+    /* Al registro, una sola vez mientras no cambie: sin esto solo queda el nombre del error de la TV */
+    function tell(t) { if (job.told !== t) { job.told = t; F.log('WireGuard', t); } }
+    if (e && e.wire) return; if (F.wire.on(L.id)) { F.wire.why(L).then(function (t) { if (t) { tell(t); put(t); } else if (pl.state === 'error') ask(); }); } else if (pl.state === 'error') ask();
+    function ask() { (job.reply ? Promise.resolve(job.reply) : F.net.look(job.urls[job.ui], L).then(function (r) { job.reply = r; F.trail.failed(L, r, how(e), r.down ? r.why : ''); return r; })).then(function (r) { if (r.code < 400 || cur !== job) return; pl.code = r.code; put(denied(r.code)); }); }
   }
+  function how(e) { return started ? 'cut' : e === 'timeout' ? 'slow' : ''; }
   function set(s) { if (pl.state !== s) { pl.state = s; saver(s === 'playing' || s === 'buffering' || s === 'opening'); F.emit('player', s); } }
   function saver(off) { try { var a = webapis.appcommon; a.setScreenSaver(off ? a.AppCommonScreenSaverState.SCREEN_SAVER_OFF : a.AppCommonScreenSaverState.SCREEN_SAVER_ON, F.noop, F.noop); } catch (e) {} }
 
@@ -131,8 +134,8 @@
   function open() {
     F.media.stop(); if (pl.fpsState === 'busy') pl.fpsState = '';
     var me = ++seq, job = cur, S = F.store.set();
-    clearTimers(); started = false;
-    set('opening');
+    clearTimers(); started = false; job.at = Date.now();
+    set('opening'); F.note('Abre ' + (job.mode === 'live' ? 'un canal' : job.mode === 'archive' ? 'un programa anterior' : 'una película o capítulo') + ': ' + kind(job.urls[job.ui]) + ', intento ' + (pl.tries + 1) + ', ' + F.trail.way((job.sp || job.pl).id));
     if (S.fps !== 'never' && picky(job) && !vain(job) && !job.pre && !F.store.user(job.pl.id).fps[fkey(job)]) {      /* una sola conexión: primero se mide y luego se abre */
       job.pre = 1; pl.fpsState = 'busy';
       /* El servidor tarda un momento en dar por cerrado el canal anterior: se espera y, si no deja, se prueba otra vez */
@@ -148,7 +151,7 @@
       playing: function () {
         if (me !== seq) return;
         clearTimeout(watch);
-        if (!started) { started = true; pl.err = ''; first(job, me); }
+        if (!started) { started = true; pl.err = ''; seen(job); first(job, me); }
         set('playing');
       },
       buffer: function (on, p) {
@@ -177,6 +180,10 @@
       }
     }); }
   }
+  function kind(u) { var m = /\.(\w{2,5})(?:\?|$)/.exec(u); return !m ? 'TS' : /m3u8/i.test(m[1]) ? 'HLS' : m[1].toUpperCase(); }
+  /* Al registro: cuánto ha tardado en verse y, si antes había fallado, a la de cuántas */
+  function seen(job) { var t = F.trail.secs(Date.now() - job.at), n = pl.tries; job.from = Date.now(); if (n) F.log('Se ve al intento ' + (n + 1) + ', en ' + t); else F.note('Se ve en ' + t); F.trail.fine(job.sp || job.pl); delete job.reply; }
+  function bye(why) { if (cur) F.note(why + (started ? ' tras ' + F.trail.ago(Date.now() - (cur.from || Date.now())) : '')); }
   function first(job, me) {
     pl.subOn = false; eng.subs(false);
     if (job.mode === 'live' && job.urls.length > 1) F.src.worked(job.sp || job.pl, job.urls[job.ui]);
@@ -232,18 +239,24 @@
   function fail(e) {
     var job = cur; if (!job) return;
     clearTimers(); seq++;
-    F.log('Reproducción: ' + job.urls[job.ui], e);
+    F.log('Reproducción' + (F.wire.on((job.sp || job.pl).id) ? ' por WireGuard: ' : ': ') + job.urls[job.ui], e);
     pl.err = say(e); job.why = e; setTimeout(function () { if (cur === job && pl.state === 'retry' && F.wire.on((job.sp || job.pl).id)) explain(job, e); }, 0);
     var pos = job.mode !== 'live' && started ? eng.time() || lastT : 0;
     eng.stop();
     pl.tries++;
-    var me = seq, live = job.mode === 'live', now = Date.now(), n = job.urls.length;
+    var me = seq, live = job.mode === 'live', now = Date.now(), n = job.urls.length, L = job.sp || job.pl;
     if (started) blame(job);
     if (live && started) { job.cuts = (job.cuts || []).filter(function (t) { return now - t < 12e4; }).concat(now); }
+    /* La TV no dice qué ha contestado el proveedor: al primer fallo se le pregunta y luego se sigue. Si da el vídeo, se espera a que cierre esa conexión: puede admitir solo una */
+    if (e && e.wire || started) F.trail.failed(L, null, how(e), e && e.wire ? e.message : '');
+    else if (F.trail.on() && !job.seen) { job.seen = 1; set('retry'); F.net.look(job.urls[job.ui], L, 4000).then(function (r) { job.reply = r; F.trail.failed(L, r, how(e), r.down ? r.why : ''); if (me === seq && cur === job) retryT = setTimeout(function () { if (me === seq && cur === job) on(); }, r.code >= 200 && r.code < 300 ? 1500 : 0); }); return; }
+    on();
+    function on() {
     if (live && !job.spare && F.store.set().backup !== 'off') {          /* primer fallo: se buscan otras copias del canal */
       set('retry'); pl.max = 5; F.src.copies(job.pl, job.item).then(function (l) { if (me === seq && cur === job) { job.spare = l; again(job, pos); } }); return;
     }
     again(job, pos);
+    }
   }
   function again(job, pos) {
     var live = job.mode === 'live', n = job.urls.length, was = job.urls[job.ui], more = live && job.spare && job.spare.length, max = more ? Math.max(2, n) : live ? Math.max(5, n + 1) : n > 1 ? 3 : 2;
@@ -261,12 +274,12 @@
   }
   /* Sigue con otra copia: el canal es el mismo para la guía y la lista; cambia de dónde sale el vídeo */
   function use(job, c) {
-    job.via = c.ch; job.sp = c.pl; job.urls = F.src.liveUrls(c.pl, c.ch); job.ua = c.ch.ua || F.src.ua(c.pl); job.cookie = c.ch.ck; job.ui = 0; job.cuts = []; pl.tries = 0; pl.fpsState = '';
+    delete job.seen; delete job.reply; job.via = c.ch; job.sp = c.pl; job.urls = F.src.liveUrls(c.pl, c.ch); job.ua = c.ch.ua || F.src.ua(c.pl); job.cookie = c.ch.ck; job.ui = 0; job.cuts = []; pl.tries = 0; pl.fpsState = '';
     F.ui.toast('Emisión alternativa: ' + c.ch.n + (c.pl.id !== job.pl.id ? ' (' + c.pl.name + ')' : ''));
   }
   pl.useCopy = function (c) { var job = cur; if (!job) return; clearTimers(); seq++; eng.stop(); if (c) use(job, c); else origin(job); job.t0 = 0; pl.err = ''; open(); };
   function origin(job) { delete job.via; delete job.sp; delete job.spare; job.cuts = []; job.urls = F.src.liveUrls(job.pl, job.item); job.ua = job.item.ua || F.src.ua(job.pl); job.cookie = job.item.ck; job.ui = 0; pl.tries = 0; pl.fpsState = ''; }
-  function begin(job) { cur = job; job.ui = 0; job.t0 = 0; pl.job = job; pl.mode = job.mode; pl.item = job.item; pl.tries = 0; pl.err = ''; pl.code = 0; lastT = job.start || 0; pl.aspect = null; pl.fpsState = ''; open(); F.emit('tune'); }
+  function begin(job) { bye('Se cambia de emisión'); cur = job; job.ui = 0; job.t0 = 0; pl.job = job; pl.mode = job.mode; pl.item = job.item; pl.tries = 0; pl.err = ''; pl.code = 0; lastT = job.start || 0; pl.aspect = null; pl.fpsState = ''; open(); F.emit('tune'); }
 
   pl.live = function (list, ch) {
     begin({ mode: 'live', pl: list, item: ch, name: ch.n, urls: F.src.liveUrls(list, ch), ua: ch.ua || F.src.ua(list), cookie: ch.ck });
@@ -277,10 +290,10 @@
   };
   pl.archive = function (list, ch, p, start) { begin({ mode: 'archive', pl: list, item: ch, prog: p, start: start || 0, name: ch.n, urls: F.src.archiveUrls(list, ch, p), ua: ch.ua || F.src.ua(list), cookie: ch.ck }); };
   pl.vod = function (list, v, start) { begin({ mode: 'vod', pl: list, item: v, name: v.title, urls: [v.url], ua: v.ua || F.src.ua(list), cookie: v.cookie, start: start || 0 }); };
-  pl.retry = function (auto) { if (cur) { if (!auto) cur.back = 0; if (cur.mode === 'live') origin(cur); pl.tries = 0; cur.ui = 0; cur.t0 = 0; open(); } };
+  pl.retry = function (auto) { if (cur) { delete cur.reply; if (!auto) cur.back = 0; if (cur.mode === 'live') origin(cur); pl.tries = 0; cur.ui = 0; cur.t0 = 0; open(); } };
   /* Al volver la red no se espera al siguiente intento */
   pl.online = function () { if (cur && cur.mode === 'live' && (pl.state === 'error' || pl.state === 'retry')) pl.retry(true); };
-  pl.stop = function () { F.media.stop(); seq++; clearTimers(); cur = null; pl.job = null; pl.mode = null; pl.item = null; if (eng) eng.stop(); set('idle'); };
+  pl.stop = function () { bye('Cerrado'); F.media.stop(); seq++; clearTimers(); cur = null; pl.job = null; pl.mode = null; pl.item = null; if (eng) eng.stop(); set('idle'); };
   pl.toggle = function () {
     if (pl.state === 'paused') { if (eng.resume()) set('playing'); }
     else if (pl.state === 'playing' || pl.state === 'buffering') { clearTimeout(watch); if (eng.pause()) set('paused'); }
@@ -310,7 +323,7 @@
     if (document.hidden) {
       if (!cur) return;
       parked = cur; if (cur.mode !== 'live') parked.start = pl.time();
-      F.emit('park'); seq++; clearTimers(); eng.stop(); pl.state = 'parked';
+      bye('La TV pasa a otra app: se suelta la conexión'); F.emit('park'); seq++; clearTimers(); eng.stop(); pl.state = 'parked';
     } else if (parked) { var j = parked; parked = null; if (cur === j) { pl.tries = 0; j.t0 = 0; open(); } }
   });
 })(window.F);

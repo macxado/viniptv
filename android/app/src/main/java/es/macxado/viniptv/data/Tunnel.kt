@@ -26,6 +26,8 @@ class WireDown(message: String) : NetError(message)
     fun turned(v: Boolean) = Wire(name, text, v)
     /** El servidor, para reconocerlo. Nunca las claves. */
     val server get() = runCatching { WgFile.read(text).peers[0].host }.getOrDefault("")
+    /** Huella corta del archivo, para reconocerlo en el registro sin decir nada de la clave. */
+    val mark get() = runCatching { WgFile.read(text).mark }.getOrDefault("")
     override fun toString() = "Wire($name)"
     companion object {
         /** Lee un archivo; si no vale, lanza IllegalArgumentException con el motivo. */
@@ -38,6 +40,7 @@ class WireDown(message: String) : NetError(message)
 /** Archivo de WireGuard (wg-quick), como lo dan los proveedores. La lectura sigue la de VesperTV (GPL-3.0). */
 class WgFile private constructor(private val key: String, private val addresses: List<String>, private val dns: List<String>, private val mtu: Int, val peers: List<Peer>) {
     class Peer(val key: String, val shared: String, val host: String, val port: Int, val allowed: List<String>, val alive: Int)
+    val mark get() = digest(key).take(4)
     override fun toString() = "WgFile"
     /** Lo que se le entrega al motor, con cada servidor ya buscado. */
     fun json(find: (String) -> String): String = buildJsonObject {
@@ -129,6 +132,8 @@ class Wires(private val store: Store, private val exe: File?, private val http: 
 
     /** Para quien abre sus propias conexiones (mpv): el puerto de un proxy en 127.0.0.1 que sale por el túnel de esa lista. Lo abre si hace falta; si no puede, lanza [WireDown]. */
     suspend fun proxy(id: String): Int? { val w = of(id)?.takeIf { it.on && exe != null } ?: return null; return runInterruptible(Dispatchers.IO) { way(w).t.proxy() } }
+    /** Cómo está ahora el túnel de una lista, para el registro. */
+    suspend fun look(id: String): String? { val t = of(id)?.takeIf { it.on }?.let { ways[it.text] }?.t ?: return null; return runInterruptible(Dispatchers.IO) { runCatching { t.told() }.getOrElse { "no contesta" } } }
     /** Sigue en uso, aunque ahora no pase nada por él (vídeo en pausa). */
     fun using(id: String) { of(id)?.let { ways[it.text] }?.t?.touch() }
 

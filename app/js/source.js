@@ -142,7 +142,7 @@
     src.kinds = { movie: d.movie, series: d.series };
     src.mem = {};
     if (techOf !== pl.id) src.loadTech(pl);
-    F.epg.reset(pl);
+    F.epg.reset(pl); F.note('Lista abierta: ' + (pl.type === 'm3u' ? 'M3U' : 'Xtream') + ', ' + F.trail.host(pl) + ', ' + F.trail.way(pl.id));
     F.emit('source');
   }
 

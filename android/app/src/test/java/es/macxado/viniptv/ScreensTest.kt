@@ -56,6 +56,7 @@ class LiveShots : Shots() {
     @Test fun guia() = shot("02-guia", demoModel(app)) { watch(); store.update { it.copy(timeline = true) } }
     @Test fun directoCristal() = shot("03-directo-cristal", demoModel(app), glass = true) { watch() }
     @Test fun guiaCristal() = shot("04-guia-cristal", demoModel(app), glass = true) { watch(); store.update { it.copy(timeline = true) } }
+    @Test fun avisoErrores() = shot("124-aviso-errores", demoModel(app)) { tellLog() }
     @Test fun sinCanal() = shot("05-sin-canal", demoModel(app))
     @Test fun favoritosVacio() = shot("06-favoritos-vacio", demoModel(app)) { gid = Source.FAV }
     @Test fun guia12h() = shot("17-guia-12h", demoModel(app)) { watch(); store.update { it.copy(timeline = true, h12 = true) } }

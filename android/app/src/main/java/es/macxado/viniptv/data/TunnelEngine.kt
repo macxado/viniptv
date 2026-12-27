@@ -76,6 +76,8 @@ class Tunnel(private val exe: File?, private val text: String, http: OkHttpClien
     /** El proxy del motor, para quien abre sus propias conexiones. */
     fun proxy(): Int = up().proxy
     fun touch() { used = now() }
+    fun told(): String { val r = run ?: return "sin conectar" + if (why.isEmpty()) "" else " ($why)"; val o = ask(r, "/status"); val h = num(o, "handshake"); if (h == 0L) return "sin conectar: su servidor no ha contestado"
+        return "conectado, su servidor contestó hace ${Trail.ago(System.currentTimeMillis() - h * 1000)}, ${num(o, "rx") / 1024} KB recibidos y ${num(o, "tx") / 1024} KB enviados" }
     /** Lleva dos minutos sin que nadie lo use. */
     fun idle(): Boolean { val r = run ?: return false; return now() - used > 120_000 && runCatching { num(ask(r, "/status"), "active") == 0L }.getOrDefault(true) }
     fun close() { val r = run ?: return; run = null; r.p.end() }

@@ -104,6 +104,10 @@ class Host(val dir: File) {
     val packageEnd = "-windows.exe"
     val cache get() = dir
     val metered get() = false
+    /** Aquí no se sabe qué red es; sí si hay una VPN en marcha, por el nombre de su adaptador. */
+    val link get() = ""
+    val vpn get() = runCatching { java.net.NetworkInterface.getNetworkInterfaces().asSequence().any { it.isUp && !it.isLoopback && VPN.containsMatchIn(it.displayName.orEmpty() + " " + it.name) && it.inetAddresses.hasMoreElements() } }.getOrDefault(false)
+    private companion object { val VPN = Regex("wireguard|wintun|proton|nordlynx|openvpn|tap-windows|mullvad|surfshark|expressvpn", RegexOption.IGNORE_CASE) }
     /** Motor de los túneles WireGuard (`android/tunel/`): va junto a mpv. En las pruebas, el de Linux. */
     val tunnel: File? = (System.getProperty("viniptv.tunel")?.let(::File) ?: System.getProperty("viniptv.mpv")?.let { File(it, "viniptv-wg.exe") })?.absoluteFile?.takeIf { it.exists() }
     /** Abrirse al encender el dispositivo: solo en Android TV. */

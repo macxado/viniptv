@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.17.2.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.17.2.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.17.2-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.17.3.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.17.3.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.17.3-windows.exe` |
 
 ## Características
 
@@ -29,7 +29,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Cambio rápido de lista pulsando el logo, con su nombre al lado si se quiere.
 - User-Agent general o distinto para cada lista.
 - Grupos a medida: ocultar varios a la vez, cambiarles el nombre y ordenarlos.
-- **WireGuard en cada lista:** con el archivo de tu proveedor de VPN, todo lo de esa lista va por el túnel y lo demás sigue por la conexión de siempre. En la TV, el archivo se envía desde el móvil.
+- **WireGuard en cada lista:** con el archivo de tu proveedor de VPN, todo lo de esa lista va por el túnel y lo demás sigue por la conexión de siempre. En la web eliges en qué dispositivos se usa. En la TV, el archivo se envía desde el móvil.
 - Favoritos, en el orden que se quiera, y canales recientes.
 - Fecha de caducidad y conexiones en uso de cada lista Xtream.
 
@@ -81,7 +81,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Perfiles con sus propios favoritos, recientes, progreso, grupos, vistas y aspecto. Con foto, que se pone desde la web de la cuenta. Vienen desactivados: se activan en Ajustes.
 - **Control parental:** un PIN para bloquear grupos, canales o los ajustes, y perfiles infantiles que solo ven los grupos elegidos.
 - Cuenta opcional, en un servidor propio, para tener lo mismo en todos los dispositivos.
-- Enviar errores a la cuenta, si lo activas: se ven en la web y se borran a las 2 semanas.
+- Registro de errores en tu cuenta, para saber si falla la VPN, el proveedor o la app. La app avisa antes y se puede desactivar; se borra a las 2 semanas.
 
 ### Aspecto
 

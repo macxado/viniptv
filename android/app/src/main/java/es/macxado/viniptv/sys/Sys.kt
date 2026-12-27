@@ -79,6 +79,11 @@ class Host(val app: Application) {
     val cache: File get() = app.cacheDir
     /** La red en uso cobra o limita los datos. */
     val metered get() = runCatching { app.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(false)
+    private val caps get() = runCatching { app.getSystemService(android.net.ConnectivityManager::class.java).run { getNetworkCapabilities(activeNetwork) } }.getOrNull()
+    /** La red en uso, para el registro de errores. */
+    val link get() = caps?.let { c -> listOf(android.net.NetworkCapabilities.TRANSPORT_WIFI to "Wi-Fi", android.net.NetworkCapabilities.TRANSPORT_ETHERNET to "cable", android.net.NetworkCapabilities.TRANSPORT_CELLULAR to "datos móviles").firstOrNull { c.hasTransport(it.first) }?.second }.orEmpty()
+    /** El dispositivo tiene en marcha una VPN propia (la app de Proton, por ejemplo) y esta app va por ella. */
+    val vpn get() = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
     /** Motor de los túneles WireGuard (`tunel/`). Nulo donde no existe. */
     val tunnel: File? = File(app.applicationInfo.nativeLibraryDir.orEmpty(), "libviniptv_wg.so").takeIf { it.canExecute() }
     /** Abrirse al encender el dispositivo. Nulo donde no existe. */

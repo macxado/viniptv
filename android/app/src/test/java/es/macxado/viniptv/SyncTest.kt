@@ -79,10 +79,15 @@ class SyncTest {
     @Test fun registro() { assumeTrue(conf.size == 3)
         val cookie = http.newCall(Request.Builder().url(conf[0] + "/entrar").header("Origin", conf[0]).post(FormBody.Builder().add("correo", conf[1]).add("clave", conf[2]).build()).build()).execute().use { it.header("Set-Cookie")!!.substringBefore(';') }
         fun web(q: String? = null) = http.newCall(Request.Builder().url(conf[0] + "/registro").header("Cookie", cookie).header("Origin", conf[0]).apply { if (q != null) post(FormBody.Builder().add("q", q).build()) }.build()).execute().use { it.body.string() }
-        val a = Box("ra"); a.link(cookie); until("A") { a.sync.at > 0 && a.pend == 0 }; Log.add("Antes de activarlo"); val b = Box("rb"); b.link(cookie); until("B") { b.sync.at > 0 && b.pend == 0 }; assertFalse("de serie no se envía nada", "Antes de activarlo" in web())
-        a.store.update { it.copy(sendLog = true) }; until("llega a B") { b.store.settings.sendLog }; Log.add("Fallo de prueba", RuntimeException("http://tv.ejemplo/live/ana/clave9/5.ts"))
-        var x = ""; until("en la web") { x = web(); "Fallo de prueba" in x }; assertTrue(BuildConfig.VERSION_NAME in x); assertFalse("clave9" in x)
+        val a = Box("ra"); a.link(cookie); until("A") { a.sync.at > 0 && a.pend == 0 }; assertTrue("viene encendido", a.store.settings.sendLog && a.sync.untold); Log.add("Antes de avisar"); val b = Box("rb"); b.link(cookie); until("B") { b.sync.at > 0 && b.pend == 0 }; Thread.sleep(400); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(8)); Thread.sleep(400)
+        assertFalse("sin avisar no se envía nada", "Antes de avisar" in web()); assertTrue("la web sabe que está encendido", "Dejar de enviar" in web())
+        a.store.update { it.copy(logTold = true) }; Log.note("Se abre algo"); Log.add("Fallo de prueba", RuntimeException("http://tv.ejemplo/live/ana/clave9/5.ts"))
+        var x = ""; until("en la web") { x = web(); "Fallo de prueba" in x }; assertTrue("con lo de justo antes", "Se abre algo" in x); assertTrue(BuildConfig.VERSION_NAME in x); assertFalse("clave9" in x)
         web("parar"); until("se apaga desde la web") { !a.store.settings.sendLog && !b.store.settings.sendLog }; web("borrar"); assertFalse("Fallo de prueba" in web())
+        // Quien lo desactivó sigue así: en un dispositivo nuevo y al actualizar uno que venía de la versión en que era al revés.
+        val c = Box("rc"); c.link(cookie); until("nuevo") { c.sync.at > 0 && c.pend == 0 }; assertFalse(c.store.settings.sendLog || c.sync.untold)
+        c.sync.rest(); Thread.sleep(400); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(300); val sh = c.store.load("sombra", Shadow.serializer())!!; c.store.save("sombra", Shadow.serializer(), sh.copy(m = sh.m + ("aj/sendLog" to Mark(0, 1)))); c.store.save("cuenta", Seat.serializer(), c.store.load("cuenta", Seat.serializer())!!.copy(v = 6)); c.store.update { it.copy(sendLog = true) }; Thread.sleep(400)
+        val d = Box("rd", c.dir); d.sync.wake(); until("al actualizar") { d.sync.at > 0 && !d.store.settings.sendLog }; assertFalse(d.sync.untold); assertEquals(0, d.sync.changed()); assertFalse("no se reactiva en los demás", a.store.settings.sendLog)
     }
     /** Equipos, ligas, avisos y la propia sección, por perfil. Lo que ya hubiera en dos dispositivos se suma, también al venir de una versión que no lo sincronizaba. */
     @Test fun futbol() { assumeTrue(conf.size == 3)

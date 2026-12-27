@@ -10,6 +10,7 @@ import es.macxado.viniptv.data.*
 import es.macxado.viniptv.sys.Host
 import es.macxado.viniptv.sys.IOS
 import es.macxado.viniptv.sys.PC
+import es.macxado.viniptv.ui.LOG_NOTICE
 import es.macxado.viniptv.ui.ViewArt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.List
@@ -96,6 +97,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val foot = Football(store, src, epg, net, bell)
     /** La app no está a la vista: nada de pedir datos. */
     var away by mutableStateOf(false)
+    val trail by lazy { Trail(src, net, wires, http, scope, { host.link }, { host.vpn }) { sync.telling } }
     val pb = Playback(host, store, http, scope)
     val dl = Downloads(host, store, src, http, scope, File(dir, "descargas"))
 
@@ -133,7 +135,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val zap get() = src.channels(gid)
 
     init {
-        pb.cast.route = wires::client; pb.cast.proxy = wires::proxy; pb.cast.using = wires::using; dl.route = wires::client; val moved = store.renamed; store.renamed = { a, b -> wires.rename(a, b); moved(a, b) }; tidyWires()
+        pb.trail = { trail }; pb.cast.route = wires::client; pb.cast.proxy = wires::proxy; pb.cast.using = wires::using; dl.route = wires::client; val moved = store.renamed; store.renamed = { a, b -> wires.rename(a, b); moved(a, b) }; tidyWires()
         pb.onWorked = { p, a -> val f = if (a.hls) "m3u8" else "ts"; src.worked(p, a.srv); if (p.xtream) store.playlist(p.id)?.let { if (it.okFmt != f || it.okSrv.ifEmpty { it.server } != a.srv) src.touch(it.copy(okFmt = f, okSrv = a.srv)) } }
         pb.findCopies = { p -> copies(p) }
         pb.onCopy = { p -> p.via?.let { say("Emisión alternativa: " + it.ch.n + if (it.list.id != p.list.id) " (${it.list.name})" else "") } }
@@ -217,7 +219,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
             try {
                 val old = src.open(p) { t -> scope.launch { if (busy != null) busy = t } }
                 busy = null; opened(); if (old) quietRefresh()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { busy = null; Log.add("Abrir lista", e); val why = e.message ?: "No se pudo conectar"; val was = src.playlist
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { busy = null; Log.add("Abrir lista " + trail.way(p.id), e); trail.failed(p, (e as? NetError)?.let { Reply(it.status.coerceAtLeast(0), why = if (it.status > 0) "" else it.message.orEmpty()) }, down = (e as? WireDown)?.message.orEmpty()); val why = e.message ?: "No se pudo conectar"; val was = src.playlist
                 // Con otra lista abierta, se sigue en ella y se dice qué ha pasado: si no, parecería que el botón no hace nada.
                 if (was == null || was.id == p.id) problem = why else { pend = null; store.update { it.copy(active = was.id) }; failed(p, why) } }
         }
@@ -229,6 +231,7 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val entering get() = if (busy == null) null else store.settings.active.takeIf { it != src.playlist?.id }
     private fun opened() {
         epg.reset(); gid = Source.ALL; val p = src.playlist ?: return
+        Log.note("Lista abierta: ${if (p.xtream) "Xtream" else "M3U"}, ${trail.host(p)}, ${trail.way(p.id)}")
         val c = store.settings.lastCh[ukey(p.id, store.settings.pid)]?.let { src.byKey[it] }?.takeIf(src::free)
         if (tab !in tabs) tab = first
         // Fuera de Directo no se empieza a reproducir: se ha cambiado de lista desde otra sección.
@@ -257,6 +260,8 @@ class AppModel(val host: Host, dir: File, http: OkHttpClient, net: Net = HttpNet
     val free get() = sheet == null && ask == null && !full && !pipMode && pages.isEmpty() && !choosing
     fun offer(r: Release) { sheet = Sheet("Versión ${r.v} disponible", listOf(Option(if (IOS) "Descargar" else "Descargar e instalar", main = true) { update.install() }, Option("Más tarde") { store.update { it.copy(upSeen = r.v, upAt = System.currentTimeMillis()) } }),
         "Versión instalada: ${BuildConfig.VERSION_NAME}" + if (r.size > 0) " · ${(r.size + 524_288) / 1_048_576} MB" else "", r.notes) }
+    /** «Enviar errores» viene encendido: se dice una vez en cada dispositivo. Hasta entonces no sale nada. */
+    fun tellLog() { sheet = Sheet("Envío de errores", listOf(Option("Entendido", main = true) { store.update { it.copy(logTold = true) } }, Option("No enviar") { store.update { it.copy(sendLog = false, logTold = true) }; say("No se enviarán errores") }), body = LOG_NOTICE) }
     private suspend fun quietRefresh() {
         val p = src.playlist ?: return; updating = true; tried = System.currentTimeMillis()
         try { src.refresh(p); epg.reset(); say("Lista actualizada") } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Actualización automática", e) } finally { updating = false }

@@ -59,7 +59,7 @@
       var only = !F.src.live.length;
       app.go(at === 'home' && F.store.set().home || at === 'settings' || at === 'search' || at === 'football' && F.store.set().football || (at === 'movie' || at === 'series') && F.src.kinds[at] ? at : F.store.set().home && !at ? 'home' : only ? (F.src.kinds.movie ? 'movie' : 'series') : 'tv', { fresh: true });
     }, function (e) {
-      app.loading(null); F.log('Abrir lista', e);
+      app.loading(null); F.log('Abrir lista ' + F.trail.way(p.id), e); if (!e.bad) F.trail.failed(p, e.status > 0 ? { code: e.status, ms: -1, type: '', why: '' } : { code: 0, ms: -1, why: e.message }, '', '');
       F.ui.choose('No se pudo abrir «' + p.name + '»', [
         { ic: 'refresh', n: 'Reintentar', act: app.start }, { ic: 'edit', n: 'Editar la lista', act: function () { F.pin.ask(F.pin.shutSettings() ? F.pin.SET : '@', '', function () { hist = ['settings']; cur = null; show('form', { type: p.type, pl: p }); }, app.start); } }, { ic: 'gear', n: 'Ir a Ajustes', act: function () { app.go('settings'); } }
       ], e.message + '.', function () { app.go('settings'); });

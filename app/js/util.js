@@ -2,7 +2,7 @@
 window.F = window.F || {};
 (function (F) {
   'use strict';
-  F.VERSION = '2.17.2';
+  F.VERSION = '2.17.3';
 
   F.el = function (tag, cls, text) {
     var e = document.createElement(tag);
@@ -93,17 +93,20 @@ window.F = window.F || {};
   F.on = function (ev, fn) { (subs[ev] = subs[ev] || []).push(fn); };
   F.emit = function (ev, a) { (subs[ev] || []).forEach(function (fn) { try { fn(a); } catch (e) { F.log('evento ' + ev, e); } }); };
 
-  var lines = [], count = 0;
-  F.log = function (what, e) {
+  var lines = [], count = 0, LOG = 200;
+  F.log = function (what, e) { put(what, e); };
+  /* Contexto, no un fallo: qué se abre, por dónde y cuándo. Solo sale de la TV si después falla algo, para saber qué pasaba justo antes */
+  F.note = function (what) { put(what, null, 1); };
+  function put(what, e, soft) {
     var m = e ? (e.name && e.name !== 'Error' ? e.name + ': ' : '') + (e.message || e) : '';
     /* Nunca se guardan credenciales en el registro. */
     var s = (what + (m ? ' — ' + m : '')).replace(/(username|password|api_key|apikey)=[^&\s]*/gi, '$1=…').replace(/\/(live|movie|series|timeshift)\/[^\/\s]+\/[^\/\s]+\//g, '/$1/…/…/').replace(/http:\/\/127\.0\.0\.1:\d+\/\S*/g, 'WireGuard').replace(/(https?:\/\/[^\/\s]+)\/[^\/\s]+\/[^\/\s]+\/(\d+)/g, '$1/…/…/$2');
-    lines.push({ n: ++count, t: Date.now(), s: s });
-    if (lines.length > 60) lines.shift();
+    lines.push({ n: ++count, t: Date.now(), s: s, soft: soft });
+    if (lines.length > LOG) lines.shift();
     if (window.console) console.log('[viniptv] ' + s);
-    if (F.logged) F.logged();
-  };
+    if (!soft && F.logged) F.logged();
+  }
   F.logLines = function () { return lines.map(function (x) { return F.time(x.t) + '  ' + x.s; }); };
-  /* Lo apuntado después de la línea [n]: es lo que falta por enviar a la cuenta (sync.js) */
-  F.logAfter = function (n) { return lines.filter(function (x) { return x.n > n; }); };
+  /* Lo apuntado después de la línea [n]: es lo que falta por enviar a la cuenta (sync.js). El contexto, solo el del cuarto de hora anterior a un fallo. Mismas cuentas que Log.after */
+  F.logAfter = function (n) { var hard = null, out = []; for (var i = lines.length - 1; i >= 0 && lines[i].n > n; i--) { var x = lines[i]; if (!x.soft) hard = x; if (hard && (!x.soft || hard.t - x.t < 9e5)) out.unshift(x); } return out; };
 })(window.F);

@@ -85,9 +85,11 @@
     if (!mine || !wire.on(mine.id)) return cb(u); wire.data(mine, u, F.src.ua(mine)).then(cb, function () { cb(''); });
   };
   /* Lo que ha contestado el servicio en lugar del servidor */
-  wire.error = function (x) { var t = ''; try { t = decodeURIComponent(x.getResponseHeader ? x.getResponseHeader('X-Wire') || '' : x.headers.get('X-Wire') || ''); } catch (e) {} if (!t) return null; var e = new Error(t); e.wire = true; e.status = 0; return e; };
+  wire.error = function (x) { var t = ''; try { t = decodeURIComponent(x.getResponseHeader ? x.getResponseHeader('X-Wire') || '' : x.headers.get('X-Wire') || ''); } catch (e) {} if (!t) return null; var e = new Error(t); e.wire = true; e.status = 0; try { e.cut = !!(x.getResponseHeader ? x.getResponseHeader('X-Wire-Cut') : x.headers.get('X-Wire-Cut')); } catch (y) {} return e; };
   /* Por qué no se ha podido reproducir, si ha sido cosa del túnel */
   wire.why = function (pl) { var w = pl && wire.of(pl.id), x = w && w.on && live[w.t]; if (!x || !x.id) return Promise.resolve(''); return ask('/tv/wire/ping', { ids: ids(), why: x.id }, 2500).then(function (r) { return r.why || ''; }, function () { return ''; }); };
+  /* Cómo está el túnel ahora, para el registro: {up, rx, tx, err} */
+  wire.see = function (pl) { var w = wire.of(pl.id), x = w && w.on && live[w.t]; if (!x || !x.id) return Promise.resolve(null); return ask('/tv/wire/ping', { ids: ids(), see: x.id }, 2500).then(function (r) { return r.see || null; }, function () { return null; }); };
   /* Abre el túnel y llega hasta el servidor de la lista. Devuelve los milisegundos que tarda */
   wire.test = function (w, pl) {
     var m = /^(https?):\/\/(?:[^@\/]*@)?([^\/:?#]+)(?::(\d+))?/i.exec(pl.type === 'm3u' ? pl.url : pl.server); if (!m) return Promise.reject(new Error('La dirección de la lista no es válida')); var had = !!live[w.t];

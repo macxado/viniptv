@@ -94,8 +94,8 @@ fun langName(c: String?): String { val x = c.orEmpty().lowercase().substringBefo
 
 /** Registro de errores para Ajustes. Nunca guarda credenciales. */
 object Log {
-    /** [n]: número de orden, para saber qué falta por enviar a la cuenta (`Sync`). */
-    class Line(val n: Long, val t: Long, val s: String)
+    /** [n]: número de orden, para saber qué falta por enviar a la cuenta (`Sync`). [soft]: contexto, no un fallo. */
+    class Line(val n: Long, val t: Long, val s: String, val soft: Boolean = false)
     private val lines = ArrayDeque<Line>(); private var count = 0L
     /** Se llama con cada línea nueva, desde cualquier hilo. */
     @Volatile var heard: (() -> Unit)? = null
@@ -105,14 +105,15 @@ object Log {
         Regex("(https?://[^/\\s]+)/[^/\\s]+/[^/\\s]+/(\\d+)") to "$1/…/…/$2",
     )
     fun clean(s: String) = HIDE.fold(s) { a, (r, w) -> r.replace(a, w) }
-    fun add(what: String, e: Throwable? = null) { synchronized(this) {
-        val s = clean(what + (e?.let { " — " + (it.message ?: it.javaClass.simpleName) } ?: ""))
-        lines.addFirst(Line(++count, System.currentTimeMillis(), s))
-        while (lines.size > 60) lines.removeLast()
-        android.util.Log.i("viniptv", s) }
-        heard?.invoke()
-    }
+    fun add(what: String, e: Throwable? = null) { put(what + (e?.let { " — " + (it.message ?: it.javaClass.simpleName) } ?: ""), false); heard?.invoke() }
+    /** Contexto: qué se abre, por dónde y cuándo. Solo sale del dispositivo si después falla algo, para saber qué pasaba justo antes. */
+    fun note(what: String) = put(what, true)
+    private fun put(what: String, soft: Boolean) { synchronized(this) {
+        val s = clean(what); lines.addFirst(Line(++count, System.currentTimeMillis(), s, soft))
+        while (lines.size > 200) lines.removeLast()
+        android.util.Log.i("viniptv", s) } }
     fun all() = synchronized(this) { lines.map { time(it.t) + "  " + it.s } }
-    /** Lo apuntado después de la línea [n], de más antiguo a más nuevo. */
-    fun after(n: Long) = synchronized(this) { lines.filter { it.n > n }.reversed() }
+    /** Lo apuntado después de la línea [n], de más antiguo a más nuevo. El contexto, solo el del cuarto de hora anterior a un fallo. */
+    fun after(n: Long): List<Line> = synchronized(this) { var hard: Line? = null; val out = ArrayList<Line>()
+        for (x in lines) { if (x.n <= n) break; if (!x.soft) hard = x; val h = hard ?: continue; if (!x.soft || h.t - x.t < 900_000) out += x }; out.reversed() }
 }

@@ -2,6 +2,24 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.17.3
+
+### Nuevo
+
+- WireGuard: en la web de tu cuenta, al editar una lista, eliges en qué dispositivos se usa.
+
+### Cambios
+
+- Envío de errores: viene activado para poder arreglar lo que falle. La app te avisa antes y puedes desactivarlo en Ajustes › Acerca de.
+- Registro de errores: dice si el fallo es de la VPN, del proveedor o de la app, y si la lista ya está en uso.
+- Android: la ventana flotante al salir viene desactivada. Actívala en Ajustes › Reproducción.
+
+### Arreglado
+
+- Samsung: algunas listas M3U con WireGuard daban «HTTP 502» y no se abrían.
+- Samsung: si falla una lista con WireGuard, ahora se dice el motivo real.
+- Android: si salías mientras cargaba la lista, un canal podía abrirse en segundo plano y ocupar la conexión.
+
 ## 2.17.2
 
 ### Arreglado

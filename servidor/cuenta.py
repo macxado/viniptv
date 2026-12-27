@@ -130,7 +130,7 @@ class Freno:
         with self.l: self.m.pop(k, None)
 fallos, altas, envios = Freno(8), Freno(30), Freno(120)
 
-# ---- Registro de errores: solo de quien activa «Enviar errores» en la app. Cifrado, por cuenta, y se borra solo a las dos semanas.
+# ---- Registro de errores: de quien no ha desactivado «Enviar errores» en la app, que viene encendido y lo avisa antes de enviar nada. Cifrado, por cuenta, y se borra solo a las dos semanas.
 TAPA = [(re.compile(a, re.I), b) for a, b in ((r'(username|password|api_key|apikey|token|privatekey|presharedkey)(\s*[=:]\s*)[^&\s]+', r'\1\2…'), (r'/(live|movie|series|timeshift)/[^/\s]+/[^/\s]+/', r'/\1/…/…/'), (r'(https?://)[^/\s@]+@', r'\1…@'), (r'(https?://[^/\s]+)/[^/\s]+/[^/\s]+/(\d+)', r'\1/…/…/\2'))]
 def caduca(c): c.execute('delete from registro where t<?', (now() - DIAS_REG * DIA,))
 def apunta(c, a, o):
@@ -154,15 +154,45 @@ def barre():
         time.sleep(3600)
 
 # ---- Sincronización
-def aplicar(c, u, cambios, ahora):
-    """Guarda lo que sea más nuevo que lo que hay. La hora del aparato se corrige con la del servidor."""
+def via(c, u, i):
+    """En qué dispositivos se usa el WireGuard de una lista, si se ha elegido en la web: {id del aparato: 1 si está desactivado}. Quien no sale sigue lo que diga «wg/<lista>».
+    Va cifrado como «via/<lista>» y nunca sale de aquí: a cada aparato se le manda su «wg/<lista>» ya con lo suyo. Así vale para todas las versiones de las apps."""
+    x = c.execute('select b from cifrado where usuario=? and h=?', (u, bd.h(u, 'via/' + i))).fetchone(); return (x and bd.dec(u, x['b'])[1]) or {}
+def propio(c, u, l, a):
+    """Lo que recibe el aparato [a]."""
+    o = []
+    for x in l:
+        k, v = x['k'], x['v']
+        if k.startswith('via/'): continue
+        if k.startswith('wg/') and isinstance(v, dict):
+            m = via(c, u, k[3:])
+            if str(a) in m: x = {**x, 'v': con_off(v, m[str(a)])}
+        o.append(x)
+    return o
+def con_off(v, off): return {**{k: z for k, z in v.items() if k != 'off'}, **({'off': 1} if off else {})}
+def muda(c, u, viejos, a):
+    """El mismo equipo con otro id, tras reinstalar: conserva en qué listas usa WireGuard."""
+    viejos = {str(i) for i in viejos}
+    if not viejos: return
+    l = {x['k']: x['v'] for x in leer(c, u, 0)[1] if x['k'].startswith(('via/', 'wg/')) and x['v']}; ms = int(time.time() * 1000)
+    for k, m in l.items():
+        if k.startswith('via/') and viejos & set(m) and 'wg/' + k[4:] in l:
+            n = {i: z for i, z in m.items() if i not in viejos}; n.setdefault(str(a), next(m[i] for i in m if i in viejos)); aplicar(c, u, [{'k': k, 'v': n, 't': ms}, {'k': 'wg/' + k[4:], 'v': l['wg/' + k[4:]], 't': ms}], None)
+def aplicar(c, u, cambios, ahora, a=None):
+    """Guarda lo que sea más nuevo que lo que hay. La hora del aparato se corrige con la del servidor. [a]: el aparato que lo manda; nada, si es la web."""
     ms = int(time.time() * 1000); d = ms - ahora if isinstance(ahora, int) and abs(ms - ahora) > 5000 else 0; rev = c.execute('select rev from usuario where id=?', (u,)).fetchone()[0]; r0 = rev
     n = c.execute('select count(*) from cifrado where usuario=?', (u,)).fetchone()[0]; fuera = []
     for x in cambios:
         k, v, t = x.get('k'), x.get('v'), x.get('t')
         if not isinstance(k, str) or not 0 < len(k) <= 600 or not isinstance(t, int): raise ValueError('cambio no válido')
-        t = min(max(t + d, 0), ms); h = bd.h(u, k); old = c.execute('select t from cifrado where usuario=? and h=?', (u, h)).fetchone()
+        if a and k.startswith('via/'): continue
+        t = min(max(t + d, 0), ms); h = bd.h(u, k); old = c.execute('select t, b from cifrado where usuario=? and h=?', (u, h)).fetchone()
         if old and old['t'] >= t: continue
+        if k.startswith('wg/') and (m := via(c, u, k[3:])):
+            if v is None: fuera.append({'k': 'via/' + k[3:], 'v': None, 't': ms})
+            elif a and str(a) in m and isinstance(v, dict):      # con WireGuard elegido por dispositivo, activarlo o desactivarlo en uno no cambia los demás
+                off = int(bool(v.get('off'))); viejo = old and bd.dec(u, old['b'])[1]; v = con_off(v, isinstance(viejo, dict) and viejo.get('off'))
+                if m[str(a)] != off: fuera.append({'k': 'via/' + k[3:], 'v': {**m, str(a): off}, 't': ms})
         b = bd.enc(u, k, v)
         if len(b) > MAX_VAL: raise ValueError('dato demasiado grande')
         if not old:
@@ -180,9 +210,9 @@ def leer(c, u, desde):
 
 # ---- Listas dadas de alta en la web. El servidor nunca se conecta a ellas: las comprueba la app.
 def listas(c, u):
-    """Con «wg», su WireGuard, si lo tiene: va en un dato aparte, «wg/<lista>»."""
-    l = leer(c, u, 0)[1]; w = {x['k'][3:]: x['v'] for x in l if x['k'].startswith('wg/') and isinstance(x['v'], dict)}
-    return [{**x['v'], 'id': x['k'][6:], 'wg': w.get(x['k'][6:])} for x in l if x['k'].startswith('lista/') and isinstance(x['v'], dict)]
+    """Con «wg», su WireGuard, si lo tiene: va en un dato aparte, «wg/<lista>». Con «via», en qué dispositivos."""
+    l = leer(c, u, 0)[1]; w = {x['k'][3:]: x['v'] for x in l if x['k'].startswith('wg/') and isinstance(x['v'], dict)}; m = {x['k'][4:]: x['v'] for x in l if x['k'].startswith('via/') and x['v']}
+    return [{**x['v'], 'id': x['k'][6:], 'wg': w.get(x['k'][6:]), 'via': m.get(x['k'][6:], {})} for x in l if x['k'].startswith('lista/') and isinstance(x['v'], dict)]
 def wireguard(nombre, texto):
     """Comprueba un archivo de WireGuard con las reglas de la app (WgFile en Tunnel.kt). Devuelve (dato, problema)."""
     def clave(s):
@@ -364,6 +394,7 @@ VOLVER = '<a class="b" href="viniptv://abrir">Volver a VINIPTV</a>'
 def p_enlazar(correo, cod='', en=None, e='', app=False):
     if en: return pagina('Conectar', f'<h1>¿Conectar «{esc(en["nombre"])}»?</h1><p>Tendrá acceso a los datos de tu cuenta, {esc(correo)}. Comprueba que el código coincide con el de la pantalla.</p><div class="c">{esc(cod)}</div><form method="post" action="/enlazar"><input type="hidden" name="c" value="{esc(cod)}">{VUELVE if app else ""}<button name="ok" value="1">Conectar</button><button class="s" name="ok" value="0" style="margin-top:10px">No lo reconozco</button></form>')
     return pagina('Conectar', f'<h1>Conectar un dispositivo</h1><p>Escribe el código que aparece en la app.</p>{aviso(e)}<form method="get" action="/enlazar"><label for="c">Código</label><input id="c" name="c" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" required value="{esc(cod)}"><button>Seguir</button></form>')
+def usa_wg(x, a): return bool(x.get('wg')) and not x['via'].get(str(a), x['wg'].get('off'))
 def p_lista(f=None, e='', app=False, nueva=False, x=None):
     """Alta de una lista o, con [x], sus cambios. Cada tipo es una dirección; el script solo sirve para elegir el archivo de WireGuard."""
     f = f or {}; m = f.get('t') == 'm3u'; ap = '&a=1' if app else ''
@@ -373,7 +404,7 @@ def p_lista(f=None, e='', app=False, nueva=False, x=None):
     hay = 'Guardada. Escribe otra para cambiarla' if x else ''
     datos = campo('url', 'Dirección de la lista', hay or 'http://…/lista.m3u', req=not x) if m else campo('servidor', 'Servidor', 'http://servidor:puerto') + campo('usuario', 'Usuario') + campo('clave', 'Contraseña', hay, req=not x)
     w = x and x.get('wg'); casilla = lambda n, t, si=False: f'<label style="display:flex;align-items:center;gap:12px;min-height:44px;margin:6px 0 0;font-size:16px;color:#efe9df"><input type="checkbox" name="{n}" value="1"{" checked" if si else ""} style="width:22px;height:22px;accent-color:#efe9df">{t}</label>'
-    wg = f'<h2>WireGuard</h2><p>Opcional. Para que esta lista vaya por tu VPN.</p>' + (f'<p style="color:#efe9df;overflow-wrap:anywhere">Guardado: {esc(w["n"])}</p>' + casilla('wgsi', 'Usarlo en esta lista', not w.get('off')) + casilla('wgno', 'Quitar WireGuard') if w else '') + f'<div id="wg-b" hidden><div class="b s fi" style="margin-top:14px"><span id="wg-t" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 18px">{"Cambiar el archivo" if w else "Elegir archivo .conf"}</span><input id="wg-f" type="file" aria-label="Archivo de WireGuard"></div></div><input type="hidden" id="wg-n" name="wgn"><label for="wg">O pega aquí su contenido</label><textarea id="wg" name="wg" rows="4" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="20000" placeholder="[Interface]…"></textarea><p class="y">Llega a todos tus dispositivos. Funciona desde la versión 2.16.0 de las apps. Si dos lo usan a la vez, se cortan: en ese caso, pon en cada uno su propio archivo desde la app.</p>'
+    wg = f'<h2>WireGuard</h2><p>Opcional. Para que esta lista vaya por tu VPN.</p>' + (f'<p style="color:#efe9df;overflow-wrap:anywhere">Guardado: {esc(w["n"])}</p>' + (('<fieldset><legend>Usarlo en</legend>' + ''.join(f'<input type="hidden" name="wv{a["id"]}" value="1">' + casilla(f'wa{a["id"]}', f'<span style="overflow-wrap:anywhere">{esc(a["nombre"])}<small style="display:block;color:#928b7f">{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></span>', usa_wg(x, a['id'])) for a in x['ap']) + casilla('wgsi', 'Los que conectes más adelante', not w.get('off')) + '</fieldset>') if x['ap'] else casilla('wgsi', 'Usarlo en esta lista', not w.get('off'))) + casilla('wgno', 'Quitar WireGuard de la lista') if w else '') + f'<div id="wg-b" hidden><div class="b s fi" style="margin-top:14px"><span id="wg-t" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 18px">{"Cambiar el archivo" if w else "Elegir archivo .conf"}</span><input id="wg-f" type="file" aria-label="Archivo de WireGuard"></div></div><input type="hidden" id="wg-n" name="wgn"><label for="wg">O pega aquí su contenido</label><textarea id="wg" name="wg" rows="4" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="20000" placeholder="[Interface]…"></textarea><p class="y">Llega a todos tus dispositivos. Funciona desde la versión 2.16.0 de las apps. Si dos lo usan a la vez, se cortan: ' + ('actívalo solo en uno o pon' if w and x['ap'] else 'en ese caso, pon') + ' en cada uno su propio archivo desde la app. El que ya tenga uno propio se cambia allí.</p>'
     if x: return pagina('Editar lista', f'<h1>Editar lista</h1><p>Los cambios llegan solos a tus dispositivos.</p>{aviso(e)}<form method="post" action="/lista" style="margin-top:8px"><input type="hidden" name="id" value="{esc(x["id"])}">{campo("nombre", "Nombre (opcional)", "Mi lista", req=False)}{datos}{agente}{wg}<button>Guardar</button></form><a class="b s" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" style="margin-top:10px">Quitar la lista</a><a class="b s" href="/" style="margin-top:10px">Cancelar</a><script>{JSW}</script>')
     return pagina('Añadir lista', f'<h1>{"Añade tu lista" if nueva else "Añadir una lista"}</h1><p>{"El dispositivo ya está conectado, pero tu cuenta aún no tiene listas. " if nueva else ""}Escribe los datos de tu proveedor. La verás en todos tus dispositivos.</p>{aviso(e)}<nav class="t"><a href="/lista?t=xtream{ap}"{"" if m else " aria-current=page"}>Xtream Codes</a><a href="/lista?t=m3u{ap}"{" aria-current=page" if m else ""}>Lista M3U</a></nav><form method="post" action="/lista" style="margin-top:8px"><input type="hidden" name="t" value="{"m3u" if m else "xtream"}">{VUELVE if app else ""}{campo("nombre", "Nombre (opcional)", "Mi lista", req=False)}{datos}{agente}{wg}<button>Añadir lista</button></form><script>{JSW}</script>' + (f'<a class="b s" href="viniptv://abrir" style="margin-top:10px">Ahora no, volver a VINIPTV</a>' if app else '<a class="b s" href="/" style="margin-top:10px">Ahora no</a>'))
 VUELVE = '<input type="hidden" name="a" value="1">'   # se ha abierto desde la app del móvil: al terminar se ofrece volver a ella
@@ -409,29 +440,31 @@ def p_registro(l, si):
     for t, n, ti, v, s in l: por.setdefault((n, ti), []).append((t, v, s))
     cu = ''.join(f'<section class="rg"><h2>{esc(n)}</h2><p class="y">{TIPOS.get(ti, "Otro")}, versión {esc(z[0][1] or "desconocida")}</p><ul>' + ''.join(f'<li><small>{cuando(t)}</small><div>{esc(s)}</div></li>' for t, v, s in z) + '</ul></section>' for (n, ti), z in por.items())
     bo = lambda q, t: f'<form method="post" action="/registro"><button class="s" name="q" value="{q}" style="margin-top:10px">{t}</button></form>'
-    return pagina('Registro de errores', '<style>.rg{margin-top:36px}.rg li{display:block;padding:12px 0}.rg small{display:block}.rg li div{overflow-wrap:anywhere;font-size:15px}</style><h1>Registro de errores</h1><p>Lo que ha fallado en tus dispositivos. Cada línea se borra a las 2 semanas.</p>' + ('' if si else '<p>El envío está desactivado. Actívalo en la app, en Ajustes, Acerca de.</p>')
+    return pagina('Registro de errores', '<style>.rg{margin-top:36px}.rg li{display:block;padding:12px 0}.rg small{display:block}.rg li div{overflow-wrap:anywhere;font-size:15px}</style><h1>Registro de errores</h1><p>Lo que ha fallado en tus dispositivos y cómo se conectaban tus listas, sin usuarios ni contraseñas. También lo puede ver quien administra VINIPTV, para arreglarlo. Cada línea se borra a las 2 semanas.</p>' + ('' if si else '<p>El envío está desactivado. Actívalo en la app, en Ajustes, Acerca de.</p>')
         + (cu or ('<p>Todavía no hay nada.</p>' if si else '')) + '<div style="margin-top:32px">' + (bo('borrar', 'Borrar el registro') if l else '') + (bo('parar', 'Dejar de enviar errores') if si else '') + '<a class="b s" href="/" style="margin-top:10px">Volver a la cuenta</a></div>')
 def p_quitar_perfil(p):
     return pagina('Eliminar perfil', f'<h1>¿Eliminar el perfil?</h1><p style="color:#efe9df;overflow-wrap:anywhere">{esc(p["n"])}</p><p>Se borrarán sus favoritos, su progreso y su foto en todos tus dispositivos. No se puede deshacer.</p><form method="post" action="/quitar-perfil"><button name="id" value="{esc(p["id"])}">Eliminar el perfil</button></form><a class="b s" href="/" style="margin-top:10px">Cancelar</a>')
+def por_wg(x, ap):
+    n = sum(usa_wg(x, a['id']) for a in ap); return '' if not (n if ap else usa_wg(x, 0)) else ', por WireGuard' + (f' en {n} de {len(ap)} dispositivos' if n < len(ap) else '')
 def p_cuenta(u, ap, e='', k='', us=(), inv='', ls=(), ps=(), hay=(), reg=0):
     reg = '<section class="z"><h2>Registro de errores</h2><p>' + (f'{reg} {"línea" if reg == 1 else "líneas"} de las últimas 2 semanas.' if reg else 'Nada en las últimas 2 semanas.') + '</p><a class="b s" href="/registro">Ver el registro</a></section>' if reg or 'sendLog' in hay else ''
     cla = ' y '.join(', '.join(n for k, n, *_ in APIS if k in hay).rsplit(', ', 1)); cla = f'<h2>Claves de API</h2><p>{"Guardadas: " + cla + "." if cla else "Opcionales. Añaden imágenes, reparto, notas y subtítulos a las películas y series."}</p><a class="b s" href="/claves">{"Cambiar las claves" if cla else "Añadir claves"}</a>'
     pin = '<section class="z"><h2>Control parental</h2><p>Hay un PIN puesto. Si lo has olvidado, quítalo aquí.</p><a class="b s" href="/quitar-pin">Quitar el PIN</a></section>' if 'pin' in hay else ''
     per = '<h2>Perfiles</h2>' + ('<ul class="pf">' + ''.join(f'<li><a class="p" href="/perfil?id={urllib.parse.quote(p["id"], safe="")}">{cara(p)}<span>{esc(p["n"])}</span></a></li>' for p in ps) + '</ul>' + ('<a class="b s" href="/perfil">Añadir un perfil</a>' if len(ps) < MAX_PERF else '') if ps else '<p>Conecta un dispositivo y aquí verás los perfiles de la app.</p>')
-    lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><a class="p" href="/lista?id={urllib.parse.quote(x["id"], safe="")}"><span>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}{", por WireGuard" if x.get("wg") and not x["wg"].get("off") else ""}</small></span></a><a class="b s x" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" aria-label="Quitar la lista {esc(x.get("name") or "")}">{X}</a></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añade la de tu proveedor y la verás en todos tus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
+    lis = '<h2>Listas</h2>' + ('<ul>' + ''.join(f'<li><a class="p" href="/lista?id={urllib.parse.quote(x["id"], safe="")}"><span>{esc(x.get("name") or "Lista")}<small>{"Lista M3U" if x.get("type") == "m3u" else "Xtream Codes"}{por_wg(x, ap)}</small></span></a><a class="b s x" href="/quitar-lista?id={urllib.parse.quote(x["id"], safe="")}" aria-label="Quitar la lista {esc(x.get("name") or "")}">{X}</a></li>' for x in ls) + '</ul>' if ls else '<p>Ninguna. Añade la de tu proveedor y la verás en todos tus dispositivos.</p>') + f'<a class="b{" s" if ls else ""}" href="/lista">Añadir una lista</a>'
     l = ''.join(f'<li><div>{esc(a["nombre"])}<small>{TIPOS.get(a["tipo"], "Otro")}, visto {hace(a["visto"])}</small></div><form method="post" action="/quitar"><button class="s" name="id" value="{a["id"]}">Quitar</button></form></li>' for a in ap)
     adm = '' if not u['admin'] else '<div class="col"><section class="z"><h2>Invitar</h2><p>Genera un enlace de un solo uso, válido 7 días. También permite restablecer la contraseña.</p><form method="post" action="/invitar" style="margin-top:8px"><label for="i">Correo</label><input id="i" name="correo" type="email" autocomplete="off" required><button class="s">Crear enlace</button></form><ul style="margin-top:20px">' + ''.join(persona(u, x) for x in us) + '</ul></section></div>'
     sal = '<form class="sal" method="post" action="/salir"><button class="s">Cerrar sesión en este navegador</button></form>'      # arriba en el ordenador, al final en el móvil: el CSS enseña uno
     return pagina('Cuenta', f'<div class="tit"><div><h1>Cuenta</h1><p>{esc(u["correo"])}</p></div>{sal}</div>{aviso(e, k)}{inv}<div class="re"><div class="col"><section class="z">{lis}</section><section class="z">{per}</section>{pin}<section class="z">{cla}</section></div><div class="col"><section class="z"><h2>Dispositivos conectados</h2>' + (f'<ul>{l}</ul>' if l else '<p>Ninguno. Conéctalos en la app, en Ajustes, Cuenta.</p>') + f'<a class="b" href="/enlazar">Conectar un dispositivo</a></section>{reg}</div>{adm}<div class="col">{sal}<section class="z"><h2>Eliminar la cuenta</h2><p>Borra del servidor tus listas, perfiles, favoritos y progreso. En tus dispositivos no se borra nada: solo dejan de sincronizarse.</p><form method="post" action="/eliminar" style="margin-top:8px"><label for="x">Escribe tu correo para confirmar</label><input id="x" name="correo" type="email" autocomplete="off" required><button class="s">Eliminar mi cuenta</button></form></section></div></div>', True, cl='an')
 
 # ---- Privacidad (RGPD, artículos 12 a 14). Dice lo que hace este código: si cambia qué se guarda, cuánto tiempo o con quién se habla, cambia también esto y el resumen de las apps (F.PRIV en settings.js y PRIVACY en SettingsUi.kt).
-ACTUALIZADO = '26 de diciembre de 2026'
+ACTUALIZADO = '27 de diciembre de 2026'
 def p_privacidad(yo):
     escribe = f'escribe a <a href="mailto:{esc(CONT)}">{esc(CONT)}</a>' if CONT else 'escribe a quien te invitó'
     return pagina('Privacidad', '<h1>Privacidad</h1><p>Solo se guarda lo necesario para sincronizar tus dispositivos. Sin cuenta, todo se queda en el tuyo.</p><div class="tx">' + ''.join(f'<section><h2>{t}</h2><p>{x}</p></section>' for t, x in (
-        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos, tu progreso y, si usas Fútbol, tus equipos, tus ligas y tus avisos. Si los pones, también tus claves de API, el PIN del control parental y los archivos de WireGuard de tus listas, que llevan tu clave. Y, solo si activas «Enviar errores», lo que falla en tus dispositivos, sin usuarios ni contraseñas. Por seguridad, también la dirección IP de las visitas recientes.'),
-        ('Para qué', 'Para darte el servicio y proteger el servidor (artículos 6.1.b y 6.1.f del RGPD). El registro de errores, para arreglar fallos y con tu permiso (6.1.a), que puedes retirar cuando quieras. Sin publicidad, sin seguimiento y sin vender nada.'),
-        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos, progreso, preferencias de Fútbol, claves de API, PIN, archivos de WireGuard y registro de errores se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
+        ('Qué se guarda', 'Tu correo, tus dispositivos, tus listas con su usuario y contraseña, tus perfiles, tus favoritos, tu progreso y, si usas Fútbol, tus equipos, tus ligas y tus avisos. Si los pones, también tus claves de API, el PIN del control parental y los archivos de WireGuard de tus listas, que llevan tu clave, y en qué dispositivos los usas. Y, si algo falla, el registro de errores: qué ha pasado, en qué dispositivo, su tipo de red, el servidor de tu lista y el de tu VPN, qué contesta tu proveedor y cómo está tu cuenta con él (si está activa, cuándo caduca y cuántas conexiones usa), sin usuarios ni contraseñas. Por seguridad, también la dirección IP de las visitas recientes.'),
+        ('Para qué', 'Para darte el servicio y proteger el servidor (artículos 6.1.b y 6.1.f del RGPD). El registro de errores, para encontrar y arreglar fallos (6.1.f): la app te avisa antes de enviar nada y puedes desactivarlo cuando quieras en Ajustes, Acerca de, o en la web de tu cuenta. Sin publicidad, sin seguimiento y sin vender nada.'),
+        ('Cómo se protege', 'Todo viaja cifrado. Tus listas, perfiles, favoritos, progreso, preferencias de Fútbol, claves de API, PIN, WireGuard y registro de errores se guardan cifrados (AES-256); tu correo y el nombre de tus dispositivos, no. Quien administra el servidor tiene la clave.'),
         ('Quién más interviene', 'Tu proveedor de IPTV y GitHub, para las actualizaciones, reciben tu dirección IP. ' + ('Google, solo si entras con tu cuenta de Google, y YouTube, si abres un tráiler. ' if GID else 'YouTube, solo si abres un tráiler. ') + 'TMDB, OMDb y OpenSubtitles, solo si pones sus claves: reciben tu dirección IP y el título de lo que abres, nunca tu lista. ESPN, solo si usas Fútbol: recibe tu dirección IP, el día que miras, los equipos y jugadores que abres o sigues y lo que buscas. Wikimedia, solo si abres la ficha de un club o de un jugador, o buscas uno: recibe tu dirección IP y qué fotos se piden. ' + (f'Las copias de seguridad se guardan {esc(COPIAS)}. ' if COPIAS else '') + 'Algunos pueden tratar datos fuera de la Unión Europea.'),
         ('Cuánto tiempo', 'Hasta que elimines tu cuenta. El registro de errores, 2 semanas. Las copias de seguridad tardan algo más en caducar. Solo se usan cookies para iniciar sesión.'),
         ('Tus derechos', f'Puedes ver, corregir, borrar o llevarte tus datos, y limitar su uso u oponerte: {escribe}. La cuenta la eliminas tú en <a href="/">Cuenta</a>. También puedes reclamar ante la <a href="https://www.aepd.es" rel="noopener">Agencia Española de Protección de Datos</a>.'),
@@ -522,7 +555,7 @@ class W(BaseHTTPRequestHandler):
             if p == '/quitar-lista': x = next((x for x in listas(c, yo['id']) if x['id'] == q.get('id')), None); return self.out(200, p_quitar_lista(x)) if x else self.ir('/')
             if p == '/lista' and q.get('id'):
                 x = next((x for x in listas(c, yo['id']) if x['id'] == q['id']), None)
-                return self.lista(200, {'t': x.get('type'), 'servidor': x.get('server', ''), 'usuario': x.get('user', ''), 'nombre': x.get('name', ''), **ua_de(x)}, x=x) if x else self.ir('/')
+                return self.lista(200, {'t': x.get('type'), 'servidor': x.get('server', ''), 'usuario': x.get('user', ''), 'nombre': x.get('name', ''), **ua_de(x)}, x={**x, 'ap': self.aparatos(c, yo)}) if x else self.ir('/')
             if p == '/lista': return self.lista(200, {'t': q.get('t')}, app=q.get('a') == '1', nueva=q.get('n') == '1')
             cod = codigo(q.get('c')); en = c.execute('select * from enlace where codigo=? and caduca>? and usuario is null', (cod, now())).fetchone() if cod else None
             if q.get('c') and not en: fallos.suma('c' + str(yo['id']))
@@ -535,7 +568,8 @@ class W(BaseHTTPRequestHandler):
         x = c.execute('select id from usuario where correo=?', (m,)).fetchone()
         if x: return x['id'] if x['id'] != yo['id'] else None
         return 0 if c.execute('select 1 from invitacion where correo=?', (m,)).fetchone() else None
-    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall(), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']), perfiles(c, yo['id']), comunes(c, yo['id']), c.execute('select count(*) from registro where usuario=? and t>=?', (yo['id'], now() - DIAS_REG * DIA)).fetchone()[0])
+    def aparatos(self, c, yo): return c.execute('select * from aparato where usuario=? order by visto desc', (yo['id'],)).fetchall()
+    def cuenta(self, c, yo, e='', k='', inv=''): return p_cuenta(yo, self.aparatos(c, yo), e, k, c.execute('select id, correo, admin from usuario union all select 0, correo, admin from invitacion where caduca>? and correo not in (select correo from usuario) order by correo', (now(),)).fetchall() if yo['admin'] else (), inv, listas(c, yo['id']), perfiles(c, yo['id']), comunes(c, yo['id']), c.execute('select count(*) from registro where usuario=? and t>=?', (yo['id'], now() - DIAS_REG * DIA)).fetchone()[0])
 
     def post(self, u):
         p = u.path; raw = self.cuerpo()
@@ -614,12 +648,16 @@ class W(BaseHTTPRequestHandler):
                 if v and f.get('wg', '').strip() and not f.get('wgno'): w, e = wireguard(f.get('wgn', ''), f['wg']); v = v if w else None
                 if v and any(all(z.get(k) == v.get(k) for k in ('type', 'server', 'user', 'pass', 'url')) for z in ls if z is not x): v, e = None, 'Esta lista ya está en la cuenta.'
                 if v and not x and len(ls) >= 30: v, e = None, 'La cuenta ya tiene demasiadas listas.'
-                if not v: return self.lista(400, {**f, 't': x.get('type') if x else f.get('t')}, e, app=app, x=x)
+                if not v: return self.lista(400, {**f, 't': x.get('type') if x else f.get('t')}, e, app=app, x=x and {**x, 'ap': self.aparatos(c, yo)})
                 # Primero el WireGuard: el dispositivo no debe abrir la lista por la conexión normal ni un momento.
                 i = x['id'] if x else nuevo_id('p'); hay = x and x['wg']; ms = int(time.time() * 1000); ch = []
                 if x and f.get('wgno'): ch = [{'k': 'wg/' + i, 'v': None, 't': ms}] if hay else []
-                elif w: ch = [{'k': 'wg/' + i, 'v': {**w, **({'off': 1} if hay and not f.get('wgsi') else {})}, 't': ms}]
-                elif hay and bool(f.get('wgsi')) == bool(hay.get('off')): ch = [{'k': 'wg/' + i, 'v': {'n': hay['n'], 't': hay['t'], **({} if f.get('wgsi') else {'off': 1})}, 't': ms}]
+                elif w or hay:
+                    off = int(bool(hay and not f.get('wgsi'))); y = con_off(w or hay, off); m = viejo = x['via'] if x else {}; ids = [str(a['id']) for a in self.aparatos(c, yo)]
+                    elige = {j: int(not f.get('wa' + j)) for j in ids if f.get('wv' + j)} if hay else {}      # solo los que se veían en la página
+                    if elige: m = {j: z for j, z in m.items() if j in ids and j not in elige}; m.update({} if not m and set(elige.values()) == {off} else elige)      # iguales todos, no hace falta apuntar ninguno
+                    if m != viejo: ch.append({'k': 'via/' + i, 'v': m or None, 't': ms})
+                    if ch or y != hay: ch.append({'k': 'wg/' + i, 'v': y, 't': ms})
                 aplicar(c, yo['id'], [*ch, {'k': 'lista/' + i, 'v': v, 't': ms}], None); nueva = not x
                 if x: pag = self.cuenta(c, yo, k=f'Lista «{v["name"]}» guardada.')
             if p == '/enlazar':
@@ -662,8 +700,9 @@ class W(BaseHTTPRequestHandler):
                 t = secrets.token_urlsafe(32)
                 if not (e['aparato'] and c.execute('update aparato set h=? where id=? and usuario=?', (sha(t), e['aparato'], e['usuario'])).rowcount):
                     if e['aparato']: c.execute('delete from enlace where h=?', (e['h'],)); return self.js(200, {'estado': 'no'})
+                    viejos = [z['id'] for z in c.execute('select id from aparato where usuario=? and equipo=?', (e['usuario'], e['equipo']))] if e['equipo'] else []
                     if e['equipo']: c.execute('delete from aparato where usuario=? and equipo=?', (e['usuario'], e['equipo']))      # el mismo equipo, tras reinstalar la app o repetir el inicio de sesión
-                    i = c.execute('insert into aparato(h,usuario,nombre,tipo,creado,visto,equipo) values(?,?,?,?,?,?,?)', (sha(t), e['usuario'], e['nombre'], e['tipo'], now(), now(), e['equipo'])).lastrowid; c.execute('update enlace set aparato=? where h=?', (i, e['h']))
+                    i = c.execute('insert into aparato(h,usuario,nombre,tipo,creado,visto,equipo) values(?,?,?,?,?,?,?)', (sha(t), e['usuario'], e['nombre'], e['tipo'], now(), now(), e['equipo'])).lastrowid; c.execute('update enlace set aparato=? where h=?', (i, e['h'])); muda(c, e['usuario'], viejos, i)
                 return self.js(200, {'estado': 'ok', 'token': t, 'correo': c.execute('select correo from usuario where id=?', (e['usuario'],)).fetchone()[0]})
         h = sha((self.headers.get('Authorization') or '')[7:])
         def ap(c): return c.execute('select * from aparato where h=?', (h,)).fetchone()
@@ -683,15 +722,15 @@ class W(BaseHTTPRequestHandler):
             a = ap(c)
             if not a: return self.js(401, {'error': 'Este dispositivo ya no está conectado a la cuenta'})
             c.execute('delete from enlace where aparato=?', (a['id'],)); eq = bd.equipo(o)
-            if eq and a['equipo'] != eq: c.execute('delete from aparato where usuario=? and equipo=? and id<>?', (a['usuario'], eq, a['id'])); c.execute('update aparato set equipo=? where id=?', (eq, a['id']))
-            nuevo = aplicar(c, a['usuario'], cambios, o.get('ahora')); now() - a['visto'] > 60 and c.execute('update aparato set visto=? where id=?', (now(), a['id'])); rev, l = leer(c, a['usuario'], desde)
+            if eq and a['equipo'] != eq: viejos = [z['id'] for z in c.execute('select id from aparato where usuario=? and equipo=? and id<>?', (a['usuario'], eq, a['id']))]; muda(c, a['usuario'], viejos, a['id']); c.execute('delete from aparato where usuario=? and equipo=? and id<>?', (a['usuario'], eq, a['id'])); c.execute('update aparato set equipo=? where id=?', (eq, a['id']))
+            nuevo = aplicar(c, a['usuario'], cambios, o.get('ahora'), a['id']); now() - a['visto'] > 60 and c.execute('update aparato set visto=? where id=?', (now(), a['id'])); rev, l = leer(c, a['usuario'], desde); l = propio(c, a['usuario'], l, a['id'])
         if nuevo:
             with bd.news: bd.news.notify_all()
         while not l and not cambios and time.time() < fin:
             with bd.news: bd.news.wait(min(5, max(.05, fin - time.time())))
             with bd as c:
                 if not ap(c): return self.js(401, {'error': 'Este dispositivo ya no está conectado a la cuenta'})
-                rev, l = leer(c, a['usuario'], desde)
+                rev, l = leer(c, a['usuario'], desde); l = propio(c, a['usuario'], l, a['id'])
         self.js(200, {'rev': rev, 'cambios': l, 'ahora': int(time.time() * 1000)})
 
     # ---- Administración (Media Hub, desde el propio servidor)

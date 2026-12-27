@@ -41,6 +41,8 @@ class HomePhoneTest : Shots() {
     @Test fun cristal() { val m = model(app); shot("tmp-h9", m) { halfway(); ready(this); store.update { it.copy(theme = "glass", mode = "light") } }; repeat(10) { step() }; snap("h9-inicio-cristal-claro") }
     /** Con datos móviles no se baja el catálogo entero solo para esa fila. */
     @Test fun conDatos() { val m = demoModel(app); shot("tmp-datos", m) { halfway(); ready(this, wifi = false) }; assertTrue(m.host.metered); repeat(12) { step() }; assertFalse(runBlocking { m.src.hasAll(MOVIE) }); assertTrue(has("Tus canales ahora")) }
+    /** Con la app fuera de la vista no se conecta nada: lo pedido espera a que se vuelva. */
+    @Test fun fuera() { val m = demoModel(app); shot("tmp-fuera", m) {}; rule.runOnUiThread { m.pb.stop(); m.pb.park(); m.tune(m.src.live!!.chans[7]) }; wait(); assertTrue("no se conecta", m.pb.parked); assertNotNull(m.pb.play); rule.runOnUiThread { m.pb.unpark() }; assertFalse("al volver se abre", m.pb.parked) }
     @Test fun vacio() { val m = demoModel(app); shot("tmp-h10", m) { store.update { it.copy(home = true) }; tab = Tab.HOME }; wait(); snap("h10-inicio-vacio") }
     @Test fun tablet() { val m = model(app); shot("tmp-h11", m, TABLET) { halfway(); ready(this, false) }; repeat(10) { step() }; snap("h11-inicio-tablet"); assertTrue("en el menú lateral cabe todo", has("Buscar")) }
     /** Desactivada no cambia nada, y al desactivarla estando en ella se pasa a Directo. */

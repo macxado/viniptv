@@ -22,6 +22,7 @@
     }
     return h.map(function (v) { return ('0000000' + (v >>> 0).toString(16)).slice(-8); }).join('');
   }
+  P.digest = digest;
   P.seal = function (v) { var s = '', i; for (i = 0; i < 12; i++) s += Math.floor(Math.random() * 36).toString(36); return s + '.' + digest('pin ' + s + ' ' + v); };
   P.fits = function (x, v) { var i = x.indexOf('.'); return i > 0 && digest('pin ' + x.slice(0, i) + ' ' + v) === x.slice(i + 1); };
   function tidy(w) { return F.norm(w.trim()); }

@@ -12,6 +12,9 @@ import es.macxado.viniptv.data.CastDevice
 import es.macxado.viniptv.data.CastEvents
 import es.macxado.viniptv.data.Log
 import es.macxado.viniptv.data.Playlist
+import es.macxado.viniptv.data.Fall
+import es.macxado.viniptv.data.Reply
+import es.macxado.viniptv.data.Trail
 import es.macxado.viniptv.data.Store
 import es.macxado.viniptv.data.WireDown
 import es.macxado.viniptv.data.langName
@@ -39,6 +42,9 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     var play by mutableStateOf<Play?>(null); private set
     var state by mutableStateOf(PState.IDLE); private set
     var error by mutableStateOf(""); private set
+    /** Detalle para el registro de errores. */
+    var trail: () -> Trail? = { null }
+    private var since = 0L; private var looked: Play? = null
     /** Lo que ha contestado el servidor al fallar, para «Información de la emisión». */
     private var code = 0
     var position by mutableLongStateOf(0L); private set
@@ -92,21 +98,22 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     fun view(w: Int, h: Int) { mpv?.view(w, h) }
 
     fun start(p: Play) {
-        savePoint(); play = p; orig = p; spare = null; cuts.clear(); revived = 0; ui = 0; tries = 0; error = ""; aspect = null; lagging = false; subsOn = false; shown = false
+        bye("Se cambia de emisión"); savePoint(); play = p; orig = p; spare = null; cuts.clear(); revived = 0; ui = 0; tries = 0; error = ""; aspect = null; lagging = false; subsOn = false; shown = false
         resumeAt = p.start; position = p.start; duration = p.vod?.dur ?: p.prog?.let { it.end - it.start } ?: 0
         size = VideoSize.UNKNOWN; tracks = emptyList(); open()
     }
 
     private fun open() {
         val p = play ?: return; val a = p.urls[ui]; retry?.cancel(); parked = false; turn++
-        started = false; paused = false; state = PState.OPENING; fps = 0f; declared = 0f; okSince = 0
+        started = false; paused = false; state = PState.OPENING; fps = 0f; declared = 0f; okSince = 0; since = System.currentTimeMillis()
+        Log.note("Abre " + (when (p.mode) { Mode.LIVE -> "un canal"; Mode.ARCHIVE -> "un programa anterior"; else -> "una película o capítulo" }) + ": " + (if (a.hls) "HLS" else a.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "ts").uppercase().take(5)) + ", intento ${tries + 1}, " + (if ("://" !in a.url) "descarga" else trail()?.way((p.via?.list ?: p.list).id).orEmpty()) + if (cast.on) ", en Chromecast" else "")
         // Lo que no es HTTP no sabe ir por el túnel, y por fuera no puede salir.
         val id = (p.via?.list ?: p.list).id; val wire = "://" in a.url && cast.route(id) != null; if (wire && !a.url.startsWith("http", true)) { tries = maxTries; return fail("Este tipo de enlace no puede ir por WireGuard", null) }
         if (cast.on) { mpv?.command("stop"); tracks = emptyList(); size = VideoSize.UNKNOWN; guard(75_000); ticker(); return cast.load(p, a, resumeAt, duration) }
         val e = engine() ?: run { tries = maxTries; return fail("No se pudo iniciar el reproductor", null) }
         if (!wire) return go(e, p, a, 0)
         val t = turn; guard(30_000); ticker()
-        retry = scope.launch { val px = try { cast.proxy(id) ?: 0 } catch (x: WireDown) { if (t == turn) { code = 0; fail(x.message!!, null) }; return@launch }
+        retry = scope.launch { val px = try { cast.proxy(id) ?: 0 } catch (x: WireDown) { if (t == turn) { code = 0; fail(x.message!!, null, x.message!!) }; return@launch }
             if (t == turn) if (px > 0 && System.getenv("no_proxy").isNullOrEmpty()) go(e, p, a, px) else fail("WireGuard no se puede usar en este dispositivo", null) }      // con «no_proxy», mpv se saltaría el túnel
     }
     /** [px]: puerto del proxy por el que tiene que ir, o 0. */
@@ -168,6 +175,7 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     }
     private fun sync() { if (started) state = if (paused) PState.PAUSED else PState.PLAYING }
     private fun first() { started = true; error = ""; val p = play ?: return; shown = true; readTracks()
+        val t = Trail.secs(System.currentTimeMillis() - since); if (tries > 0) Log.add("Se ve al intento ${tries + 1}, en $t") else Log.note("Se ve en $t"); trail()?.fine(p.via?.list ?: p.list); since = System.currentTimeMillis()
         if (p.mode == Mode.LIVE && p.urls.size > 1) onWorked(p.via?.list ?: p.list, p.urls[ui]) }
     private fun say(w: String): String { val c = Regex("HTTP error (\\d{3})").find(w)?.groupValues?.get(1)?.toInt() ?: 0; code = c; val t = w.lowercase(); return when {
         c == 404 -> "Tu proveedor ya no tiene esta emisión"
@@ -178,16 +186,21 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
         "format" in t || "recogni" in t || "invalid data" in t -> "El formato de esta emisión no es válido"
         else -> "No se pudo reproducir" } }
 
-    private fun fail(msg: String, cause: String?) {
+    private fun fail(msg: String, cause: String?, down: String = "") {
         val p = play ?: return; watch?.cancel(); turn++
-        Log.add("Reproducción: " + p.urls[ui].url + " — " + msg + if (cause.isNullOrEmpty()) "" else " ($cause)")
+        val from = p.via?.list ?: p.list; val u = p.urls[ui].url; val web = !cast.on && u.startsWith("http", true); val how = if (started) Fall.CUT else if (cause == null) Fall.SLOW else Fall.OPEN
+        Log.add((if (cast.route(from.id) != null) "Reproducción por WireGuard: " else "Reproducción: ") + u + " — " + msg + if (cause.isNullOrEmpty()) "" else " ($cause)")
         if (p.mode != Mode.LIVE && started) resumeAt = position
         mpv?.command("stop"); error = msg; tries++
         val live = p.mode == Mode.LIVE; val now = System.currentTimeMillis(); val was = started; started = false; retry?.cancel()
         if (live && was) { cuts += now; while (now - cuts.first() > 120_000) cuts.removeFirst() }
-        if (!live) return next(p, false, was)
+        // mpv no dice qué ha contestado el proveedor: al primer fallo se le pregunta y luego se sigue. Si da el vídeo, se espera a que cierre esa conexión: puede admitir solo una.
+        val t = trail(); val ask = t != null && web && t.asks && looked !== p && !was && down.isEmpty(); if (ask) looked = p
+        if (web && !ask) t?.failed(from, if (code > 0) Reply(code) else null, how, down)
+        suspend fun peek() { if (!ask) return; val r = try { t!!.look(from, u, p.ua) } catch (x: WireDown) { t!!.failed(from, null, how, x.message.orEmpty()); return }; t.failed(from, r, how); if (r.code in 200..299) delay(1500) }
+        if (!live) { if (!ask) return next(p, false, was); state = PState.RETRY; retry = scope.launch { peek(); next(p, false, was) }; return }
         state = PState.RETRY
-        retry = scope.launch { if (spare == null) spare = if (store.settings.backup == "off") emptyList() else findCopies(orig ?: p); next(p, true, was) }
+        retry = scope.launch { peek(); if (spare == null) spare = if (store.settings.backup == "off") emptyList() else findCopies(orig ?: p); next(p, true, was) }
     }
     private fun next(p: Play, live: Boolean, was: Boolean) {
         val c = spare?.firstOrNull(); val i = ui
@@ -219,10 +232,11 @@ class Playback(private val host: Host, private val store: Store, http: OkHttpCli
     fun hush(on: Boolean = !mute) { if (cast.on) return cast.hush(on); ownMute = on; mpv?.set("mute", if (on) "yes" else "no"); host.prefs.keep { it.mute = on } }
 
     val watching get() = !cast.on && play != null && (state == PState.PLAYING || state == PState.BUFFERING || state == PState.OPENING)
-    fun park() { if (cast.on || play == null || parked || state == PState.IDLE) return; savePoint(); parked = true; if (play?.mode != Mode.LIVE) resumeAt = position; quiet(); turn++; mpv?.command("stop") }
+    private fun bye(why: String) { if (play != null) Log.note(why + if (started) " tras " + Trail.ago(System.currentTimeMillis() - since) else "") }
+    fun park() { if (cast.on || play == null || parked || state == PState.IDLE) return; bye("La app pasa a segundo plano: se suelta la conexión"); savePoint(); parked = true; if (play?.mode != Mode.LIVE) resumeAt = position; quiet(); turn++; mpv?.command("stop") }
     fun unpark() { if (parked) { tries = 0; open() } }
     private fun quiet() { retry?.cancel(); watch?.cancel(); tick?.cancel() }
-    fun stop() { savePoint(); quiet(); turn++; if (cast.on) cast.halt(); parked = false; play = null; started = false; mpv?.command("stop"); state = PState.IDLE; error = ""; tracks = emptyList(); size = VideoSize.UNKNOWN; shown = false }
+    fun stop() { bye("Cerrado"); savePoint(); quiet(); turn++; if (cast.on) cast.halt(); parked = false; play = null; started = false; mpv?.command("stop"); state = PState.IDLE; error = ""; tracks = emptyList(); size = VideoSize.UNKNOWN; shown = false }
     fun release() { stop(); cast.leave(true); mpv?.close(); mpv = null }
 
     /* ---- Pistas ---- */
