@@ -45,6 +45,9 @@ class SpareTest {
         val (s, ok) = run("s1", es, gs); assertTrue("carga: $asked", ok); assertEquals("Costa - Ribeira", s.fill(es[2], emptyList()).single().title); assertEquals("España", s.fill(es[3], emptyList()).single().title); assertEquals("grupo de fuera", 0, s.fill(es[4], emptyList()).size); assertEquals("siglas de fuera", 0, s.fill(es[5], emptyList()).size)
         val own = listOf(Programme(now, now + 6 * 3_600_000L, "De la lista")); assertTrue(own === s.fill(es[3], own)); assertEquals(listOf("De la lista", "Costa - Ribeira"), s.fill(es[2], own).map { it.title }); assertTrue(s.fill(es[2], own) === s.fill(es[2], own))
         assertFalse("nada nuevo", s.load(Playlist("r", "m3u", "r"))); assertEquals(1, asked)
+        // Al abrir la app sale lo guardado; si no hay nada, la descarga espera.
+        s.clear(); assertEquals(0, s.fill(es[2], emptyList()).size); assertTrue("de lo guardado", s.load(Playlist("r", "m3u", "r"))); assertEquals("Costa - Ribeira", s.fill(es[2], emptyList()).single().title); assertEquals(0, s.fill(es[4], emptyList()).size)
+        s.clear(); assertFalse("espera", s.load(Playlist("otra", "m3u", "otra"))); assertEquals("sin descargar al abrir", 1, asked)
         assertFalse(run("s2", listOf(Channel("a", "Das Erste"), Channel("b", "DAZN 1")), emptyList()).second); assertFalse(run("s3", es, gs, true).second); assertEquals("ni una descarga de más", 1, asked)
     }
 }

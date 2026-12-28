@@ -44,6 +44,18 @@ class ExtraTest {
         m.tab = Tab.MOVIES; assertTrue("al salir se vuelve a cerrar", s.channels("11").isEmpty()); assertEquals(Source.ALL, m.gid)
         val l = s.live!!.chans; val i = l.indexOfFirst { !s.free(it) }; assertTrue("al cambiar de canal se salta los bloqueados", s.free(m.nextFree(l, (i - 1 + l.size) % l.size, 1)!!)) }
 
+    /** Los canales a la vista se calculan una sola vez, pero el PIN caduca con el reloj: nada avisa y aun así se tiene que cerrar. */
+    @Test fun caducaElPin() = runBlocking { var t = 1_000_000L; val st = Store(java.io.File(app.cacheDir, "cad"), kotlinx.coroutines.MainScope()); val g = Parental(st, null) { t }; val s = Source(st, DemoNet(), g)
+        val l = listOf(Channel("a", "A", g = "1", a = 2), Channel("b", "B", g = "2", a = 2), Channel("c", "C", g = "1")); s.use(Playlist("p", "xtream", "p"), LiveData(l, listOf(Group("1", "Uno"), Group("2", "Dos"))))
+        fun ks(gid: String): String { return s.channels(gid).joinToString("") { it.k } }
+        assertEquals("acb", ks(Source.ALL)); assertEquals("ab", ks(Source.PAST)); assertEquals("ac", ks("1")); assertTrue("no se vuelven a calcular", s.channels(Source.ALL) === s.channels(Source.ALL))
+        g.set("1234"); st.update { it.locking("p", listOf("g/1"), true).copy(pinFor = 15) }; assertEquals("b", ks(Source.ALL)); assertEquals("b", ks(Source.PAST)); assertEquals("", ks("1")); assertEquals(setOf("1"), s.closedGroups())
+        g.enter("1234", ""); assertEquals("acb", ks(Source.ALL)); assertEquals("ac", ks("1")); t += 15 * 60_000 + 1; assertEquals("b", ks(Source.ALL)); assertEquals("b", ks(Source.PAST)); assertEquals("", ks("1")); assertEquals(setOf("1"), s.closedGroups())
+        g.enter("1234", "g/1"); t += 16 * 60_000; assertEquals("lo que se está viendo sigue abierto", "acb", ks(Source.ALL)); g.leave(); assertEquals("b", ks(Source.ALL))
+        st.updateUser { it.copy(hidden = setOf("2")) }; assertEquals("", ks(Source.ALL)); assertEquals("b", ks("2")); st.updateUser { it.copy(hidden = emptySet()) }; g.drop(); assertEquals("acb", ks(Source.ALL)) }
+
+    /** Quien aceptó el aviso del registro en una versión anterior no lo vuelve a ver; a quien no se le ha avisado, no se le da por avisado. */
+    @Test fun avisoAlActualizar() { assertTrue(Settings(logTold = true).settled().logSaid); assertFalse(Settings().settled().logSaid); assertFalse(Settings(logTold = true, sendLog = false).settled().sendLog) }
     /** Vienen desactivados; quien ya usaba varios en este dispositivo los conserva y quien los quitó, también sigue sin ellos. */
     @Test fun perfilesDeSerie() { val two = listOf(Profile("p1", "Principal"), Profile("p2", "Uxía")); assertFalse(Settings().settled().people); assertTrue(Settings(profs = two).settled().many); assertFalse(Settings(profs = two, useProfs = false).settled().people); assertTrue(Settings(useProfs = true).settled().people)
         val m = demoModel(app); assertFalse(m.store.settings.people); m.store.addProfile("Uxía"); assertFalse("un perfil llegado de la cuenta no los activa", m.store.settings.many); m.useProfiles(true); assertTrue(m.store.settings.many) }

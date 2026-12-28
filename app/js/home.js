@@ -17,12 +17,12 @@
     /* ---- Tarjetas ---- */
     function now(n, c) {
       if (!n.nm) { n.lg = ui.logo(); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut'); n.lf = el('div', 'lf cut'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); add(n, n.lg, n.nm, n.pg, n.lf, n.b); }
-      var t = Date.now(), p = F.epg.at(c, t); ui.setLogo(n.lg, c.l, c.n); n.nm.textContent = c.n; n.pg.textContent = p ? p[2] : F.epg.loading(c) ? 'Cargando guía…' : 'Sin información'; F.toggle(n, 'no', !p);
-      n.lf.textContent = p ? 'Quedan ' + F.mins(Math.max(6e4, p[1] - t)) : ''; F.show(n.b, !!p); if (p) n.bi.style.width = (t - p[0]) / (p[1] - p[0]) * 100 + '%';
+      var t = Date.now(), p = F.epg.at(c, t); ui.setLogo(n.lg, c.l, c.n); F.put(n.nm, c.n); F.put(n.pg, p ? p[2] : F.epg.loading(c) ? 'Cargando guía…' : 'Sin información'); F.toggle(n, 'no', !p);
+      F.put(n.lf, p ? 'Quedan ' + F.mins(Math.max(6e4, p[1] - t)) : ''); F.show(n.b, !!p); if (p) n.bi.style.width = (t - p[0]) / (p[1] - p[0]) * 100 + '%';
     }
     function cover(n, x) {
       if (!n.nm) { n.lg = ui.logo('poster'); n.nm = el('div', 'nm cut'); n.sb = el('div', 'sb cut'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); n.st = el('div', 'st'); n.st.appendChild(ui.icon('star')); add(n, n.lg, n.nm, n.sb, n.b, n.st); }
-      var t = H.title(x.it.n), f = x.d > 0 && x.t > 0 ? x.t / x.d : 0; ui.setLogo(n.lg, x.it.l, t); n.nm.textContent = t; n.sb.textContent = x.go ? x.ep ? 'T' + x.ep.s + ' E' + x.ep.e : rest(x) : [F.src.resOf(x.it), x.it.y].filter(Boolean).join(' • '); F.show(n.b, f > 0); n.bi.style.width = Math.max(3, f * 100) + '%'; F.show(n.st, !x.go && F.vodFav.is(x.k, x.it));
+      var t = H.title(x.it.n), f = x.d > 0 && x.t > 0 ? x.t / x.d : 0; ui.setLogo(n.lg, x.it.l, t); F.put(n.nm, t); F.put(n.sb, x.go ? x.ep ? 'T' + x.ep.s + ' E' + x.ep.e : rest(x) : [F.src.resOf(x.it), x.it.y].filter(Boolean).join(' • ')); F.show(n.b, f > 0); n.bi.style.width = Math.max(3, f * 100) + '%'; F.show(n.st, !x.go && F.vodFav.is(x.k, x.it));
     }
     function hide(x) { if (!S().noScore) return x; var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; }); o.score = null; o.pens = null; o.goals = []; return o; }
 
@@ -73,19 +73,20 @@
     function first() { return top ? 'hero' : rows.length ? rows[0].id : 'none'; }
     function row(id) { return rows.filter(function (r) { return r.id === id; })[0]; }
     function put(n, t) { n.style.transform = n.style.webkitTransform = t; }
-    function place() {
+    /* moving: solo se mueve el foco. Lo ya pintado no se rellena, salvo lo que estaba lejos y vuelve a estar cerca */
+    function place(moving) {
       var r = row(zone), step, fit; off = !r || r === rows[0] && !top ? 0 : F.clamp(r.y - 60, 0, Math.max(0, s.end - 1080)); if (r && r.y + r.h + 90 > off + 1080) off = r.y + r.h + 90 - 1080;
       put(w, 'translateY(' + -off + 'px)'); if (zone === 'hero') fa.on(); else fa.off(); if (zone === 'none') nf.on(); else nf.off();
       rows.forEach(function (q) {
         step = q.w + 20; fit = Math.floor((1768 + 20) / step); if (q.i < q.x) q.x = q.i; if (q.i >= q.x + fit) q.x = q.i - fit + 1; q.x = F.clamp(q.x, 0, Math.max(0, q.l.length - fit)); q.el.style.top = q.y + 'px'; put(q.tr, 'translateX(' + -q.x * step + 'px)');
-        if (q.y > off + 1500 || q.y + q.h < off - 700) return;
-        q.l.forEach(function (x, i) { var k = q.ks[i], n = q.n[k]; if (!n && (i < q.x - 2 || i > q.x + fit + 1)) return; if (!n) { n = q.n[k] = q.make ? q.make(x) : el('div', 'cd ' + q.cls); n.style.width = q.w + 'px'; n.style.height = q.h + 'px'; q.tr.appendChild(n); } n.style.left = X + i * step + 'px'; n.style.top = '0px'; q.fill(n, x); F.toggle(n, 'sel', q === r && i === q.i); });
+        if (q.y > off + 1500 || q.y + q.h < off - 700) { q.far = true; return; } var keep = moving === true && !q.far; q.far = false;
+        q.l.forEach(function (x, i) { var k = q.ks[i], n = q.n[k], old = !!n; if (!n && (i < q.x - 2 || i > q.x + fit + 1)) return; if (!n) { n = q.n[k] = q.make ? q.make(x) : el('div', 'cd ' + q.cls); n.style.width = q.w + 'px'; n.style.height = q.h + 'px'; q.tr.appendChild(n); } F.css(n, 'left', X + i * step + 'px'); F.css(n, 'top', '0px'); if (!old || !keep) q.fill(n, x); F.toggle(n, 'sel', q === r && i === q.i); });
       });
     }
 
     /* ---- Partidos y novedades, sin estorbar a lo demás ---- */
     function ball() { clearTimeout(timer); if (F.app.screen !== s || !S().football) return; foot.day = 0; foot.load().then(function (ok) { if (F.app.screen !== s) return; if (ok) { draw(); foot.ask(); find(); } timer = setTimeout(ball, foot.wait()); }, function (x) { F.log('Fútbol', x); }); }
-    function find() { if (!foot.list || F.app.screen !== s) return; if (finding) { again = true; return; } finding = true; foot.find().then(function (ok) { if (ok && !ui.modal()) draw(); }, function (x) { F.log('Canales de los partidos', x); }).then(function () { setTimeout(function () { finding = false; if (again) { again = false; find(); } }, 1200); }); }
+    function find() { if (!foot.list || F.app.screen !== s) return; if (finding) { again = true; return; } finding = true; foot.find().then(function (ok) { if (ok && !ui.modal()) draw(); }, function (x) { F.log('Canales de los partidos', x); }).then(function () { setTimeout(function () { finding = false; if (again) { again = false; find(); } }, F.epg.wanting() ? 4000 : 1200); }); }
     function news() {
       var k = F.grp.sign() + F.src.t, out = []; if (of === k) return; if (of) { fresh = []; } of = k;
       setTimeout(function () { ['movie', 'series'].reduce(function (a, kind) { return a.then(function () { return of === k && F.src.kinds[kind] ? F.src.newest(kind, MANY) : []; }).then(function (l) { if (of !== k) return; out = out.concat(l.map(function (x) { return { k: kind, it: x }; })).sort(function (p, q) { return q.it.ad - p.it.ad; }).slice(0, MANY); fresh = out; if (l.length && !ui.modal()) draw(); }); }, Promise.resolve()).catch(function (x) { if (of === k) of = ''; F.log('Inicio', x); }); }, 900);
@@ -96,9 +97,9 @@
     s.key = function (k) {
       var r = row(zone), i = rows.indexOf(r); if (k === 'back') return ui.rail.enter();
       if (zone === 'none') { if (k === 'left') ui.rail.enter(); else nf.key(k); return; }
-      if (zone === 'hero') { if (k === 'down') { if (rows.length) { zone = rows[0].id; place(); } } else if (!fa.key(k) && k === 'left') ui.rail.enter(); return; }
-      if (!r) return; if (k === 'up' || k === 'chup') { zone = i ? rows[i - 1].id : top ? 'hero' : zone; return place(); } if (k === 'down' || k === 'chdn') { if (rows[i + 1]) { zone = rows[i + 1].id; place(); } return; }
-      if (k === 'left' && !r.i) return ui.rail.enter(); if (k === 'left' || k === 'right') { r.i = F.clamp(r.i + (k === 'left' ? -1 : 1), 0, r.l.length - 1); at[r.id] = r.ks[r.i]; return place(); }
+      if (zone === 'hero') { if (k === 'down') { if (rows.length) { zone = rows[0].id; place(true); } } else if (!fa.key(k) && k === 'left') ui.rail.enter(); return; }
+      if (!r) return; if (k === 'up' || k === 'chup') { zone = i ? rows[i - 1].id : top ? 'hero' : zone; return place(true); } if (k === 'down' || k === 'chdn') { if (rows[i + 1]) { zone = rows[i + 1].id; place(true); } return; }
+      if (k === 'left' && !r.i) return ui.rail.enter(); if (k === 'left' || k === 'right') { r.i = F.clamp(r.i + (k === 'left' ? -1 : 1), 0, r.l.length - 1); at[r.id] = r.ks[r.i]; return place(true); }
       at[r.id] = r.ks[r.i]; if (k === 'ok' || k === 'play' || k === 'playpause') r.ok(r.l[r.i]); else if (k === 'hold' || k === 'info' || k === 'yellow') r.hold(r.l[r.i]);
     };
     s.enter = function (a) {

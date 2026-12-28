@@ -18,7 +18,7 @@
   };
   /* Ordenar los canales de un grupo */
   F.sortChans = function (g) { F.openGroup(g, function () { F.app.go('order', { gid: g.id }); }); };
-  zap.name = function () { var g = F.src.liveGroups().filter(function (x) { return x.id === zap.gid; })[0]; return g ? g.n : 'Canales'; };
+  zap.name = function () { return F.src.nameOf(zap.gid) || 'Canales'; };
   /* Abre un grupo; si está bloqueado, cuando se escriba el PIN. El que se deja se vuelve a cerrar */
   F.openGroup = function (g, then) { var k = 'g/' + g.id; if (F.src.closed(g.id)) F.pin.ask(k, 'Este grupo está bloqueado.', go); else go(); function go() { F.pin.leave(k); then(); } };
   /* Al cambiar de canal se saltan los bloqueados: el PIN se escribe eligiéndolos en la lista */
@@ -29,7 +29,7 @@
   function marks(n, c) { var k = !F.src.free(c); F.show(n.lk, k); F.show(n.fv, !k && F.isFav(c)); }
   F.groupList = function (o) {
     return new ui.VList({ x: o.x, y: o.y, w: o.w, h: o.h, ih: o.ih || 74, gap: o.gap, cls: 'grp' + (o.cls ? ' ' + o.cls : ''), make: function (n) { n.ic = el('span'); n.n = el('div', 'n cut'); n.k = el('div', 'k dim'); n.lk = ui.lock(); add(n, n.ic, n.n, n.k, n.lk); },
-      fill: function (n, g) { var lk = !!o.shut && o.shut(g); F.show(n.lk, lk); F.show(n.k, !lk); F.clear(n.ic); F.toggle(n, 'ic', !!g.ic); if (g.ic) n.ic.appendChild(ui.icon(g.ic)); n.n.textContent = g.n; n.k.textContent = g.c === undefined ? '' : F.num(g.c); F.toggle(n, 'act', g.id === o.active()); } });
+      fill: function (n, g) { var lk = !!o.shut && o.shut(g); F.show(n.lk, lk); F.show(n.k, !lk); if (n.i_ !== g.ic) { n.i_ = g.ic; F.clear(n.ic); F.toggle(n, 'ic', !!g.ic); if (g.ic) n.ic.appendChild(ui.icon(g.ic)); } F.put(n.n, g.n); F.put(n.k, g.c === undefined ? '' : F.num(g.c)); F.toggle(n, 'act', g.id === o.active()); } });
   };
   /* Panel de grupos con las medidas del menú principal: tan alto como haga falta, hasta seis filas, y centrado */
   function groupMenu(active, shut) { return F.groupList({ x: 23, y: 164, w: 496, h: 552, ih: 92, gap: 8, cls: 'mn', active: active, shut: shut || function (g) { return F.src.closed(g.id); } }); }
@@ -89,7 +89,7 @@
   };
 
   F.screens.tv = function () {
-    var s = { rail: 'tv' }, out = s.el = el('div', 'screen tv'), e = s.body = el('div', 'fill'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], i;
+    var s = { rail: 'tv' }, out = s.el = el('div', 'screen tv'), e = s.body = el('div', 'fill'), top = 0, col = 0, ft = 0, w0 = 0, zone = 'grid', rows = [], at = 0, lines = 0, NONE = [], i;
     /* Cuatro franjas negras dejan un hueco por el que asoma el vídeo. */
     [[0, 0, 1920, PY], [0, PY, 136, 360], [776, PY, 1144, 360], [0, PY + 360, 1920, 720 - PY]].forEach(function (r, i) { var m = el('div', 'mask m' + i); m.style.cssText = 'left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px'; e.appendChild(m); });
     /* Esquinas redondeadas del hueco */
@@ -102,9 +102,6 @@
       if (!glow || glow.u !== u) { glow = new Image(); glow.u = u; glow.onload = function () { if (glow === this) F.frost.again(s); }; F.wire.img(u, function (v) { if (v && glow.u === u) glow.src = v; }); return; }
       if (glow.complete && glow.naturalWidth) { var t = el('canvas'); t.width = 12; t.height = 7; t.getContext('2d').drawImage(glow, 0, 0, 12, 7); g.globalAlpha = 0.6; g.drawImage(t, 136, PY, 640, 360); g.globalAlpha = 1; }
     };
-    /* Luz que toma los colores del logo del canal enfocado */
-    /* Sin luz del logo en la guía: teñía toda la pantalla con el color del canal */
-    function mood() {}
     var pv = el('div', 'pv'), msg = el('div', 'msg'); pv.appendChild(msg);
     var info = el('div', 'info'), iCh = el('div', 'ch cut'), iT = el('h1', 'two'), iM = el('div', 'tm dim'), iB = el('div', 'bar'), iBi = el('i'), iD = el('p', 'two'), tip = ui.tip('añadir a favoritos o cambiar la vista');
     iB.appendChild(iBi); add(info, iCh, iT, iM, iB, iD, tip);
@@ -124,9 +121,9 @@
     function tile(n) { n.lg = ui.logo(); n.lk = ui.lock(); n.fv = ui.star(); n.no = el('div', 'no'); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); n.nx = el('div', 'nx cut dim'); add(n, n.lg, n.fv, n.lk, n.no, n.nm, n.pg, n.b, n.nx); }
     function fill(n, c) {
       var now = Date.now(), p = F.epg.at(c, now), x = near(c, now), on = !!playing(c);
-      ui.setLogo(n.lg, c.l, c.n); ui.setOn(n.no, on); marks(n, c); n.nm.textContent = c.n; F.toggle(n, 'play', on);
-      n.pg.textContent = p ? p[2] : F.epg.loading(c) ? 'Cargando guía…' : 'Sin información'; F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%';
-      n.nx.textContent = x ? F.time(x[0]) + '  ' + x[2] : '';
+      ui.setLogo(n.lg, c.l, c.n); ui.setOn(n.no, on); marks(n, c); F.put(n.nm, c.n); F.toggle(n, 'play', on);
+      F.put(n.pg, p ? p[2] : F.epg.loading(c) ? 'Cargando guía…' : 'Sin información'); F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%';
+      F.put(n.nx, x ? F.time(x[0]) + '  ' + x[2] : '');
     }
     var vws = { list: new ui.VList({ x: 136, y: RY, w: 1744, h: RH * ROWS, ih: RH, gap: 8, cls: 'cl', make: tile, fill: fill }), grid: new ui.VList({ x: 136, y: RY, w: 1756, h: 588, ih: 196, cols: 5, gap: 12, gapx: 12, cls: 'ct', make: tile, fill: fill }) };
     add(e, vws.list.el, vws.grid.el);
@@ -136,7 +133,7 @@
     /* La guía arranca unos minutos antes de ahora: así lo que se está emitiendo tiene sitio para su título */
     function base() { return Math.floor((Date.now() - 48e4) / 3e5) * 3e5; }
     function cur() { return zap.list[zap.i]; }
-    function progs(c) { return F.epg.of(c) || []; }
+    function progs(c) { return F.epg.of(c) || NONE; }
     function sel(c) {                        /* programa enfocado */
       var l = progs(c), t = col ? ft : Date.now(), k;
       for (k = 0; k < l.length; k++) if (l[k][1] > t) return l[k][0] <= t || col ? l[k] : null;
@@ -149,51 +146,61 @@
       var d = el('div', 'pr' + cls + (from < w0 ? ' lcut' : '') + (to > w0 + SPAN ? ' rcut' : '')); if (w > 96) d.appendChild(el('span', fits(txt, w - 34) ? 'two' : 'cut', txt));
       d.style.left = GX + a + 'px'; d.style.width = w + 'px'; r.g.appendChild(d); return d;
     }
+    /* Los programas de una fila. Se rehacen solo si cambia lo que se ve: otra programación, otra hora de inicio, o uno que empieza o acaba. Con el paso del tiempo solo crece la barra */
+    function cells(r, c, p, now) {
+      var l = progs(c), n = 0, end = w0, k, q, d, lv, wait;
+      for (k = 0; k < l.length; k++) { q = l[k]; if (q[1] > w0 && q[0] < w0 + SPAN) n += q[0] > now ? 1 : q[1] > now ? 1e3 : 1e6; }
+      wait = !n && F.epg.loading(c);
+      if (r.l !== l || r.w0 !== w0 || r.n !== n || r.wait !== wait) {
+        r.l = l; r.w0 = w0; r.n = n; r.wait = wait; r.ds = []; r.pb = null; F.clear(r.g);
+        for (k = 0; k < l.length; k++) {
+          q = l[k]; if (q[1] <= w0 || q[0] >= w0 + SPAN) continue;
+          if (q[0] - end > 6e4) cell(r, end, q[0], '', ' gap');
+          lv = q[0] <= now && q[1] > now; d = cell(r, q[0], q[1], q[2], lv ? ' now' : q[1] <= now ? ' past' : ''); end = q[1];
+          if (d) { d.q = q; r.ds.push(d); if (lv) { r.pb = el('i'); r.pb.q = q; d.appendChild(r.pb); } }
+        }
+        if (end === w0) cell(r, w0, w0 + SPAN, wait ? 'Cargando guía…' : 'Sin información', ' gap'); else if (w0 + SPAN - end > 6e4) cell(r, end, w0 + SPAN, '', ' gap');
+      }
+      r.ds.forEach(function (x) { F.toggle(x, 'sel', x.q === p); }); if (r.pb) F.css(r.pb, 'width', Math.max(0, Math.round((now - Math.max(r.pb.q[0], w0)) / SPAN * GW)) + 'px');
+    }
+    /* Al desplazarse, las filas que siguen a la vista cambian de sitio: no se vuelven a pintar ni a cargar sus logos */
+    function roll() { var d = top - at; at = top; if (!d || Math.abs(d) >= ROWS) return; rows = rows.slice(d).concat(rows.slice(0, d)); rows.forEach(function (r, j) { r.style.top = RY + j * RH + 'px'; }); }
     function draw() {
-      var now = Date.now(), n = zap.list.length, j, k;
+      var now = Date.now(), n = zap.list.length, j;
       if (zap.i < top) top = zap.i; if (zap.i >= top + ROWS) top = zap.i - ROWS + 1;
-      top = F.clamp(top, 0, Math.max(0, n - ROWS));
-      var v = vw(); clock.textContent = F.time(now);
+      top = F.clamp(top, 0, Math.max(0, n - ROWS)); roll();
+      var v = vw(); F.put(clock, F.time(now));
       F.show(vws.list.el, v === vws.list && n > 0); F.show(vws.grid.el, v === vws.grid && n > 0);
-      hN.textContent = zap.name(); hP.textContent = n ? F.num(zap.i + 1) + ' de ' + F.num(n) : '';
+      F.put(hN, zap.name()); F.put(hP, n ? F.num(zap.i + 1) + ' de ' + F.num(n) : '');
       var nx = GX + (now - w0) / SPAN * GW, inW = !v && now >= w0 && now < w0 + SPAN, t = Math.ceil(w0 / HALF) * HALF;
-      F.show(nowp, inW); nowp.textContent = F.time(now); nowp.style.left = nx + 'px';
+      F.show(nowp, inW); F.put(nowp, F.time(now)); F.css(nowp, 'left', Math.round(nx) + 'px');
       for (j = 0; j < 5; j++, t += HALF) {
         var tx = GX + (t - w0) / SPAN * GW, ok = !v && t < w0 + SPAN - 4e5 && !(inW && Math.abs(tx - nx) < 120);
-        F.show(hs[j], ok); hs[j].style.left = tx + 'px'; hs[j].textContent = (F.dayName(t) === 'Hoy' || (j && F.dayName(t) === F.dayName(t - HALF)) ? '' : F.dayName(t) + ' ') + F.time(t);
+        F.show(hs[j], ok); F.css(hs[j], 'left', Math.round(tx) + 'px'); F.put(hs[j], (F.dayName(t) === 'Hoy' || (j && F.dayName(t) === F.dayName(t - HALF)) ? '' : F.dayName(t) + ' ') + F.time(t));
       }
       if (v) { v.focus(zone === 'grid'); v.sync(zap.list, zap.i); }
       for (j = 0; j < ROWS; j++) {
         var r = rows[j], c = v ? null : zap.list[top + j]; F.show(r, !!c); if (!c) continue;
         var on = top + j === zap.i, foc = on && zone === 'grid';
-        ui.setOn(r.no, !!playing(c)); marks(r, c); r.nm.textContent = c.n; ui.setLogo(r.lg, c.l, c.n);
+        ui.setOn(r.no, !!playing(c)); marks(r, c); F.put(r.nm, c.n); ui.setLogo(r.lg, c.l, c.n);
         if (r.a !== !!c.a) { r.a = !!c.a; F.toggle(r, 'na', !r.a); F.clear(r.mk); if (c.a) r.mk.appendChild(ui.icon('back')); }
         F.toggle(r, 'play', !!playing(c)); F.toggle(r.c, 'sel', foc && !col); F.toggle(r.c, 'soft', on && !(foc && !col));
-        F.clear(r.g);
-        var l = progs(c), p = foc && col ? sel(c) : null, end = w0;
-        for (k = 0; k < l.length; k++) {
-          var q = l[k]; if (q[1] <= w0 || q[0] >= w0 + SPAN) continue;
-          if (q[0] - end > 6e4) cell(r, end, q[0], '', ' gap');
-          var lv = q[0] <= now && q[1] > now, d = cell(r, q[0], q[1], q[2], (lv ? ' now' : q[1] <= now ? ' past' : '') + (q === p ? ' sel' : '')); end = q[1];
-          if (lv && d) { var pb = el('i'); pb.style.width = Math.max(0, (now - Math.max(q[0], w0)) / SPAN * GW) + 'px'; d.appendChild(pb); }
-        }
-        if (end === w0) cell(r, w0, w0 + SPAN, F.epg.loading(c) ? 'Cargando guía…' : 'Sin información', ' gap'); else if (w0 + SPAN - end > 6e4) cell(r, end, w0 + SPAN, '', ' gap');
+        cells(r, c, foc && col ? sel(c) : null, now);
       }
-      mood();
-      F.show(none, !n); none.textContent = zap.gid === 'fav' ? 'Sin favoritos. Mantén pulsado OK sobre un canal para añadirlo.' : zap.gid === 'recent' ? 'Aquí aparecerán los últimos canales vistos.' : 'Este grupo está vacío.';
+      F.show(none, !n); if (!n) none.textContent = zap.gid === 'fav' ? 'Sin favoritos. Mantén pulsado OK sobre un canal para añadirlo.' : zap.gid === 'recent' ? 'Aquí aparecerán los últimos canales vistos.' : 'Este grupo está vacío.';
       F.show(hours, n > 0);
       var ch = cur(); F.show(info, !!ch); if (!ch) return;
       var p = sel(ch), lv, q;
-      iCh.textContent = ch.n + (playing(ch) && (q = F.quality()) ? '  \u2022  ' + q : '');
-      iT.textContent = p ? p[2] : F.epg.loading(ch) ? 'Cargando guía…' : 'Sin información del programa';
+      F.put(iCh, ch.n + (playing(ch) && (q = F.quality()) ? '  \u2022  ' + q : ''));
+      if (F.put(iT, p ? p[2] : F.epg.loading(ch) ? 'Cargando guía…' : 'Sin información del programa')) lines = 0;
       lv = p && p[0] <= now && p[1] > now;
-      iM.textContent = p ? (F.dayName(p[0]) === 'Hoy' ? '' : F.dayName(p[0]) + ', ') + F.time(p[0]) + ' a ' + F.time(p[1]) + (lv ? ', quedan ' + Math.ceil((p[1] - now) / 6e4) + ' min' : '') : '';
+      F.put(iM, p ? (F.dayName(p[0]) === 'Hoy' ? '' : F.dayName(p[0]) + ', ') + F.time(p[0]) + ' a ' + F.time(p[1]) + (lv ? ', quedan ' + Math.ceil((p[1] - now) / 6e4) + ' min' : '') : '');
       F.show(iB, !!lv); if (lv) iBi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%';
-      iD.textContent = p ? p[3] || '' : ''; iD.style.webkitLineClamp = iT.offsetHeight > 70 ? 2 : 3;
+      F.put(iD, p ? p[3] || '' : ''); if (!lines) { lines = iT.offsetHeight; F.css(iD, 'webkitLineClamp', lines > 70 ? '2' : '3'); }          /* medir el título cuesta: solo si cambia */
     }
     function status() {
       var t = { idle: 'Elige un canal', opening: 'Abriendo ' + (pl.item ? pl.item.n : '') + '…', buffering: 'Cargando…', retry: pl.err + '. Reintentando…', error: pl.err }[pl.state];
-      F.show(msg, !!t && pl.state !== 'buffering'); msg.textContent = t || '';
+      F.show(msg, !!t && pl.state !== 'buffering'); F.put(msg, t);
     }
     function tune(c, full) { F.pin.channel(c, function () { put(c, full); }); }
     function put(c, full) {
@@ -235,7 +242,7 @@
       if (F.digits(k, function (f) { if (zap.list.indexOf(f) < 0) zap.group('*', f.k); else zap.i = zap.list.indexOf(f); tune(f); draw(); })) return;
       var v = vw();
       if (v && c && /^(left|right|up|down|chup|chdn)$/.test(k) && !(k === 'left' && zap.i % v.cols === 0)) {
-        v.sync(zap.list, zap.i); if (k === 'left' || k === 'right') v.side(k === 'left' ? -1 : 1); else if (k === 'up' || k === 'down') v.move(k === 'up' ? -1 : 1); else v.page(k === 'chup' ? -1 : 1);
+        if (v.items !== zap.list || v.i !== zap.i) v.sync(zap.list, zap.i); if (k === 'left' || k === 'right') v.side(k === 'left' ? -1 : 1); else if (k === 'up' || k === 'down') v.move(k === 'up' ? -1 : 1); else v.page(k === 'chup' ? -1 : 1);
         zap.i = v.i; return draw();
       }
       if (k === 'left' && !col || k === 'chlist') { gBack = false; return openGroups(); }
@@ -312,7 +319,7 @@
     var side = el('div', 'side'), sh = el('h2', 'cut'), sp = el('div', 'pos');
     var cl = new ui.VList({ x: 24, y: 96, w: 752, h: 880, ih: 97, gap: 3, cls: 'chr',
       make: function (n) { n.no = el('div', 'no'); n.lg = ui.logo(); n.fv = ui.star(); n.lk = ui.lock(); n.nm = el('div', 'nm cut'); n.pg = el('div', 'pg cut dim'); n.b = el('div', 'bar'); n.bi = el('i'); n.b.appendChild(n.bi); add(n, n.no, n.lg, n.fv, n.lk, n.nm, n.pg, n.b); },
-      fill: function (n, c) { var now = Date.now(), p = F.epg.at(c, now); ui.setOn(n.no, !!playing(c)); marks(n, c); ui.setLogo(n.lg, c.l, c.n); n.nm.textContent = c.n; n.pg.textContent = p ? p[2] : ''; F.toggle(n, 'one', !p); F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%'; F.toggle(n, 'play', !!playing(c)); } });
+      fill: function (n, c) { var now = Date.now(), p = F.epg.at(c, now); ui.setOn(n.no, !!playing(c)); marks(n, c); ui.setLogo(n.lg, c.l, c.n); F.put(n.nm, c.n); F.put(n.pg, p ? p[2] : ''); F.toggle(n, 'one', !p); F.show(n.b, !!p); if (p) n.bi.style.width = (now - p[0]) / (p[1] - p[0]) * 100 + '%'; F.toggle(n, 'play', !!playing(c)); } });
     var gl = groupMenu(function () { return zap.gid; });
     add(side, sh, sp, cl.el, gl.el); add(e, subs, osd, state, ntc, side);
 
@@ -343,19 +350,19 @@
     }
     function draw() {
       var it = pl.item, j = pl.job, now = Date.now(), d, t, f, p, n; if (!it || !j) return;
-      cd.textContent = F.date(now).replace(/\/\d\d(\d\d)$/, '/$1'); ct.nodeValue = F.time(now);
+      F.put(cd, F.date(now).replace(/\/\d\d(\d\d)$/, '/$1')); t = F.time(now); if (ct.nodeValue !== t) ct.nodeValue = t;
       tech(); F.toggle(osd, 'nolg', mode === 'vod');
-      if (mode !== 'vod') { ui.setLogo(lg, it.l, it.n); t0.textContent = it.n; } else t0.textContent = it.title;
+      if (mode !== 'vod') { ui.setLogo(lg, it.l, it.n); F.put(t0, it.n); } else F.put(t0, it.title);
       if (live) {
         p = F.epg.at(it, now); n = F.epg.next(it, now);
-        t1.textContent = p ? p[2] : 'Sin información del programa'; t2.textContent = n ? 'Después, a las ' + F.time(n[0]) + ': ' + n[2] : '';
+        F.put(t1, p ? p[2] : 'Sin información del programa'); F.put(t2, n ? 'Después, a las ' + F.time(n[0]) + ': ' + n[2] : '');
         F.show(sk, !!p); if (!p) return;
-        a0.textContent = F.time(p[0]); a1.textContent = F.time(p[1]); f = (now - p[0]) / (p[1] - p[0]);
+        F.put(a0, F.time(p[0])); F.put(a1, F.time(p[1])); f = (now - p[0]) / (p[1] - p[0]);
       } else {
         F.show(sk, true);
-        t1.textContent = mode === 'archive' ? j.prog[2] : it.sub || ''; t2.textContent = mode === 'archive' ? 'Emitido ' + F.dayName(j.prog[0]).toLowerCase() + ' a las ' + F.time(j.prog[0]) : '';
+        F.put(t1, mode === 'archive' ? j.prog[2] : it.sub || ''); F.put(t2, mode === 'archive' ? 'Emitido ' + F.dayName(j.prog[0]).toLowerCase() + ' a las ' + F.time(j.prog[0]) : '');
         d = pl.dur() || (mode === 'archive' ? j.prog[1] - j.prog[0] : 0); t = target !== null ? target : pl.time(); f = d ? F.clamp(t / d, 0, 1) : 0;
-        a0.textContent = F.clock(t); a1.textContent = d ? F.clock(d) : '';
+        F.put(a0, F.clock(t)); F.put(a1, d ? F.clock(d) : '');
       }
       sbi.style.width = f * 100 + '%'; dot.style.left = f * 1760 + 'px'; F.toggle(sk, 'foc', focus === 'seek');
     }

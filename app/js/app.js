@@ -49,6 +49,14 @@
     }
     if (F.src.kid()) F.pin.ask('', 'Para cambiar de lista.', go); else go();
   };
+  /* Cuánto tarda en abrirse y cuánto se atasca en el primer minuto y medio: queda en el registro */
+  var shown = false; function secs(ms) { return (ms / 1000).toFixed(1).replace('.', ',') + ' s'; }
+  function pulse() {
+    var last = Date.now(), end = last + 9e4, n = 0, sum = 0, top = 0, t = setInterval(function () {
+      var now = Date.now(), late = now - last - 100; last = now; if (document.hidden || late > 6e4) return;
+      if (late > 300) { n++; sum += late; top = Math.max(top, late); } if (now > end) { clearInterval(t); F.note('Al abrir, ' + (n ? n + (n === 1 ? ' parón' : ' parones') + ' de la app, ' + secs(sum) + ' en total y ' + secs(top) + ' el más largo' : 'sin parones de la app')); }
+    }, 100);
+  }
   /* at: sección en la que seguir, si la lista nueva la tiene */
   app.start = function (at) {
     var p = F.store.active(); F.nap.set(null);
@@ -59,6 +67,7 @@
       app.loading(null); F.zap.gid = '*';
       var only = !F.src.live.length;
       app.go(at === 'home' && F.store.set().home || at === 'settings' || at === 'search' || at === 'football' && F.store.set().football || (at === 'movie' || at === 'series') && F.src.kinds[at] ? at : F.store.set().home && !at ? 'home' : only ? (F.src.kinds.movie ? 'movie' : 'series') : 'tv', { fresh: true });
+      if (!shown) { shown = true; F.note('Lista en pantalla a los ' + secs(performance.now()) + ' de abrir la app'); }
     }, function (e) {
       if (e.gone) return F.net.back().then(function () { return app.start(at); });          /* se salió de la app a medias */
       app.loading(null); F.log('Abrir lista ' + F.trail.way(p.id), e); if (!e.bad) F.trail.failed(p, e.wire ? null : F.trail.reason(e), '', e.wire ? e.message : '');
@@ -75,7 +84,7 @@
   app.calm = function () { return !!app.screen && !/^(form|link|pair|who|welcome|teams)$/.test(cur) && !F.ui.editing() && !document.getElementById('intro') && ld.style.display === 'none'; };
 
   function boot() {
-    root = document.getElementById('app'); ld = document.getElementById('load');
+    root = document.getElementById('app'); ld = document.getElementById('load'); pulse();
     if (window.innerWidth && window.innerWidth !== 1920) document.documentElement.style.zoom = window.innerWidth / 1920;
     ld.appendChild(F.ui.mark('full', 88)); F.player.init(); F.ui.fx(); F.ui.intro(); F.ui.initKeys(); F.ui.rail.init(); F.ui.rail.show(false); F.logSave(true); if (F.crashed) F.log('La vez anterior no se cerró desde la app: se apagó la TV, falló o la cerró el sistema'); F.trail.device(); F.sync.init(); F.news.auto(true);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) F.news.auto(true); });

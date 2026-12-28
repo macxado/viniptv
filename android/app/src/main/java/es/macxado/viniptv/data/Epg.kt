@@ -30,7 +30,10 @@ data class EpgState(val busy: Boolean = false, val t: Long = 0, val n: Int = 0, 
 class Epg(private val store: Store, private val src: Source, private val net: Net, private val scope: CoroutineScope) {
     var version by mutableIntStateOf(0); private set
     var state by mutableStateOf(EpgState()); private set
-    private var map = ConcurrentHashMap<String, List<Programme>>(); private var alias: Map<String, String> = emptyMap()
+    @Volatile private var map = ConcurrentHashMap<String, List<Programme>>(); @Volatile private var alias: Map<String, String> = emptyMap()
+    /** Con la guía completa, casar el nombre cuesta: se hace una vez por canal. */
+    @Volatile private var met = ConcurrentHashMap<String, List<Programme>>()
+    private fun lay(m: Map<String, List<Programme>>, al: Map<String, String>) { map = ConcurrentHashMap(m); alias = al; met = ConcurrentHashMap() }
     private val asked = ConcurrentHashMap<String, Long>(); private var gate = Semaphore(4)
     private val spare = Spare(store, src, net); private var jobs = Job(); private var pending: Job? = null
 
@@ -45,12 +48,12 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
     } }
 
     fun reset() {
-        jobs.cancel(); jobs = Job(); map = ConcurrentHashMap(); alias = emptyMap(); asked.clear(); gate = Semaphore(4); state = EpgState(); spare.clear(); version++
-        val p = src.playlist ?: return; fill(p); if (perChannel) return
+        jobs.cancel(); jobs = Job(); lay(emptyMap(), emptyMap()); asked.clear(); gate = Semaphore(4); state = EpgState(); spare.clear(); version++
+        val p = src.playlist ?: return; for (ms in longArrayOf(3000, Spare.WAIT + 500)) scope.launch(jobs) { delay(ms); if (spare.load(p)) changed() }; if (perChannel) return
         scope.launch(jobs) {
             val key = urls().joinToString(","); val d = store.get(p.id + "-guia", Saved.serializer()); val ok = d != null && d.days == store.settings.epgDays && d.src == key
-            if (ok) { map = ConcurrentHashMap(d.map); alias = d.alias; state = EpgState(t = d.t, n = d.n); changed() }
-            if (!ok || src.old(store.settings.epgHours, d.t, true)) load(p, key)
+            if (ok) { lay(d.map, d.alias); state = EpgState(t = d.t, n = d.n); changed() }
+            if (!ok) load(p, key) else if (src.old(store.settings.epgHours, d.t, true)) { delay(30_000); if (!state.busy && state.t == d.t) load(p, key) }          // con algo que enseñar, la nueva no tiene prisa
         }
     }
     /** Con la app abierta. Si falla, espera media hora para volver a probar. */
@@ -60,7 +63,10 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
     suspend fun restart() { src.playlist?.let { store.del(it.id + "-guia") }; reset() }
 
     fun of(ch: Channel): List<Programme> = spare.fill(ch, own(ch))
-    private fun own(ch: Channel): List<Programme> = (if (perChannel) map[ch.k] else ch.e.lowercase().takeIf { it.isNotEmpty() }?.let { map[it] } ?: alias[chanKey(ch.n)]?.let { map[it] }).orEmpty()
+    private fun own(ch: Channel): List<Programme> { if (perChannel) return map[ch.k].orEmpty(); val s = met; s[ch.k]?.let { return it }
+        return (ch.e.lowercase().takeIf { it.isNotEmpty() }?.let { map[it] } ?: alias[chanKey(ch.n)]?.let { map[it] }).orEmpty().also { s[ch.k] = it } }
+    /** La de reserva ya dice qué dan en los próximos días. */
+    fun covers(ch: Channel) = spare.covers(ch)
     fun at(ch: Channel, ms: Long) = of(ch).firstOrNull { it.start <= ms && it.end > ms }
     fun next(ch: Channel, ms: Long) = of(ch).firstOrNull { it.start > ms }
 
@@ -93,8 +99,9 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
     fun after(ch: Channel, pr: Programme): Programme { val l = (past?.takeIf { it.first == ch.k }?.second ?: of(ch)); val n = l.firstOrNull { it.start >= pr.end - 60_000 }
         return n?.takeIf { it.start < pr.end + 600_000 } ?: block(pr.end, minOf(pr.end + 3_600_000, n?.start ?: Long.MAX_VALUE)) }
     private var past: Pair<String, List<Programme>>? = null
-    fun search(q: String, max: Int, now: Long = System.currentTimeMillis()): List<Pair<Channel, Programme>> = src.live?.chans.orEmpty().asSequence().mapNotNull { c ->
-        of(c).firstOrNull { it.end > now && it.start < now + 86_400_000L && norm(it.title).contains(q) }?.let { c to it }
+    /** [low]: los títulos ya sin acentos ni mayúsculas. Se repiten mucho y se guardan entre una búsqueda y la siguiente. */
+    fun search(q: String, max: Int, now: Long = System.currentTimeMillis(), low: MutableMap<String, String> = HashMap()): List<Pair<Channel, Programme>> = src.live?.chans.orEmpty().asSequence().mapNotNull { c ->
+        of(c).firstOrNull { it.end > now && it.start < now + 86_400_000L && low.getOrPut(it.title) { norm(it.title) }.contains(q) }?.let { c to it }
     }.take(max).toList()
 
     @Serializable private class Saved(val t: Long, val n: Int, val days: Int, val src: String, val map: Map<String, List<Programme>>, val alias: Map<String, String>)
@@ -109,7 +116,7 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
             n += x.n; x.map.forEach { (k, v) -> m.putIfAbsent(k, v) }; x.alias.forEach { (k, v) -> if (v in x.map) al.putIfAbsent(k, v) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { err = e; Log.add("Guía XMLTV", e) }
         if (n > 0) {
-            map = ConcurrentHashMap(m); alias = al; state = EpgState(t = System.currentTimeMillis(), n = n, err = err?.message.orEmpty()); changed(); Log.note("Guía: $n programas de ${m.size} canales")
+            lay(m, al); state = EpgState(t = System.currentTimeMillis(), n = n, err = err?.message.orEmpty()); changed(); Log.note("Guía: $n programas de ${m.size} canales")
             withContext(Dispatchers.IO) { store.put(p.id + "-guia", Saved.serializer(), Saved(state.t, n, days, key, m, al)) }
         } else state = state.copy(busy = false, err = err?.message ?: "La guía no contiene programas para estos canales")
     }
@@ -149,22 +156,24 @@ class Xmltv(chans: List<Channel>, days: Int, private val off: Long, now: Long = 
         return this
     }
     private fun scan(buf: StringBuilder) {
-        var pos = 0
+        var pos = 0; var c = 0
         while (true) {
-            val a = buf.indexOf("<programme", pos); val c = buf.indexOf("<channel", pos)
+            // Los canales van todos juntos al principio: si ya no queda ninguno, no se vuelve a buscar con cada programa.
+            val a = buf.indexOf("<programme", pos); if (c in 0 until pos || pos == 0) c = buf.indexOf("<channel", pos)
             val at = if (a < 0) c else if (c < 0) a else minOf(a, c)
             if (at < 0) { buf.delete(0, maxOf(pos, buf.length - 12)); return }
             val prog = at == a; val end = if (prog) "</programme>" else "</channel>"; val e = buf.indexOf(end, at)
             if (e < 0) { buf.delete(0, at); if (buf.length > 4_000_000) buf.setLength(0); return }
-            pos = e + end.length; val x = buf.substring(at, e)
-            if (prog) programme(x) else channel(x)
+            pos = e + end.length; if (prog) programme(buf, at, e) else channel(buf.substring(at, e))
         }
     }
-    private fun programme(x: String) {
-        val gt = x.indexOf('>'); if (gt < 0 || n >= 400_000) return
-        val head = x.substring(0, gt); val id = unent(attr(head, "channel")).lowercase(); val a = want[id] ?: return
+    /** De [at] a [e] en [buf]. Su texto solo se copia si el canal y la hora interesan: casi ninguno. */
+    private fun programme(buf: StringBuilder, at: Int, e: Int) {
+        val gt = buf.indexOf(">", at); if (gt < 0 || gt >= e || n >= 400_000) return
+        val head = buf.substring(at, gt); val id = unent(attr(head, "channel")).lowercase(); val a = want[id] ?: return
         val s = stamp(attr(head, "start")); if (s == 0L) return; val f = stamp(attr(head, "stop")).let { if (it > 0) it + off else 0 }
         if (s + off >= hi || (if (f > 0) f else s + off + 3_600_000) <= lo(a)) return
+        val x = buf.substring(gt, e)
         raw.getOrPut(id) { ArrayList() } += Programme(s + off, if (f > s + off) f else 0, tidy(tag(x, "title")).ifEmpty { "Sin título" }, tidy(tag(x, "desc")).take(600)); n++
     }
     private fun channel(x: String) {
@@ -178,11 +187,16 @@ class Xmltv(chans: List<Channel>, days: Int, private val off: Long, now: Long = 
     }
     companion object {
         private val NAME = Regex("<display-name[^>]*>([\\s\\S]*?)</display-name>")
-        private val STAMP = Regex("^(\\d{4})(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)?\\s*([+\\-]\\d{4}|Z)?")
+        /** «20261228213000 +0100», con segundos y zona o sin ellos. A mano: hay cientos de miles, y con una expresión y un calendario por cada una era lo que más tardaba. */
         fun stamp(s: String): Long {
-            val g = STAMP.find(s)?.groupValues ?: return 0; val z = g[7]
-            val o = if (z.length == 5) (if (z[0] == '-') -1 else 1) * (z.substring(1, 3).toInt() * 60 + z.substring(3).toInt()) else 0
-            return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { clear(); set(g[1].toInt(), g[2].toInt() - 1, g[3].toInt(), g[4].toInt(), g[5].toInt(), g[6].toIntOrNull() ?: 0) }.timeInMillis - o * 60_000L
+            fun num(a: Int, b: Int): Int { if (b > s.length) return -1; var r = 0; for (i in a until b) { val d = s[i] - '0'; if (d !in 0..9) return -1; r = r * 10 + d }; return r }
+            val y = num(0, 4); val mo = num(4, 6); val d = num(6, 8); val h = num(8, 10); val mi = num(10, 12); if (y < 0 || mo < 0 || d < 0 || h < 0 || mi < 0) return 0
+            val sec = num(12, 14); var i = if (sec < 0) 12 else 14; while (i < s.length && s[i].isWhitespace()) i++
+            val z = if (i < s.length && (s[i] == '+' || s[i] == '-') && num(i + 1, i + 5) >= 0) (num(i + 1, i + 3) * 60 + num(i + 3, i + 5)) * (if (s[i] == '-') -1 else 1) else 0
+            // Días desde 1970, contando el año desde marzo para que el 29 de febrero quede al final.
+            val m = Math.floorMod(mo - 3, 12); val yy = y + Math.floorDiv(mo - 1, 12) - (if (m >= 10) 1 else 0)
+            val days = yy * 365L + Math.floorDiv(yy, 4) - Math.floorDiv(yy, 100) + Math.floorDiv(yy, 400) + (153 * m + 2) / 5 + d - 1 - 719_468
+            return (((days * 24 + h) * 60 + mi - z) * 60 + maxOf(sec, 0)) * 1000
         }
         private fun tag(x: String, t: String): String { val o = x.indexOf("<$t"); if (o < 0) return ""; val a = x.indexOf('>', o) + 1; val b = x.indexOf("</$t", a); return if (a <= 0 || b < 0) "" else unent(x.substring(a, b)).trim() }
         private fun attr(x: String, n: String): String {

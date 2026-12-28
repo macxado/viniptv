@@ -6,8 +6,8 @@ run('util.js'); run('store.js'); var logs = []; F.log = function (a, b) { logs.p
 F.net = { stream: function (url, who, f) { assert.strictEqual(url, F.spare.URL); assert.ok(!who, 'no es del proveedor'); asked++; var b = Buffer.from(xml), i = 0; return (function next() { if (i >= b.length) return Promise.resolve(); var p = b.slice(i, i += 1000); return Promise.resolve(f(new Uint8Array(p))).then(next); })(); } };
 ['source.js', 'epg.js', 'spare.js', 'look.js', 'football.js'].forEach(run); F.src.loadTech = function () {}; F.epg.reset = function () {};
 function ok(v, t) { n++; assert.ok(v, t); } function eq(a, b, t) { n++; assert.deepStrictEqual(a, b, t); }
-var H = 36e5, sp = F.spare, S = F.store.set; function p(a, b, t) { return [a * H, b * H, t, '']; } function titles(l) { return (l || []).map(function (x) { return x[2]; }); }
-function open(id, chans, groups) { var pl = { id: id, type: 'xtream', name: id, server: 'http://x', user: 'a', pass: 'b' }; F.store.savePlaylist(pl); F.store.put(id + ':live', { t: Date.now(), chans: chans, groups: groups, epg: [] }); return F.src.open(pl).then(function () { sp.clear(); return pl; }); }
+var H = 36e5, sp = F.spare; sp.WAIT = 0; var S = F.store.set; function p(a, b, t) { return [a * H, b * H, t, '']; } function titles(l) { return (l || []).map(function (x) { return x[2]; }); }
+function open(id, chans, groups) { var pl = { id: id, type: 'xtream', name: id, server: 'http://x', user: 'a', pass: 'b' }; F.store.savePlaylist(pl); return F.store.put(id + ':live', { t: Date.now(), chans: chans, groups: groups, epg: [] }).then(function () { return F.src.open(pl); }).then(function () { sp.clear(); return pl; }); }
 function ks(g) { return F.src.channels(g).map(function (c) { return c.k; }).join(''); }
 (async function () {
   /* Nombres */
@@ -26,6 +26,11 @@ function ks(g) { return F.src.channels(g).map(function (c) { return c.k; }).join
   S({ epgOffset: 3 }); ok(await sp.load(pl), 'carga: ' + logs); eq(titles(sp.fill(es[2], null)), ['Costa - Ribeira']); eq(Math.round((sp.fill(es[2], null)[0][0] - now) / H), 30, 'sin el ajuste horario de la lista'); eq(titles(sp.fill(es[3], [])), ['España']); eq([sp.fill(es[4], null), sp.fill(es[5], null)], [null, null], 'de fuera');
   own = [[now, now + 6 * H, 'De la lista', '']]; ok(sp.fill(es[3], own) === own); eq(titles(sp.fill(es[2], own)), ['De la lista', 'Costa - Ribeira']); ok(sp.fill(es[2], own) === sp.fill(es[2], own), 'se guarda');
   ok(!await sp.load(pl), 'nada nuevo'); eq(asked, 1); sp.clear(); eq(sp.fill(es[2], null), null); ok(await sp.load(pl), 'de lo guardado'); eq(asked, 1); eq(titles(sp.fill(es[2], null)), ['Costa - Ribeira']);
+  /* Al abrir la app: lo guardado sale sin repasar los canales ni descargar nada, aunque haya caducado */
+  var place = F.foot.place, looks = 0, dated = await F.store.get('s1:reserva'); F.foot.place = function (a, b) { looks++; return place(a, b); }; sp.WAIT = 1e9; await F.store.put('s1:reserva', { t: now - 40 * H, map: dated.map });
+  sp.clear(); ok(await sp.load(pl)); eq([looks, asked], [0, 1]); eq(titles(sp.fill(es[2], null)), ['Costa - Ribeira']); ok(!await sp.load(pl)); sp.WAIT = 0; ok(await sp.load(pl), 'pasada la espera, se descarga: ' + logs); eq([looks, asked], [0, 2]);
+  await F.store.put('s1:claves', { sig: 'otra lista', l: [] }); sp.clear(); ok(await sp.load(pl)); ok(looks > 0, 'lista cambiada: se repasa'); eq(titles(sp.fill(es[2], null)), ['Costa - Ribeira']); asked = 1;
+  sp.WAIT = 1e9; pl = await open('s4', es, gs); looks = 0; ok(!await sp.load(pl)); eq([looks, asked], [0, 1], 'sin nada guardado, espera'); sp.WAIT = 0; F.foot.place = place; pl = F.store.playlist('s1'); await F.src.open(pl); sp.clear();
   var q = sp.load(pl); sp.clear(); ok(!await q, 'cambiar de lista la para');
   pl = await open('s2', [c('a', 'Das Erste', '1'), c('b', 'DAZN 1', '1')], []); ok(!await sp.load(pl)); S({ epgFill: false }); pl = await open('s3', es, gs); ok(!await sp.load(pl)); eq(asked, 1, 'ni una descarga de más'); S({ epgFill: true });
 
@@ -49,5 +54,8 @@ function ks(g) { return F.src.channels(g).map(function (c) { return c.k; }).join
   F.trail.on = function () { return false; }; F.logAfter = function () { return []; }; F.logTold = F.logLast = function () { return 0; }; F.pin = Object.assign(F.pin, { house: function () {} }); F.app = { screen: { who: 1 }, free: function () { return true; }, go: function () {} }; F.player = { stop: function () {} }; F.ui.fx = function () {}; F.ui.rail = { refresh: function () {} }; F.wire.leave = F.wire.join = function () {};
   F.store.savePhoto = function () {}; run('sync.js'); F.sync.init(); await new Promise(function (z) { setTimeout(z, 2200); }); usr = F.store.user('L'); eq(polls[0].desde, 0); eq(usr.order, { 'g/1': ['d'] }); eq(usr.foot, ['g/1']); eq(ks('*'), 'dab'); eq(S().sendLog, false, 'no se vuelve a encender'); eq(JSON.parse(mem['faro.cuenta']).v, 8); ok(!sent.some(function (y) { return y.v === null; }), 'no borra nada de la cuenta');
   sent = []; F.src.sortIn('g/1', ['b', 'a', 'd']); await new Promise(function (z) { setTimeout(z, 1300); }); eq(sent.filter(function (y) { return y.k === B + 'co/g/1'; }).map(function (y) { return y.v; }), [['b']]);
+  /* El aviso del registro sale al conectar la cuenta y nunca al actualizar la app */
+  var shown = 0; F.ui.choose = function () { shown++; return {}; }; S({ sendLog: true, logTold: true, logSaid: false, logAsk: false }); F.sync.init(); eq(S().logSaid, true, 'quien ya lo aceptó no lo vuelve a ver'); F.emit('sync'); eq(shown, 0);
+  S({ logTold: false, logSaid: false }); F.sync.init(); F.emit('sync'); eq(shown, 0, 'ni quien no lo vio: solo al conectar la cuenta'); eq(S().logSaid, false, 'y a ese no se le da por avisado'); S({ logAsk: true }); F.emit('sync'); eq(shown, 1); S({ sendLog: false }); F.emit('sync'); eq(shown, 1);
   eq(logs.filter(function (x) { return !/indexedDB/.test(x); }), []); console.log(n + ' comprobaciones bien'); process.exit(0);
 })().catch(function (e) { console.error(e); process.exit(1); });

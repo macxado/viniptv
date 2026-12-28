@@ -13,8 +13,8 @@
     pid: 'p1', profs: [{ id: 'p1', n: 'Principal', c: 0 }], perf: {}, askWho: true, people: false,
     /* Claves propias de TMDB, OMDb y OpenSubtitles, y control parental: el PIN nunca se guarda tal cual (pin.js) */
     tmdb: '', omdb: '', osub: '', pin: '', pinWord: '', pinFor: 0, pinSet: false, pinBad: 0, pinAt: 0,
-    /* Enviar el registro de errores a la cuenta: de toda la casa y encendido de serie. logSaid: en esta TV ya se ha avisado de lo que se envía ahora; antes no sale nada */
-    sendLog: true, logSaid: false,
+    /* Enviar el registro de errores a la cuenta: de toda la casa y encendido de serie. logSaid: en esta TV ya se ha avisado; antes no sale nada. logAsk: hay que avisar, solo al conectar la cuenta */
+    sendLog: true, logSaid: false, logAsk: false,
     kids: {}, shut: {}, allow: {}, locks: {}
   };
   var S = null;
@@ -118,8 +118,13 @@
       });
     });
   }
-  store.get = function (k) { return op('readonly', function (s) { return s.get(k); }).catch(function () { return mem[k]; }); };
-  store.put = function (k, v) { return op('readwrite', function (s) { return s.put(v, k); }).catch(function (e) { F.log('guardar ' + k.replace(/^[^:]+:/, ''), e); mem[k] = v; }); };
+  store.get = function (k) { return op('readonly', function (s) { return s.get(k); }).then(function (v) { return v === undefined ? mem[k] : v; }, function () { return mem[k]; }); };
+  /* Promesa: verdadero si ha quedado guardado. Si no cabe, se quitan los catálogos enteros, que solo sirven para buscar y se vuelven a pedir, y se repite */
+  store.put = function (k, v) {
+    function put() { return op('readwrite', function (s) { return s.put(v, k); }).then(function () { delete mem[k]; return true; }); }
+    return put().catch(function (e) { if (!/quota/i.test(e && e.name)) throw e; return op('readwrite', function (s) { store.set().playlists.forEach(function (p) { ['movie', 'series'].forEach(function (x) { var o = p.id + ':vod:all3:' + x; if (o !== k) s.delete(o); }); }); }).then(put); })
+      .catch(function (e) { F.log('guardar ' + k.replace(/^[^:]+:/, ''), e); mem[k] = v; return false; });
+  };
   store.del = function (k) { delete mem[k]; return op('readwrite', function (s) { return s.delete(k); }).catch(F.noop); };
   store.idbDelPrefix = function (p) {
     Object.keys(mem).forEach(function (k) { if (k.indexOf(p) === 0) delete mem[k]; });

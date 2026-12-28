@@ -221,8 +221,8 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         catch (e: CancellationException) { throw e } catch (e: Exception) { rest = System.currentTimeMillis() + 300_000; scope.launch { delay(1000); tell() } } finally { sending = false } }
     /** Los errores se envían. */
     val telling get() = on && store.settings.let { it.sendLog && it.logSaid }
-    /** Falta avisar de que se envían. Espera a saber si en la cuenta ya se había desactivado. */
-    val untold get() = on && at > 0 && store.settings.let { it.sendLog && !it.logSaid }
+    /** Falta avisar de que se envían: solo al conectar la cuenta, nunca al actualizar. Espera a saber si en la cuenta ya se había desactivado. */
+    val untold get() = on && at > 0 && store.settings.let { it.sendLog && it.logAsk && !it.logSaid }
     private fun touched() { if (!on) return; tell(); soon?.cancel(); soon = scope.launch { delay(900); diff(); if (sh.p.isNotEmpty()) run() } }
     /** Con la app a la vista se escucha al servidor; al salir se envía lo pendiente y se para. */
     fun wake() { awake = true; run(); tell() }
@@ -237,6 +237,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         val r = try { sync(Push(0, emptyList(), System.currentTimeMillis(), equipo = device)) } catch (e: Exception) { seat = Seat(); throw e }
         clock(r); val had = r.cambios.associate { it.k to it.v }
         store.settings.playlists.forEach { p -> if (had["lista/${p.id}"].let { it == null || it == JsonNull }) had.entries.firstOrNull { (k, v) -> k.startsWith("lista/") && v is JsonObject && store.playlist(k.substring(6)) == null && same(p, Playlist("", v.str("type"), server = v.str("server"), user = v.str("user"), pass = v.str("pass"), url = v.str("url"))) }?.let { if ("lista/${p.id}" !in had) store.renamePlaylist(p.id, it.key.substring(6)) } }
+        if (!store.settings.logSaid) store.update { it.copy(logAsk = true) }
         val f = flat(true)
         apply(r.cambios.mapNotNull { x -> val a = x.k.split('/'); val m = f[x.k]
             if (a[0] != "d" || m == null || x.v == JsonNull) x else when (a[3]) { "p" -> if (m.long("at") > x.v.long("at")) null else x; "r" -> x.copy(v = JsonArray((x.v.strs() + m.strs()).distinct().take(40).map(::JsonPrimitive))); else -> x } })

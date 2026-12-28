@@ -293,9 +293,12 @@ private fun Tech.sound() = a.joinToString("\n") { s -> listOf(s.l, listOf(s.c, s
 private class Hit(val live: List<Channel>, val epg: List<Pair<Channel, Programme>>, val movies: List<VodItem>?, val series: List<VodItem>?)
 class SearchState { var q by mutableStateOf(""); /** Dónde se busca: vacío, en todo. */ var on by mutableStateOf(""); internal var hit: Any? by mutableStateOf(null); val list = LazyListState(); /** Búsqueda ya resuelta: al volver no se repite. */ internal var done: Any? = null; /** Fila de la que se salió: en la tele recupera el foco. */ var last = "" }
 
-private fun <T> match(l: List<T>, q: String, max: Int, name: (T) -> String): List<T> {
-    val ws = q.split(' ').filter { it.isNotEmpty() }; val a = ArrayList<T>(); val b = ArrayList<T>()
-    for (x in l) { val n = norm(name(x)); if (ws.all { it in n }) (if (n.startsWith(q)) a else b) += x; if (a.size >= max) break }
+/** Los nombres ya sin acentos ni mayúsculas, de las tres listas en las que se busca, y los títulos de la guía. Vive lo que la pantalla. */
+private class Plain { val titles = java.util.concurrent.ConcurrentHashMap<String, String>(); private val l = ArrayList<Pair<Any, Array<String?>>>()
+    @Synchronized fun of(x: List<*>): Array<String?> = l.firstOrNull { it.first === x }?.second ?: arrayOfNulls<String>(x.size).also { if (l.size > 2) l.removeAt(0); l += x to it } }
+private fun <T> match(l: List<T>, q: String, max: Int, low: Plain, name: (T) -> String): List<T> {
+    val ws = q.split(' ').filter { it.isNotEmpty() }; val a = ArrayList<T>(); val b = ArrayList<T>(); val ns = low.of(l)
+    for ((i, x) in l.withIndex()) { val n = ns[i] ?: norm(name(x)).also { ns[i] = it }; if (ws.all { it in n }) { if (n.startsWith(q)) a += x else if (b.size < max) b += x }; if (a.size >= max) break }
     return (a + b).take(max)
 }
 @Composable fun SearchBox(q: String, hint: String, voice: (() -> Unit)? = null, auto: Boolean = false, set: (String) -> Unit) { val tv = LocalTv.current; val fr = remember { FocusRequester() }; if (auto) LaunchedEffect(Unit) { withFrameNanos {}; runCatching { fr.requestFocus() } }      // con teclado de verdad, se escribe sin pulsar nada
@@ -314,15 +317,15 @@ internal fun AppModel.found(q0: String) { val q = q0.trim(); if (q.length >= 2) 
 /** [page]: abierto desde la cabecera, con su flecha para volver. */
 @Composable fun SearchScreen(m: AppModel, s: SearchState, bottom: Dp, page: Boolean = false) {
     val fm = LocalFocusManager.current; val tv = LocalTv.current; val focus = remember(fm, tv) { { m.found(s.q); if (!tv) fm.clearFocus() } }; val now = rememberNow(); val data = m.src.live
-    val see = m.src.view
+    val see = m.src.view; val low = remember { Plain() }
     val guide = m.epg.state.t      // al llegar la guía se busca otra vez
     LaunchedEffect(s.q, s.on, data, see, guide) {
         val ask = listOf(s.q, s.on, System.identityHashCode(data), see, guide); if (s.done == ask) return@LaunchedEffect; s.done = null
         val q = norm(s.q.trim()); if (q.length < 2 || data == null) { s.hit = null; return@LaunchedEffect }
         delay(250); val live = m.src.channels(Source.ALL); if (s.hit == null) s.list.requestScrollToItem(0)
         val all = s.on.isEmpty(); val few = if (all) 20 else 100; fun wants(k: String) = all || s.on == k
-        var h = if (!wants(LIVE)) Hit(emptyList(), emptyList(), null, null) else withContext(Dispatchers.Default) { m.src.closedGroups().let { no -> Hit(match(live, q, few) { it.n }, m.epg.search(q, few).filter { it.first.g !in no }, null, null) } }; s.hit = h
-        suspend fun vod(k: String, on: Boolean) = if (!on) emptyList() else try { val all = m.src.findable(k); withContext(Dispatchers.Default) { match(all, q, if (s.on.isEmpty()) 40 else 200) { it.n } } } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Búsqueda", e); emptyList() }
+        var h = if (!wants(LIVE)) Hit(emptyList(), emptyList(), null, null) else withContext(Dispatchers.Default) { m.src.closedGroups().let { no -> Hit(match(live, q, few, low) { it.n }, m.epg.search(q, few, low = low.titles).filter { it.first.g !in no }, null, null) } }; s.hit = h
+        suspend fun vod(k: String, on: Boolean) = if (!on) emptyList() else try { val all = m.src.findable(k); withContext(Dispatchers.Default) { match(all, q, if (s.on.isEmpty()) 40 else 200, low) { it.n } } } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Búsqueda", e); emptyList() }
         h = Hit(h.live, h.epg, vod(MOVIE, data.movie && wants(MOVIE)), null); s.hit = h; s.hit = Hit(h.live, h.epg, h.movies, vod(SERIES, data.series && wants(SERIES))); s.done = ask
     }
     Column(Modifier.fillMaxSize().then(if (page) Modifier.page() else Modifier).topPadding().padding(top = if (tv) 14.dp else 0.dp)) {

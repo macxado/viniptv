@@ -52,7 +52,7 @@ val SIDE = 860.dp
       // Sin canal abierto, los canales ocupan todo. En el ordenador, los grupos van siempre a la vista y el vídeo, a la derecha: al abrirlo, la lista no se mueve.
       val side = PC && maxWidth >= SIDE
       Row(Modifier.fillMaxSize().topPadding()) {
-        if (side) SideGroups(groupRows(m), m.gid, "Canales", tool = { ViewIcon(m) }) { if (it.id == Source.PAST) m.openCarta() else m.pickGid(it.id) }
+        if (side) SideGroups(rememberGroupRows(m), m.gid, "Canales", tool = { ViewIcon(m) }) { if (it.id == Source.PAST) m.openCarta() else m.pickGid(it.id) }
         @Composable fun RowScope.video() { if (live != null) Column(Modifier.weight(.44f + k).fillMaxHeight().padding(start = 8.dp, end = 12.dp, top = 12.dp)) { Preview(m, Modifier.clip(MaterialTheme.shapes.extraLarge)); NowBlock(m, now, Modifier.padding(top = 4.dp), long = true) } }
         if (!side) video()
         Column(Modifier.weight(.56f - k).fillMaxHeight().padding(top = if (side) 12.dp else 0.dp)) { if (!side) Filters(m, true); Channels(m, now, bottom) }
@@ -137,7 +137,7 @@ private fun Modifier.fadeEnd() = graphicsLayer { compositingStrategy = Compositi
 /** Un perfil infantil recién creado no tiene nada elegido. */
 const val KID_EMPTY = "Elige qué puede ver este perfil en Ajustes › Perfiles."
 @Composable private fun Channels(m: AppModel, now: Long, bottom: androidx.compose.ui.unit.Dp) {
-    val u = m.store.user; val data = m.src.live; val gid = m.gid
+    val u = m.store.user; val data = m.src.live?.chans; val gid = m.gid
     val list = remember(data, gid, m.src.view, if (gid == Source.FAV) u.fav else null, if (gid == Source.RECENT) u.recent else null) { m.zap }
     if (list.isEmpty()) return when (gid) {
         Source.FAV -> Blank("Sin favoritos", if (PC) "Haz clic con el botón derecho en un canal para añadirlo." else "Mantén pulsado un canal para añadirlo.", action = "Ver todos los canales") { m.gid = Source.ALL }

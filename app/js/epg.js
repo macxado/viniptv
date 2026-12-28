@@ -12,12 +12,12 @@
   epg.mode = mode;
 
   epg.reset = function (p) {
-    gen++; pl = p; map = {}; alias = {}; asked = {}; queue = []; wish = []; epg.state = { busy: false, t: 0, n: 0, err: '' }; F.spare.clear(); setTimeout(function () { if (g === gen) fill(); }, 2500);
+    gen++; pl = p; map = {}; alias = {}; asked = {}; queue = []; wish = []; epg.state = { busy: false, t: 0, n: 0, err: '' }; F.spare.clear(); [4000, F.spare.WAIT + 500].forEach(function (ms) { setTimeout(function () { if (g === gen) fill(); }, ms); });
     var g = gen; if (mode() === 'api') return;
     F.store.get(p.id + ':epg').then(function (d) {
       if (g !== gen) return;
       if (d && d.days === F.store.set().epgDays && d.src === srcKey()) { map = d.map; alias = d.alias; epg.state.t = d.t; epg.state.n = d.n; changed(); }
-      if (!d || d.src !== srcKey() || d.days !== F.store.set().epgDays || F.src.old(F.store.set().epgHours, d.t, true)) { tried = Date.now(); setTimeout(function () { if (g === gen) epg.load(); }, 1500); }
+      if (!d || d.src !== srcKey() || d.days !== F.store.set().epgDays || F.src.old(F.store.set().epgHours, d.t, true)) { tried = Date.now(); setTimeout(function () { if (g === gen) epg.load(); }, epg.state.t ? 30000 : 1500); }          /* con algo que enseñar, la nueva no tiene prisa */
     });
   };
   var tried = 0;
@@ -43,7 +43,12 @@
   };
   /* Lo que ya se sabe, sin pedir nada */
   epg.peek = function (ch) { return pl ? F.spare.fill(ch, own(ch)) : null; };
-  function own(ch) { var e; if (mode() === 'api') return map[ch.k] || null; e = ch.e && ch.e.toLowerCase(); return (e && map[e]) || map[alias[F.chanKey(ch.n)]] || null; }
+  /* Con la guía completa, casar el nombre cuesta: se hace una vez por canal */
+  var met = {}, metOf = null;
+  function own(ch) {
+    var e, l; if (mode() === 'api') return map[ch.k] || null; if (metOf !== map) { met = {}; metOf = map; } l = met[ch.k]; if (l !== undefined) return l;
+    e = ch.e && ch.e.toLowerCase(); return (met[ch.k] = (e && map[e]) || map[alias[F.chanKey(ch.n)]] || null);
+  }
   /* Canales que hacen falta sin estar a la vista: van detrás de los que se están mirando */
   epg.want = function (l) { wish = mode() !== 'api' ? [] : l.filter(function (c) { var a = asked[c.k]; return c.i && (!a || a.t && Date.now() - a.t > 2 * 36e5); }); pump(); };
   epg.wanting = function () { return wish.length > 0; };
@@ -85,14 +90,17 @@
   };
   epg.pastOf = function (ch) { return full && full.k === ch.k ? full.l : epg.of(ch) || []; };
 
+  /* Los títulos se repiten mucho: cada uno se pasa a minúsculas y sin acentos una sola vez mientras se busca */
+  var plain = null;
   epg.search = function (q, max) {
-    var out = [], now = Date.now(), chs = F.src.live || [], i, j, l;
+    var out = [], now = Date.now(), to = now + 864e5, chs = F.src.live || [], i, j, l, t, n; if (!plain) plain = new Map();
     for (i = 0; i < chs.length && out.length < max; i++) {
       l = epg.peek(chs[i]);
-      if (l) for (j = 0; j < l.length; j++) if (l[j][1] > now && l[j][0] < now + 864e5 && F.norm(l[j][2]).indexOf(q) >= 0) { out.push({ ch: chs[i], p: l[j] }); break; }
+      if (l) for (j = 0; j < l.length && l[j][0] < to; j++) if (l[j][1] > now) { t = l[j][2]; n = plain.get(t); if (n === undefined) plain.set(t, n = F.norm(t)); if (n.indexOf(q) >= 0) { out.push({ ch: chs[i], p: l[j] }); break; } }
     }
     return out;
   };
+  epg.searched = function () { plain = null; };
 
   /* ---- XMLTV ---- */
   function stamp(s) {
@@ -212,10 +220,17 @@
       if (err) { epg.state.err = err.message; F.log('Guía XMLTV', err); }
       if (n) {
         map = m; alias = al; epg.state.t = Date.now(); epg.state.n = n;
-        F.store.put(pl.id + ':epg', { t: epg.state.t, n: n, days: days, src: key, map: m, alias: al });
+        keep(pl.id + ':epg', { t: epg.state.t, n: n, days: days, src: key, map: m, alias: al });
       } else if (!err) epg.state.err = 'La guía no contiene programas para estos canales';
       F.log('Guía: ' + n + ' programas'); changed();
     });
   };
+  /* Si no cabe en la TV, se guarda sin las descripciones: sin nada guardado se descargaría entera cada vez que se abre la app */
+  function keep(k, d) {
+    return F.store.put(k, d).then(function (ok) {
+      if (ok) return; var m = {}, o = {}; Object.keys(d.map).forEach(function (id) { m[id] = d.map[id].map(function (p) { return [p[0], p[1], p[2], '']; }); }); Object.keys(d).forEach(function (x) { o[x] = d[x]; }); o.map = m;
+      return F.store.put(k, o).then(function (ok) { F.note(ok ? 'La guía no cabe entera: se guarda sin descripciones' : 'La guía no cabe en la TV'); });
+    });
+  }
   epg.restart = function () { var p = pl; if (!p) return Promise.resolve(); return F.store.del(p.id + ':epg').then(function () { epg.reset(p); changed(); }); };
 })(window.F);

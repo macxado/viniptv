@@ -62,7 +62,7 @@ private enum class Panel { NONE, CHANNELS, GROUPS }
     LaunchedEffect(ch?.k) { ch?.let { m.epg.want(it) } }
     LaunchedEffect(pb.state) { if (pb.state != PState.ERROR) fix = 0 }
 
-    val chans = remember(m.gid, m.src.live, m.src.view, panel) { m.zap.ifEmpty { m.src.channels(Source.ALL) } }; val rows = groupRows(m)
+    val chans = remember(m.gid, m.src.live, m.src.view, panel) { m.zap.ifEmpty { m.src.channels(Source.ALL) } }; val rows = rememberGroupRows(m)
     fun show(a: At = at) { hud = true; at = a; poke++ }
     fun hide() { hud = false; at = At.NONE }
     fun openList() { li = chans.indexOfFirst { it.k == ch?.k }.coerceAtLeast(0); hide(); panel = Panel.CHANNELS }

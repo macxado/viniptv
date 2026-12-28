@@ -64,14 +64,14 @@ class GuideState {
  * así el movimiento es siempre el mismo aunque la guía de un canal llegue tarde o tenga huecos.
  */
 @Composable fun TvGuide(m: AppModel, s: TvState, preview: Boolean, menu: () -> Unit) {
-    val g = s.guide; val u = m.store.user; val data = m.src.live; val now = rememberNow(); m.epg.version; var foc by remember { mutableStateOf(false) }
+    val g = s.guide; val u = m.store.user; val data = m.src.live?.chans; val now = rememberNow(); m.epg.version; var foc by remember { mutableStateOf(false) }
     val list = remember(data, m.gid, m.src.view, if (m.gid == Source.FAV) u.fav else null, if (m.gid == Source.RECENT) g.groups else null) { m.zap }
     val playing = m.pb.play?.takeIf { it.mode == Mode.LIVE }?.channel?.k
     val view = m.chView(true); val hours = view == "guide"; g.cols = if (view == "grid") 5 else 1; g.vis = if (view == "grid") 3 else ROWS; if (!hours) g.home()
     // Al llegar, o al cambiar de grupo, el foco se pone en el canal que suena.
     val seed = data to m.gid; if (g.of != seed) { g.of = seed; g.i = list.indexOfFirst { it.k == playing }.coerceAtLeast(0); g.top = (g.i / g.cols - 2).coerceAtLeast(0); g.home() }
     if (g.i >= list.size) g.i = (list.size - 1).coerceAtLeast(0); g.fit(list.size)
-    val rows = groupRows(m); val c = list.getOrNull(g.i); val pr = c?.let { g.pick(m.epg.of(it), now) }
+    val rows = rememberGroupRows(m); val c = list.getOrNull(g.i); val pr = c?.let { g.pick(m.epg.of(it), now) }
 
     fun tune(x: Channel) { if (x.k == playing && m.pb.state != PState.ERROR) m.full = true else m.tune(x) }
     fun openGroups() { g.gi = rows.indexOfFirst { it.id == m.gid }.coerceAtLeast(0); g.home(); g.groups = true }
@@ -115,7 +115,7 @@ private val PreviewLeft = 80.dp
 private fun pickGroup(m: AppModel, g: GuideState, rows: List<GroupRow>) { g.groups = false; rows.getOrNull(g.gi)?.let { if (it.id == Source.PAST) m.openCarta() else m.pickGid(it.id) } }
 
 /** Contenido del panel de grupos: mismas medidas que el menú principal y tan alto como haga falta, hasta seis filas. */
-@Composable fun GroupsMenu(m: AppModel, g: GuideState, modifier: Modifier) { val rows = groupRows(m); GroupsMenu(m.src.playlist?.name.orEmpty(), rows, g.gi, m.gid, modifier) { g.gi = it; pickGroup(m, g, rows) } }
+@Composable fun GroupsMenu(m: AppModel, g: GuideState, modifier: Modifier) { val rows = rememberGroupRows(m); GroupsMenu(m.src.playlist?.name.orEmpty(), rows, g.gi, m.gid, modifier) { g.gi = it; pickGroup(m, g, rows) } }
 /** A la izquierda están los grupos. */
 @Composable internal fun LeftMark() = Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, Modifier.size(18.dp), tint = brand.past)
 @Composable fun GroupsMenu(title: String, rows: List<GroupRow>, at: Int, now: String, modifier: Modifier, pick: (Int) -> Unit) {

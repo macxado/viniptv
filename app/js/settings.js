@@ -97,9 +97,9 @@
   F.screens.groups = function () {
     var s = {}, e = s.el = el('div', 'screen set gset bg'), kind = 'live', q = '', all = null, zone = 'list', req = 0, mv, who = '', lock = false, foot = false, h1 = el('h1', null, 'Grupos'), info = el('div', 'dim ginf'), none = el('div', 'empty'), G = F.grp;
     var KN = [['live', 'Canales'], ['movie', 'Películas'], ['series', 'Series']];
-    var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x.n; F.toggle(n, 'on', x.k === kind); } });
+    var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, x) { F.put(n.n, x.n); F.toggle(n, 'on', x.k === kind); } });
     var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.mk = F.Mover.dot(); n.n = el('div', 'n cut'); n.p = el('div', 'mvh dim'); n.p.appendChild(ui.icon('grip')); n.m = el('div', 'mvh'); n.m.appendChild(ui.icon('updown')); n.k = el('div', 'k dim'); add(n, n.ck, n.mk, n.n, n.p, n.m, n.k); },
-      fill: function (n, g, i) { var up = mv.up(i); F.toggle(n, 'off', !on(G.key(kind, g))); F.show(n.ck, !mv.on); mv.paint(n, n.mk, g); n.n.textContent = g.n + (up && mv.extra() ? ' y ' + mv.extra() + ' más' : ''); F.show(n.p, own() && !q && !up && !mv.aim); F.show(n.m, up); n.k.textContent = g.c ? F.num(g.c) : ''; } });
+      fill: function (n, g, i) { var up = mv.up(i); F.toggle(n, 'off', !on(G.key(kind, g))); F.show(n.ck, !mv.on); mv.paint(n, n.mk, g); F.put(n.n, g.n + (up && mv.extra() ? ' y ' + mv.extra() + ' más' : '')); F.show(n.p, own() && !q && !up && !mv.aim); F.show(n.m, up); F.put(n.k, g.c ? F.num(g.c) : ''); } });
     /* Mover un grupo: OK pulsado lo coge, las flechas lo llevan y OK lo suelta. Se guarda al soltar */
     mv = new F.Mover(vl, { one: 'grupo', more: 'grupos', id: function (g) { return g.id; }, all: every, free: function () { return own() && !q; }, save: function (l) { return G.sort(kind, l, all); }, draw: draw, tell: function () { tell(); } });
     none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, h1, info, sl.el, vl.el, none);
@@ -159,7 +159,7 @@
   F.screens.settings = function () {
     var s = { rail: 'settings' }, e = s.el = el('div', 'screen set bg'), pane = el('div', 'pane'), fa = new ui.Focus(pane, pane), zone = 'sec', S = F.store.set, counting = false;
     var SEC = [['lists', 'Listas'], ['home', 'Inicio'], ['prof', 'Perfiles'], ['kids', 'Control parental'], ['data', 'Películas y series'], ['foot', 'Fútbol'], ['acc', 'Cuenta'], ['ua', 'User-Agent'], ['play', 'Reproducción'], ['epg', 'Guía'], ['look', 'Aspecto'], ['about', 'Acerca de']];
-    var sl = new ui.VList({ x: 130, y: 124, w: 420, h: 936, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x[1]; } });
+    var sl = new ui.VList({ x: 130, y: 124, w: 420, h: 936, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n'); n.appendChild(n.n); }, fill: function (n, x) { F.put(n.n, x[1]); } });
     add(e, el('h1', null, 'Ajustes'), sl.el, pane);
     function opt(t, v, small, act) { var o = el('div', 'opt f'); if (v) o.appendChild(el('span', 'v cut', v)); o.appendChild(document.createTextNode(t)); if (small) o.appendChild(el('small', null, small)); o.act = act; pane.appendChild(o); }
     function note(t) { pane.appendChild(el('div', 'note', t)); }
@@ -287,7 +287,7 @@
         if (nf > 1) opt('Ordenar favoritos', F.num(nf), '', function () { F.app.go('order'); });
         pick('Guía en listas Xtream', 'epgSource', [['api', 'Canal a canal'], ['xmltv', 'Completa (XMLTV)']], 'La guía completa permite buscar programas, pero tarda más en cargar.', F.epg.restart);
         pick('Días de guía', 'epgDays', [[1, '1 día'], [2, '2 días'], [3, '3 días']], 'Más días requieren más memoria.', F.epg.restart);
-        sw('Completar la guía', 'epgFill', 'Si a un canal de España le falta programación, la pone una guía pública de siete días (EPG dobleM).', F.epg.restart);
+        sw('Completar la guía', 'epgFill', 'Si a un canal de España le falta programación, la pone una guía pública de tres días (EPG dobleM).', F.epg.restart);
         pick('Ajuste horario', 'epgOffset', [-12, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 12].map(function (n) { return [n, n ? (n > 0 ? '+' : '') + n + ' h' : 'Ninguno']; }), 'Corrige el desfase horario de la guía.', F.epg.restart);
         opt('Actualizar la guía ahora', st.busy ? 'Descargando…' : st.t ? F.num(st.n) + ' programas' : '', st.err || (F.epg.mode() === 'api' ? 'Se descarga al recorrer los canales.' : st.t ? 'Última descarga: ' + F.date(st.t) + ' a las ' + F.time(st.t) : ''), function () { ui.toast('Actualizando la guía…'); F.epg.restart().then(function () { draw(true); }); });
       },
@@ -325,7 +325,7 @@
         });
         opt('Privacidad', '', 'Qué datos se usan y cómo se protegen.', function () { ui.read('Privacidad', F.PRIV); });
         sw('Avisar de versiones nuevas', 'autoUp', '');
-        if (F.sync.on()) sw('Enviar registro', 'sendLog', 'Cómo funciona la app, cómo se conecta tu lista y qué falla, sin nombres de canales ni contraseñas. Se borra a las 2 semanas. Vale para todos tus dispositivos.', function () { S({ logSaid: true }); });
+        if (F.sync.on()) opt('Enviar registro', F.trail.on() ? 'Activado' : 'Desactivado', 'Cómo funciona la app, cómo se conecta tu lista y qué falla, sin nombres de canales ni contraseñas. Se borra a las 2 semanas. Vale para todos tus dispositivos.', function () { S({ sendLog: !F.trail.on(), logSaid: true }); draw(true); });
         opt('Registro', '', 'Información de diagnóstico, sin usuarios ni contraseñas.', function () { var l = F.logLines().reverse(); ui.choose('Registro', l.length ? l.map(function (x) { return { n: x, act: function () { ui.choose('Detalle', [{ n: 'Cerrar' }], x); } }; }) : [{ n: 'Sin errores' }]); });
         note('Motor de vídeo: ' + F.player.engine + '. Tizen: ' + (F.player.tizen() || 'no detectado') + '. Identificación de la TV: ' + F.net.deviceUa);
         note('Software libre con licencia GPL-3.0. Código: github.com/macxado/viniptv. Tipografía Geist (OFL 1.1) y pako (MIT). WireGuard es una marca registrada de Jason A. Donenfeld.');

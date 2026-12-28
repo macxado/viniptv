@@ -42,7 +42,9 @@ data class LiveData(
     val chans: List<Channel>, val groups: List<Group>, val epg: List<String> = emptyList(),
     val movie: Boolean = false, val series: Boolean = false,
     val mc: List<Group> = emptyList(), val sc: List<Group> = emptyList(), val t: Long = 0,
-)
+    /** Desde cuándo son estos canales y grupos: una actualización que trae lo mismo no la cambia. */ val rev: Long = 0,
+) { val since get() = if (rev > 0) rev else t
+    fun same(o: LiveData) = chans == o.chans && groups == o.groups && epg == o.epg }
 
 @Immutable @Serializable
 data class RawEpisode(val s: Int, val e: Int, val n: String, val u: String)
@@ -137,8 +139,8 @@ data class Settings(
     val pin: String = "", val pinWord: String = "", val pinFor: Int = 0, val pinSet: Boolean = false,
     /** Enviar el registro a la cuenta. De toda la casa y encendido de serie. */
     val sendLog: Boolean = true,
-    /** En este dispositivo ya se ha avisado de lo que se envía ahora. Antes no sale nada. */
-    val logSaid: Boolean = false,
+    /** En este dispositivo ya se ha avisado. Antes no sale nada. [logAsk]: hay que avisar, solo al conectar la cuenta. [logTold]: el nombre que tuvo [logSaid] hasta la 2.17.3 (lo pasa [settled]). */
+    val logSaid: Boolean = false, val logAsk: Boolean = false, val logTold: Boolean = false,
     /** Fallos seguidos y cuándo fue el último. De este dispositivo. */
     val pinBad: Int = 0, val pinAt: Long = 0,
     /** Perfiles infantiles, perfiles que piden el PIN para entrar, grupos permitidos en los infantiles («perfil/lista») y bloqueos de cada lista («g/…» y «c/…»). Mismas claves de grupo que [UserData.hidden]. */

@@ -23,7 +23,7 @@
       return self.aim ? 'OK en un ' + o.one + ': ' + (n === 1 ? 'el marcado irá' : 'los ' + F.num(n) + ' marcados irán') + ' justo debajo.' : n ? 'OK: marcar. OK pulsado: mover. Derecha: llevar a otro sitio. Volver: terminar.' : 'OK: marcar, en el orden en el que deben quedar. Volver: terminar.';
     };
     /* En d, el puesto que le toca a la fila, o un círculo vacío si no está marcada */
-    self.paint = function (n, d, x) { var p = self.on ? self.ids.indexOf(o.id(x)) + 1 : 0; F.show(d, self.on); F.toggle(d, 'on', p > 0); d.textContent = p || ''; F.toggle(n, 'far', self.aim && p > 0); };
+    self.paint = function (n, d, x) { var p = self.on ? self.ids.indexOf(o.id(x)) + 1 : 0; F.show(d, self.on); F.toggle(d, 'on', p > 0); F.put(d, p || ''); F.toggle(n, 'far', self.aim && p > 0); };
 
     self.grab = function () {
       var x = vl.cur(), k, m; if (!x || !o.free() || vl.items.length < 2) return false; k = o.id(x); load = [];
@@ -65,7 +65,7 @@
   F.screens.order = function () {
     var s = {}, e = s.el = el('div', 'screen set gset bg'), h1 = el('h1'), info = el('div', 'dim ginf oin'), none = el('div', 'empty'), gid = 'fav', q = '', mv;
     var vl = new ui.VList({ x: 150, y: 150, w: 1620, h: 880, ih: 88, cls: 'gk ord', make: function (n) { n.no = el('div', 'no dim'); n.mk = F.Mover.dot(); n.lg = ui.logo(); n.n = el('div', 'n cut'); n.p = el('div', 'mvh dim'); n.p.appendChild(ui.icon('grip')); n.m = el('div', 'mvh'); n.m.appendChild(ui.icon('updown')); add(n, n.no, n.mk, n.lg, n.n, n.p, n.m); },
-      fill: function (n, c, i) { var up = mv.up(i); n.no.textContent = mv.on || q ? '' : i + 1; mv.paint(n, n.mk, c); ui.setLogo(n.lg, c.l, c.n); n.n.textContent = c.n + (up && mv.extra() ? ' y ' + mv.extra() + ' más' : ''); F.show(n.p, !up && !q && !mv.aim); F.show(n.m, up); } });
+      fill: function (n, c, i) { var up = mv.up(i); F.put(n.no, mv.on || q ? '' : i + 1); mv.paint(n, n.mk, c); ui.setLogo(n.lg, c.l, c.n); F.put(n.n, c.n + (up && mv.extra() ? ' y ' + mv.extra() + ' más' : '')); F.show(n.p, !up && !q && !mv.aim); F.show(n.m, up); } });
     function mine() { return gid === 'fav'; }
     function user() { return F.store.user(F.src.pl.id); }
     function all() { return F.src.channels(gid); }

@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.20.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.20.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.20.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.20.2.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.20.2.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.20.2-windows.exe` |
 
 ## Características
 
@@ -45,7 +45,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Ficha de cada programa y aviso cuando empiece.
 - Resolución y fotogramas por segundo a la vista.
 - Logos de canal sin fondo, con las letras adaptadas al modo claro u oscuro para que siempre se lean.
-- **Guía completada** para los canales de España: si a la lista le falta programación, sigue con siete días de la guía pública [EPG dobleM](https://github.com/davidmuma/EPG_dobleM). Se puede desactivar.
+- **Guía completada** para los canales de España: si a la lista le falta programación, sigue con tres días de la guía pública [EPG dobleM](https://github.com/davidmuma/EPG_dobleM). Se puede desactivar.
 - Ajuste horario de la guía y reloj de 12 o 24 horas.
 
 ### Fútbol

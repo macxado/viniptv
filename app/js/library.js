@@ -59,7 +59,7 @@
     add(gn, ui.icon('chev'), gN, gP);
     var clock = el('div', 'clock'), h = el('h1', 'cut'), meta = el('div', 'meta cut dim'), none = el('div', 'empty'), favs = {};
     function make(n) { poster(n); n.sb = el('div', 'sb cut dim'); n.appendChild(n.sb); }
-    function fill(n, x) { var t = H.title(x.n), rs = F.src.resOf(x); ui.setLogo(n.lg, x.l, t); n.nm.textContent = t; n.rs.textContent = rs; F.show(n.rs, !!rs); n.rk.textContent = x.rk || ''; F.show(n.rk, !!x.rk); n.sb.textContent = x.sub || [x.y, x.r ? F.rate(x.r) : ''].filter(Boolean).join(' • '); F.show(n.st, !!favs[x.id]); F.show(n.b, !!x.pc); if (x.pc) n.bi.style.width = x.pc + '%'; }
+    function fill(n, x) { var t = H.title(x.n), rs = F.src.resOf(x); ui.setLogo(n.lg, x.l, t); F.put(n.nm, t); F.put(n.rs, rs); F.show(n.rs, !!rs); F.put(n.rk, x.rk); F.show(n.rk, !!x.rk); F.put(n.sb, x.sub || [x.y, x.r ? F.rate(x.r) : ''].filter(Boolean).join(' • ')); F.show(n.st, !!favs[x.id]); F.show(n.b, !!x.pc); if (x.pc) n.bi.style.width = x.pc + '%'; }
     var SIZE = { posters: { ih: 456, cols: 6, cls: 'po', gap: 4 }, small: { ih: 304, cols: 9, cls: 'po sm', gap: 4 }, list: { ih: 114, cls: 'pl', gap: 6 } }, gr, view;
     function setView() {
       var v = F.store.set().vvod, old = gr, o = SIZE[v] || SIZE.posters; if (v === view) return; view = v;
@@ -174,7 +174,7 @@
   F.screens.cast = function () {
     var s = {}, e = s.el = el('div', 'screen lib lw bg'), lg = ui.logo('poster'), h = el('h1', 'cut'), meta = el('div', 'meta cut dim'), none = el('div', 'empty'), on = null, req = 0;
     none.style.cssText = 'left:136px;top:240px;width:1400px;font-size:34px'; lg.classList.add('ph');
-    var gr = new ui.VList({ x: 136, y: 164, w: 1756, h: 912, ih: 456, cols: 6, cls: 'po', gap: 4, make: poster, fill: function (n, x) { var t = H.title(x.it.n), rs = F.src.resOf(x.it); ui.setLogo(n.lg, x.it.l, t); n.nm.textContent = t; n.rs.textContent = rs; F.show(n.rs, !!rs); F.show(n.rk, false); F.show(n.st, isFav(x.k, x.it)); F.show(n.b, false); } });
+    var gr = new ui.VList({ x: 136, y: 164, w: 1756, h: 912, ih: 456, cols: 6, cls: 'po', gap: 4, make: poster, fill: function (n, x) { var t = H.title(x.it.n), rs = F.src.resOf(x.it); ui.setLogo(n.lg, x.it.l, t); F.put(n.nm, t); F.put(n.rs, rs); F.show(n.rs, !!rs); F.show(n.rk, false); F.show(n.st, isFav(x.k, x.it)); F.show(n.b, false); } });
     add(e, lg, h, meta, gr.el, none); gr.focus(true);
     function say(t) { none.textContent = t; F.show(none, !!t); }
     function load() {
@@ -198,7 +198,7 @@
     var kind, it, d, sea = 0, zone = 'ac', req = 0, long = false, on = null;
     add(tx, h, meta, nt, bg, p, cast, snd, sbs);
     var eps = new ui.VList({ x: 96, y: 648, w: 1728, h: 432, ih: 104, gap: 4, cls: 'ep', make: function (n) { n.no = el('div', 'no dim'); n.nm = el('div', 'nm cut'); n.du = el('div', 'du dim'); n.b = el('div', 'bar'); n.b.style.cssText = 'position:absolute;left:100px;right:330px;bottom:6px'; n.bi = el('i'); n.b.appendChild(n.bi); add(n, n.no, n.nm, n.du, n.b); },
-      fill: function (n, x) { var g = user().prog[x.id]; n.no.textContent = x.e; n.nm.textContent = x.n; n.du.textContent = g && g.done ? 'Visto' : [(function (t) { return t ? H.res(t) : ''; })(x.tech || F.src.tech(x.id)), x.dur ? F.mins(x.dur) : ''].filter(Boolean).join(' • '); var f = g && !g.done && g.d ? g.t / g.d : 0; F.show(n.b, f > 0); n.bi.style.width = f * 100 + '%'; } });
+      fill: function (n, x) { var g = user().prog[x.id]; F.put(n.no, x.e); F.put(n.nm, x.n); F.put(n.du, g && g.done ? 'Visto' : [(function (t) { return t ? H.res(t) : ''; })(x.tech || F.src.tech(x.id)), x.dur ? F.mins(x.dur) : ''].filter(Boolean).join(' • ')); var f = g && !g.done && g.d ? g.t / g.d : 0; F.show(n.b, f > 0); n.bi.style.width = f * 100 + '%'; } });
     /* Reparto: ocho por fila; al pasar del último se ve la siguiente */
     var ct = el('h3', 'rep', 'Reparto'), cs = new ui.VList({ x: 96, y: 826, w: 1728, h: 240, ih: 240, cols: 8, gap: 0, cls: 'per', make: person, fill: who });
     var amb = new ui.Ambient(e);
@@ -341,15 +341,21 @@
       else if (ep_.busy && !ep_.t) out.push({ k: 'guia', ic: 'refresh', n: 'Descargando la guía', s: 'Los programas saldrán aquí cuando termine.' });
     }
     var vl = new ui.VList({ x: 152, y: 360, w: 1640, h: 720, ih: 104, gap: 8, cls: 'sr', make: function (n) { n.lg = ui.logo(); n.ic = el('div', 'ric'); n.n = el('div', 'n cut'); n.s = el('div', 's cut dim'); n.k = el('div', 'k dim'); add(n, n.lg, n.ic, n.n, n.s, n.k); },
-      fill: function (n, x) { F.clear(n.ic); if (x.ic) n.ic.appendChild(ui.icon(x.ic)); F.show(n.ic, !!x.ic); F.show(n.lg, !x.ic); F.toggle(n, 'wd', x.k === 'guia'); if (!x.ic) ui.setLogo(n.lg, x.l, x.n); n.n.textContent = x.n; n.s.textContent = x.s || ''; F.toggle(n, 'one', !x.s); n.k.textContent = KN[x.k] || ''; } });
+      fill: function (n, x) { if (n.i_ !== x.ic) { n.i_ = x.ic; F.clear(n.ic); if (x.ic) n.ic.appendChild(ui.icon(x.ic)); } F.show(n.ic, !!x.ic); F.show(n.lg, !x.ic); F.toggle(n, 'wd', x.k === 'guia'); if (!x.ic) ui.setLogo(n.lg, x.l, x.n); F.put(n.n, x.n); F.put(n.s, x.s); F.toggle(n, 'one', !x.s); F.put(n.k, KN[x.k]); } });
     add(e, el('h1', null, 'Buscar'), fl, mic, sb, st, vl.el);
     function scope() {
       F.clear(sb); [['', 'Todo'], ['live', 'Canales'], ['movie', 'Películas'], ['series', 'Series']].forEach(function (x) { if (x[0] && x[0] !== 'live' && !F.src.kinds[x[0]]) return; var b = ui.btn(x[1], function () { on = x[0]; inp.placeholder = PH[on]; scope(); run(); }, on === x[0] ? 'on' : ''); b.id_ = x[0]; sb.appendChild(b); });
       if (zone === 'sc') fs.set(fs.all().filter(function (b) { return b.id_ === on; })[0]);
     }
+    /* Los nombres en minúsculas y sin acentos se preparan una vez por lista y se sueltan al salir */
+    var low = [];
+    function plain(l) { var x = low.filter(function (y) { return y.l === l; })[0]; if (!x) { x = { l: l, n: [] }; low.push(x); if (low.length > 3) low.shift(); } return x.n; }
     function match(l, q, max) {
-      var ws = q.split(/\s+/), a = [], b = [], i, n, ok;
-      for (i = 0; i < l.length; i++) { n = F.norm(l[i].n); ok = ws.every(function (x) { return n.indexOf(x) >= 0; }); if (ok) (n.indexOf(q) === 0 ? a : b).push(l[i]); if (a.length >= max) break; }
+      var ws = q.split(/\s+/), a = [], b = [], ns = plain(l), i, j, n;
+      for (i = 0; i < l.length && a.length < max; i++) {
+        n = ns[i]; if (n === undefined) n = ns[i] = F.norm(l[i].n); for (j = 0; j < ws.length && n.indexOf(ws[j]) >= 0; j++) {} if (j < ws.length) continue;
+        if (n.indexOf(q) === 0) a.push(l[i]); else if (b.length < max) b.push(l[i]);
+      }
       return a.concat(b).slice(0, max);
     }
     var run = F.debounce(function () {
@@ -384,6 +390,7 @@
         F.openDetail(x.k, x.it);
       }
     };
+    s.leave = function () { low = []; F.epg.searched(); };
     s.enter = function (a) { if (a.rail) { toIn(); setTimeout(function () { if (F.app.screen === s && !ui.rail.open && !ui.modal()) edit(); }, 60); } else if (zone === 'list') vl.focus(true); if (s.src !== F.src.live || s.sign !== F.grp.sign()) { s.src = F.src.live; s.sign = F.grp.sign(); vl.set([]); st.textContent = ''; if (!a.rail) { toIn(); run(); } } if (!inp.value.trim()) recent(); if (a.rail || !sb.firstChild) scope(); };
     return s;
   };

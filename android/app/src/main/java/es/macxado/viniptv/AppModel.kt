@@ -236,7 +236,8 @@ class AppModel(val host: Host, dir: File, private val http: OkHttpClient, net: N
         job = scope.launch {
             try {
                 val old = src.open(p) { t -> scope.launch { if (busy != null) busy = t } }
-                busy = null; opened(); if (old) quietRefresh()
+                busy = null; opened(); if (!timed) { timed = true; Log.note("Lista abierta a los %.1f s de abrir la app".format(java.util.Locale.GERMANY, (System.currentTimeMillis() - born) / 1000.0)) }
+                if (old) { val t = src.live?.t; delay(20_000); if (src.live?.t == t && !updating) quietRefresh() }          // primero, que se vea algo
             } catch (e: CancellationException) { throw e } catch (e: Exception) { busy = null; Log.add("Abrir lista " + trail.way(p.id), e); trail.failed(p, (e as? NetError)?.let { Reply(it.status.coerceAtLeast(0), why = if (it.status > 0) "" else it.message.orEmpty()) }, down = (e as? WireDown)?.message.orEmpty()); val why = (e.message ?: "No se pudo conectar") + Trail.hint((e as? NetError)?.status ?: 0).let { if (it.isEmpty()) "" else ".$it" }; val was = src.playlist
                 // Con otra lista abierta, se sigue en ella y se dice qué ha pasado: si no, parecería que el botón no hace nada.
                 if (was == null || was.id == p.id) problem = why else { pend = null; store.update { it.copy(active = was.id) }; failed(p, why) } }
@@ -267,7 +268,7 @@ class AppModel(val host: Host, dir: File, private val http: OkHttpClient, net: N
     /** Se llama cada pocos minutos con la app abierta. A pantalla completa no se descarga nada. */
     fun auto() { news(); if (dl.run == null) dl.online(); val d = src.live ?: return; if (full || updating || busy != null) return
         if (System.currentTimeMillis() - tried > 1_800_000 && src.old(store.settings.refreshHours, d.t)) scope.launch { quietRefresh() } else epg.auto() }
-    private var tried = 0L
+    private var tried = 0L; private val born = System.currentTimeMillis(); private var timed = false
     /** Busca una versión nueva al instante al abrir la app ([open]) y dos veces al día si sigue abierta. Sin conexión, se repite a los pocos minutos. GitHub admite 60 consultas por hora. */
     fun news(open: Boolean = false) { val t = System.currentTimeMillis(); val failed = update.state == Update.S.ERROR
         if (!store.settings.autoUp || t - asked < (if (failed) 60_000 else 600_000) || !open && !failed && t - update.checked < 43_200_000) return; asked = t
@@ -282,7 +283,8 @@ class AppModel(val host: Host, dir: File, private val http: OkHttpClient, net: N
     fun tellLog() { sheet = Sheet("Envío del registro", listOf(Option("Entendido", main = true) { store.update { it.copy(logSaid = true) }; aboutLog() }, Option("No enviar") { store.update { it.copy(sendLog = false, logSaid = true) }; say("No se enviará el registro") }), body = LOG_NOTICE) }
     private suspend fun quietRefresh() {
         val p = src.playlist ?: return; updating = true; tried = System.currentTimeMillis()
-        try { src.refresh(p); epg.reset(); say("Lista actualizada") } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Actualización automática", e) } finally { updating = false }
+        // Si han llegado los mismos canales, la guía cargada sigue valiendo.
+        try { val was = src.live?.since; if (src.refresh(p).since != was) epg.reset(); say("Lista actualizada") } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.add("Actualización automática", e) } finally { updating = false }
     }
     fun refresh(p: Playlist) { if (updating) return; updating = true; scope.launch {
         try { val d = src.refresh(p); if (src.playlist?.id == p.id) epg.reset(); say("Lista actualizada: " + many(d.chans.size, "canal", "canales")) } catch (e: CancellationException) { throw e } catch (e: Exception) { say(e.message ?: "No se pudo actualizar") } finally { updating = false }

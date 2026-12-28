@@ -103,10 +103,10 @@
   function fill(n, x, teams) {
     var l = foot.on[x.id] || [], c = l[0] && l[0].ch, off = foot.off(x), live = x.state === 'live', done = x.state === 'done'; n.x = x;
     F.show(n.bl, x.state === 'next' && bell.has(x)); F.show(n.st, foot.mine(x, teams)); n.sd.forEach(function (s, i) { F.toggle(s, 'lost', beat(x, i)); });
-    n.sc.textContent = x.score ? dash(x.score) : !off && x.timed ? F.time(x.at) : ''; F.toggle(n.sc, 'hr', !x.score); n.pn.textContent = x.pens ? dash(x.pens) + ' pen.' : '';
-    n.ck.textContent = off ? x.note : live ? x.clock || 'En directo' : done ? (x.note && !x.pens ? 'Final, ' + x.note.toLowerCase() : 'Final') : x.timed ? '' : 'Hora por confirmar'; F.toggle(n.ck, 'live', live);
+    F.put(n.sc, x.score ? dash(x.score) : !off && x.timed ? F.time(x.at) : ''); F.toggle(n.sc, 'hr', !x.score); F.put(n.pn, x.pens ? dash(x.pens) + ' pen.' : '');
+    F.put(n.ck, off ? x.note : live ? x.clock || 'En directo' : done ? (x.note && !x.pens ? 'Final, ' + x.note.toLowerCase() : 'Final') : x.timed ? '' : 'Hora por confirmar'); F.toggle(n.ck, 'live', live);
     F.show(n.ch, !done && !off); F.toggle(n, 'mid', done || off); if (done || off) return;
-    F.show(n.ci, !!c); F.toggle(n.ch, 'no', !c); if (c) ui.setLogo(n.ci, c.l, c.n); n.cn.textContent = c ? c.n + (l.length > 1 ? ' y ' + (l.length - 1) + ' más' : '') : foot.searching() ? 'Buscando el canal…' : 'Sin canal en la guía';
+    F.show(n.ci, !!c); F.toggle(n.ch, 'no', !c); if (c) ui.setLogo(n.ci, c.l, c.n); F.put(n.cn, c ? c.n + (l.length > 1 ? ' y ' + (l.length - 1) + ' más' : '') : foot.searching() ? 'Buscando el canal…' : 'Sin canal en la guía');
     n.pl.style.display = c && (live || foot.soon(x, Date.now())) ? '' : 'none';
   }
 
@@ -176,8 +176,8 @@
       clearTimeout(timer); if (F.app.screen !== s) return; var day = foot.day, p = foot.load(); draw();
       p.then(function (ok) { if (F.app.screen !== s) return; if (ok) { draw(); if (foot.day >= 0 && foot.day <= 1 && foot.list) foot.ask(); find(); } if (day === foot.day) { clearTimeout(timer); timer = setTimeout(load, foot.wait()); } }, function (x) { F.log('Fútbol', x); });
     }
-    /* La guía va llegando a trozos: se repasa como mucho dos veces por segundo */
-    function find() { if (!foot.list) return; if (finding) { again = true; return; } finding = true; foot.find().then(function () { refill(); }, function (x) { F.log('Canales de los partidos', x); }).then(function () { setTimeout(function () { finding = false; if (again && F.app.screen === s) { again = false; find(); } }, 500); }); }
+    /* La guía va llegando a trozos: se repasa cada pocos segundos hasta que está toda */
+    function find() { if (!foot.list) return; if (finding) { again = true; return; } finding = true; foot.find().then(function () { refill(); }, function (x) { F.log('Canales de los partidos', x); }).then(function () { setTimeout(function () { finding = false; if (again && F.app.screen === s) { again = false; find(); } }, F.epg.wanting() ? 3000 : 500); }); }
     function want() {
       var q = foot.want, x; if (!q || F.app.screen !== s || !foot.list || ui.modal()) return; x = foot.list.filter(function (y) { return y.id === q.id; })[0];
       if (x && !foot.on[q.id] && foot.searching() && Date.now() - q.t < 12e3) { clearTimeout(q.w); q.w = setTimeout(want, 500); return; }
@@ -222,7 +222,7 @@
     var vl = new ui.VList({ x: 130, y: 268, w: 1180, h: 792, ih: 66, cls: 'tr', make: function (n) { n.t = el('i', 'ti'); n.r = el('div', 'rk'); n.im = shield(); n.n = el('div', 'n cut'); add(n, n.t, n.r, n.im, n.n); cells(n); },
       fill: function (n, x) {
         var v = x.g !== undefined ? null : [x.pj, x.w, x.d, x.l, (x.dg > 0 ? '+' : x.dg < 0 ? '−' : '') + Math.abs(x.dg), x.pts]; F.toggle(n, 'gr', !v); F.toggle(n, 'me', !!v && !!foot.teams()[x.team.id]);
-        n.t.style.background = v && x.tint || 'transparent'; n.r.textContent = v ? x.rank : ''; F.show(n.im, !!v); if (v) n.im.put(x.team); n.n.textContent = v ? x.team.s : x.g; n.c.forEach(function (c, i) { c.textContent = v ? v[i] : ''; });
+        n.t.style.background = v && x.tint || 'transparent'; F.put(n.r, v ? x.rank : ''); F.show(n.im, !!v); if (v) n.im.put(x.team); F.put(n.n, v ? x.team.s : x.g); n.c.forEach(function (c, i) { F.put(c, v ? v[i] : ''); });
       } });
     head.style.cssText = 'left:130px;top:212px;width:1180px;height:48px'; cells(head); none.style.top = '330px'; add(e, el('h1', null, 'Clasificación'), ps.el, head, vl.el, side, none);
     function msg(t, d, b) { F.clear(none); nf.cur = null; F.show(none, !!t); F.show(head, !t); F.show(vl.el, !t); if (t) add(none, el('h2', null, t), d ? el('p', 'dim', d) : null, b); }
@@ -258,7 +258,7 @@
     inp.type = 'text'; inp.placeholder = 'Buscar un equipo'; w.appendChild(inp); fl.appendChild(w); fl.style.cssText = 'position:absolute;left:152px;top:112px;width:1640px';
     var ps = new Pills(204, function (x) { at = x.id; load(true); });
     var vl = new ui.VList({ x: 152, y: 312, w: 1662, h: 768, ih: 96, cols: 3, gap: 14, gapx: 22, cls: 'tm', make: function (n) { n.im = shield(); n.n = el('div', 'n cut'); n.s = el('div', 's cut dim'); n.st = el('div', 'st_'); n.a = ui.icon('star'); n.b = ui.icon('staro'); add(n.st, n.a, n.b); add(n, n.im, n.n, n.s, n.st); },
-      fill: function (n, t) { var on = !!foot.teams()[t.id]; n.im.put(t); n.n.textContent = t.n; n.s.textContent = t.league || ''; F.toggle(n, 'one', !t.league); F.toggle(n, 'on', on); n.a.style.display = on ? '' : 'none'; n.b.style.display = on ? 'none' : ''; } });
+      fill: function (n, t) { var on = !!foot.teams()[t.id]; n.im.put(t); F.put(n.n, t.n); F.put(n.s, t.league || ''); F.toggle(n, 'one', !t.league); F.toggle(n, 'on', on); n.a.style.display = on ? '' : 'none'; n.b.style.display = on ? 'none' : ''; } });
     none.style.top = '360px'; add(e, el('h1', null, 'Mis equipos'), fl, ps.el, vl.el, none);
     function word() { return inp.value.trim(); }
     function pills() { var n = Object.keys(foot.teams()).length; ps.set([{ id: MINE, n: 'Los que sigo' + (n ? ' (' + n + ')' : ''), ic: 'star' }].concat(foot.LEAGUES.map(function (c) { return { id: c.slug, n: c.n, comp: c }; })), at); }
@@ -291,8 +291,8 @@
   /* Las que no se marcan no salen en Fútbol ni avisan */
   F.screens.comps = function () {
     var s = {}, e = s.el = el('div', 'screen set gset fut bg'), info = el('div', 'dim ginf'), zone = 'list', at = '', ZN = [['', 'Todas las ligas']].concat(foot.ZONES.map(function (z) { return [z, z]; })).concat([['+', 'Marcar todas'], ['-', 'Desmarcar todas']]);
-    var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 858, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x[1]; F.toggle(n, 'on', x[0] === at); } });
-    var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.n = el('div', 'n cut'); n.im = img('lgm'); add(n, n.ck, n.n, n.im); }, fill: function (n, c) { F.toggle(n, 'off', !!foot.hidden()[c.slug]); n.n.textContent = c.n; badge(n.im, c); } });
+    var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 858, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, x) { F.put(n.n, x[1]); F.toggle(n, 'on', x[0] === at); } });
+    var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.n = el('div', 'n cut'); n.im = img('lgm'); add(n, n.ck, n.n, n.im); }, fill: function (n, c) { F.toggle(n, 'off', !!foot.hidden()[c.slug]); F.put(n.n, c.n); badge(n.im, c); } });
     add(e, el('h1', null, 'Ligas'), info, sl.el, vl.el);
     function draw(fresh) { var l = foot.COMPS.filter(function (c) { return !at || c.zone === at; }), h = foot.hidden(); if (fresh) { vl.set(l, 0); } else vl.sync(l, vl.i); sl.draw(); info.textContent = foot.COMPS.filter(function (c) { return !h[c.slug]; }).length + ' de ' + foot.COMPS.length + ' marcadas. Las demás no salen en Fútbol ni avisan.'; }
     function to(z) { zone = z; sl.focus(z === 'side'); vl.focus(z === 'list'); }

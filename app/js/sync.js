@@ -218,18 +218,19 @@
   /* Al salir de la app no se espera al siguiente grupo */
   sy.flush = push;
   F.logged = tell; F.on('dirty', tell); F.on('sync', tell);
-  /* Viene encendido: se dice una vez en cada dispositivo, y hasta entonces no sale nada. Espera a saber si en la cuenta ya se había desactivado y a que no haya nada delante */
+  /* Viene encendido: se dice una vez, al conectar la cuenta, y hasta entonces no sale nada. Nunca al actualizar la app: quien ya lo aceptó, con el texto que fuera (logTold, hasta la 2.17.3), sigue igual. Espera a saber si en la cuenta ya se había desactivado y a que no haya nada delante */
   var asking = 0;
   function notice() {
-    clearTimeout(asking); if (!on || !S().sendLog || S().logSaid || !sy.at) return; if (!F.app.free()) { asking = setTimeout(notice, 1000); return; }
-    F.ui.choose('Envío del registro', [{ ic: 'check', n: 'Entendido', act: function () { S({ logSaid: true }); F.trail.device(); } }, { ic: 'hide', n: 'No enviar', act: function () { S({ sendLog: false, logSaid: true }); F.ui.toast('No se enviará el registro'); } }],
-      'Para encontrar fallos, la app apunta en tu cuenta cómo funciona en este dispositivo: cuándo la abres, qué pantallas usas, cómo se conecta tu lista, qué contesta tu proveedor, cómo van los vídeos y qué falla. No incluye nombres de canales ni de películas, ni tu usuario ni tu contraseña. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Se cambia en Ajustes › Acerca de.', F.noop);
+    clearTimeout(asking); if (!on || !S().sendLog || S().logSaid || !S().logAsk || !sy.at) return; if (!F.app.free()) { asking = setTimeout(notice, 1000); return; }
+    F.ui.choose('Envío del registro', [{ ic: 'check', n: 'Entendido', act: said }, { ic: 'hide', n: 'No enviar', act: function () { S({ sendLog: false, logSaid: true }); F.ui.toast('No se enviará el registro'); } }],
+      'Para encontrar fallos, la app apunta en tu cuenta cómo funciona en este dispositivo: cuándo la abres, qué pantallas usas, cómo se conecta tu lista, qué contesta tu proveedor, cómo van los vídeos y qué falla. No incluye nombres de canales ni de películas, ni tu usuario ni tu contraseña. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Se cambia en Ajustes › Acerca de.', said);
   }
+  function said() { S({ logSaid: true }); F.trail.device(); }
   F.on('sync', notice);
   /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves, fútbol, orden de los canales): se pide otra vez, una sola */
   function fresh(k) { if (/^d\/[^\/]+\/[^\/]+\/(co\/|fg$)/.test(k)) return true; if (acc.v >= 5) return false; if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
   sy.init = function () {
-    on = !!acc.token; ready = true; if (!on) return tell();
+    on = !!acc.token; ready = true; if (S().logTold && !S().logSaid) S({ logSaid: true }); if (!on) return tell();
     /* 7: «Enviar errores» pasa a venir encendido. Con fecha cero, manda lo que haya en la cuenta: quien lo desactivó sigue así */
     if (acc.v !== 8) { if (!(acc.v >= 7)) S({ sendLog: true }); Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); if (!(acc.v >= 7)) { sh.m[SL] = [hash(true), 0]; delete sh.p[SL]; } sh.rev = 0; acc.v = 8; keep(); keepAcc(); }
     go(1500); tell();
@@ -237,7 +238,7 @@
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail, v: 8 }; if (!S().logSaid) S({ sendLog: true }); sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 8 }; if (!S().logSaid) S({ sendLog: true, logAsk: true }); sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });

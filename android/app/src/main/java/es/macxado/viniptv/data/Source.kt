@@ -44,7 +44,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     var byKey = emptyMap<String, Channel>(); private set
     private var raw by mutableStateOf(emptyList<Group>()); val rawGroups get() = raw
     /** Grupos de canales con los nombres y el orden elegidos, ocultos incluidos. */
-    val groups by derivedStateOf { dress(LIVE, raw) }
+    val groups by derivedStateOf(structuralEqualityPolicy()) { dress(LIVE, raw) }
     /** Clave de un grupo en favoritos, ocultos y nombres. En una M3U el número del grupo cambia al actualizar: vale el nombre. */
     fun gkey(kind: String, g: Group) = if (kind == LIVE) g.id else kind + "/" + if (playlist?.xtream == true) g.id else g.o.ifEmpty { g.n }
     fun dress(kind: String, l: List<Group>): List<Group> { val u = store.user; if (u.names.isEmpty() && u.pins.isEmpty()) return l
@@ -66,7 +66,19 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     /** Todos los canales, grupo a grupo y en el orden elegido. El proveedor puede mandarlos mezclados. */
     private val laid by derivedStateOf { val by = live?.chans.orEmpty().groupByTo(LinkedHashMap()) { it.g }; val out = ArrayList<Channel>(live?.chans?.size ?: 0)
         (rank + rank.toHashSet().let { r -> by.keys.filter { it !in r } }).forEach { g -> val l = by[g] ?: return@forEach; val o = turns[g]; if (o == null) out += l else { val ix = HashMap<String, Int>(); o.forEachIndexed { i, k -> ix.putIfAbsent(k, i) }; out += l.sortedBy { ix[it.k] ?: Int.MAX_VALUE } } }; out }
-    fun shown(kind: String, l: List<Group>) = if (!kid && store.user.hidden.isEmpty()) l else l.filter { sees(gkey(kind, it)) }
+    /* Los canales por grupos y los que se pueden ver: se calculan una vez y se rehacen solo si cambia algo de eso. Antes se recorría la lista entera con cada pulsación del mando. */
+    private val parts by derivedStateOf { laid.groupBy { it.g } }
+    /** [open]: el PIN está abierto. Va por separado porque caduca con el reloj, que no avisa: se mira cada vez que se piden los canales. */
+    private inner class Cut(open: Boolean) {
+        val shut by derivedStateOf(structuralEqualityPolicy()) { val see = sight(); val l = if (open) emptySet() else locks; if (see == null && l.isEmpty()) emptySet() else { val ok = guard.grants; raw.mapNotNullTo(HashSet<String>()) { g -> g.id.takeIf { see != null && !see(it) || l.isNotEmpty() && "g/$it".let { k -> k in l && k !in ok } } } } }
+        val all by derivedStateOf { val no = shut; if (no.isEmpty()) laid else laid.filter { it.g !in no } }
+        val past by derivedStateOf { all.filter { it.a > 0 } }
+    }
+    private val cuts = arrayOf(Cut(false), Cut(true)); private val cut get() = cuts[if (guard.open) 1 else 0]
+    fun shown(kind: String, l: List<Group>): List<Group> { val see = sight() ?: return l; return l.filter { see(gkey(kind, it)) } }
+    /** [sees] y [locked] para muchos grupos de una vez, sin releer los ajustes con cada uno. Nulo si se ve todo. */
+    private fun sight(): ((String) -> Boolean)? { val no = store.user.hidden; if (!kid) return if (no.isEmpty()) null else { k -> k !in no }; val a = allow; return { k -> k in a && k !in no } }
+    fun lockedOnes(): (String) -> Boolean { val l = locks; return if (l.isEmpty()) { _ -> false } else { k -> "g/$k" in l } }
 
     /* Qué deja ver el perfil infantil y qué está bloqueado con PIN. Las claves de grupo son las de [gkey]. */
     val kid get() = store.settings.run { pid in kids }
@@ -170,7 +182,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
         val (p1, d0) = if (p0.xtream) refreshX(p0, prog) else p0 to refreshM(p0, prog)
         // Un panel con problemas puede contestar bien, pero sin canales: no se cambia una lista buena por nada.
         if (p0.xtream && d0.chans.isEmpty() && p0.count > 0) throw NetError("El servidor no ha enviado ningún canal. Se conserva la lista anterior")
-        val d = d0.copy(t = System.currentTimeMillis())
+        val d = d0.copy(t = System.currentTimeMillis()).let { n -> val o = live?.takeIf { playlist?.id == p0.id }; if (o != null && withContext(Dispatchers.Default) { n.same(o) }) n.copy(chans = o.chans, groups = o.groups, epg = o.epg, rev = o.since) else n.copy(rev = n.t) }
         // Los ajustes pueden haber cambiado mientras se descargaba (por ejemplo, el formato que funciona).
         val p = p1.copy(updated = d.t, count = d.chans.size, okFmt = store.playlist(p1.id)?.okFmt ?: p1.okFmt).let { if (it.xtream) it else it.copy(movies = d.mc.sumOf { g -> g.c }, shows = d.sc.sumOf { g -> g.c }, counted = d.t) }
         store.put(p.id + "-directo", LiveData.serializer(), d)
@@ -229,7 +241,8 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     }
     /** [h]: horas; -1, al abrir la app; 0, solo a mano. */
     /** De dónde es cada grupo, como en [Football.place]. Si se le ha cambiado el nombre, también cuenta el del proveedor. */
-    fun lands(): Map<String, Int> = groups.associate { g -> g.id to Football.land(g.n, 0, true).let { if (it == 0 && g.o.isNotEmpty()) Football.land(g.o, 0, true) else it } }
+    fun lands(): Map<String, Int> = landed
+    private val landed by derivedStateOf { lands(groups) }
     fun old(h: Int, t: Long, opening: Boolean = false) = if (h < 0) opening else h > 0 && System.currentTimeMillis() - t > h * 3_600_000L
     /** La lista tiene canales con programas anteriores. */
     val hasPast by derivedStateOf { live?.chans.orEmpty().any { it.a > 0 && (!kid || it.g in allow) } }
@@ -238,18 +251,18 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     fun touch(p: Playlist) { if (playlist?.id == p.id) playlist = p; store.savePlaylist(p) }
 
     fun channels(gid: String): List<Channel> {
-        val l = laid; val u = store.user
+        val u = store.user
         return when (gid) {
-            ALL -> closedGroups().let { no -> if (no.isEmpty()) l else l.filter { it.g !in no } }
+            ALL -> cut.all
             FAV -> mine(u.fav); RECENT -> mine(u.recent)
-            PAST -> closedGroups().let { no -> l.filter { it.a > 0 && it.g !in no } }
-            else -> if (closed(gid) || kid && gid !in allow) emptyList() else l.filter { it.g == gid }
+            PAST -> cut.past
+            else -> if (closed(gid) || kid && gid !in allow) emptyList() else parts[gid].orEmpty()
         }
     }
 
     private fun mine(l: List<String>) = l.mapNotNull { byKey[it]?.takeIf { c -> !kid || c.g in allow } }
     /** Grupos de canales que no salen en «Todos»: ocultos, no permitidos o bloqueados. */
-    fun closedGroups(): Set<String> = if (!kid && store.user.hidden.isEmpty() && locks.isEmpty()) emptySet() else raw.mapNotNullTo(HashSet()) { g -> g.id.takeIf { !sees(it) || closed(it) } }
+    fun closedGroups(): Set<String> = cut.shut
 
     /* ---- Direcciones ---- */
     private fun path(p: Playlist, kind: String, rest: String, srv: String = base(p)) = srv + "/" + kind + "/" + enc(p.user) + "/" + enc(p.pass) + "/" + rest
@@ -402,6 +415,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     private fun seasons(l: List<Episode>) = l.groupBy { it.s }.toList().sortedBy { (s, _) -> if (s == 0) 999 else s }.map { (s, e) -> Season(s, e.sortedBy { it.e }) }
 
     companion object {
+        fun lands(l: List<Group>): Map<String, Int> = l.associate { g -> g.id to Football.land(g.n, 0, true).let { if (it == 0 && g.o.isNotEmpty()) Football.land(g.o, 0, true) else it } }
         private val XC = Regex("^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.\\w+)?$"); private val PLAIN = setOf("", "1", "true", "default", "append", "timeshift")
         const val ALL = "*"; const val FAV = "fav"; const val RECENT = "recent"
         /** Canales con programas anteriores. */

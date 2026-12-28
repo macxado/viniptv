@@ -2,7 +2,7 @@
 window.F = window.F || {};
 (function (F) {
   'use strict';
-  F.VERSION = '2.20.0';
+  F.VERSION = '2.20.2';
 
   F.el = function (tag, cls, text) {
     var e = document.createElement(tag);
@@ -15,8 +15,11 @@ window.F = window.F || {};
     return parent;
   };
   F.clear = function (e) { while (e.firstChild) e.removeChild(e.firstChild); return e; };
-  F.toggle = function (e, cls, on) { if (on) e.classList.add(cls); else e.classList.remove(cls); };
-  F.show = function (e, on) { e.style.display = on ? '' : 'none'; };
+  F.toggle = function (e, cls, on) { var l = e.classList; if (l.contains(cls) === !!on) return; if (on) l.add(cls); else l.remove(cls); };
+  /* Se escribe solo si cambia: en las TV antiguas, repetir el mismo valor también obliga a recalcular la pantalla */
+  F.show = function (e, on) { var v = on ? '' : 'none'; if (e.style.display !== v) e.style.display = v; };
+  F.put = function (e, t) { t = t === undefined || t === null ? '' : String(t); if (e.textContent === t) return false; e.textContent = t; return true; };
+  F.css = function (e, k, v) { if (e.style[k] !== v) e.style[k] = v; };
   F.clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   F.p2 = function (n) { return (n < 10 ? '0' : '') + n; };
 
@@ -46,7 +49,7 @@ window.F = window.F || {};
   F.num = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
 
   F.norm = function (s) {
-    s = String(s || '').toLowerCase();
+    s = String(s || '').toLowerCase(); if (/^[\x00-\x7f]*$/.test(s)) return s;          /* casi todos los nombres: sin acentos no hay nada que quitar */
     if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return s;
   };

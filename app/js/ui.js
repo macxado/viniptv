@@ -165,9 +165,9 @@
     pend.push(d); clearTimeout(imgT); imgT = setTimeout(flush, 140);
   };
   function flush() {
-    var l = pend; pend = [];
-    l.forEach(function (d) {
-      if (d.im || !d.u || bad[d.u] || !d.offsetParent) { if (d.u && !d.im && !d.offsetParent) d.u = null; return; }
+    var l = pend; pend = []; l = l.map(function (d) { return { d: d, on: !!d.offsetParent }; });          /* primero se mira y después se toca: mezclarlo obliga a recolocar la pantalla con cada logo */
+    l.forEach(function (x) {
+      var d = x.d; if (d.im || !d.u || bad[d.u] || !x.on) { if (d.u && !d.im && !x.on) d.u = null; return; }
       var i = new Image(), u = d.u;
       i.style.visibility = 'hidden';
       i.onload = function () { i.style.visibility = ''; if (d.im === i) d.classList.add('has'); };          /* sin ficha detrás, las iniciales se verían bajo el logo */
@@ -196,10 +196,20 @@
       n.style.cssText = 'left:' + (i % cols) * (o.w / cols) + 'px;top:' + Math.floor(i / cols) * o.ih + 'px;width:' + (o.w / cols - (o.gapx || 0)) + 'px;height:' + (o.ih - (o.gap === undefined ? 6 : o.gap)) + 'px';
       o.make(n); e.appendChild(n); nodes.push(n);
     }
+    /* Al desplazarse, las filas ya pintadas cambian de sitio y solo se rellena lo nuevo: sus logos no se vuelven a cargar */
+    var drawn = 0, had = null;
+    function roll(d) {
+      var m = Math.abs(d) * cols, l; if (!m || m >= nodes.length) return;
+      if (d > 0) { l = nodes.splice(0, m); l.forEach(function (x) { e.appendChild(x); }); nodes = nodes.concat(l); }
+      else { l = nodes.splice(-m, m); l.slice().reverse().forEach(function (x) { e.insertBefore(x, e.firstChild); }); nodes = l.concat(nodes); }
+      l.forEach(function (x) { x.classList.remove('mvu'); x.classList.remove('mvd'); });          /* si no, al cambiar de sitio repetiría la animación de mover (order.js) */
+      nodes.forEach(function (x, j) { x.style.top = Math.floor(j / cols) * o.ih + 'px'; });
+    }
     this.draw = function () {
+      if (had === self.items) roll(self.top - drawn); had = self.items; drawn = self.top;
       for (var j = 0; j < nodes.length; j++) {
         var k = self.top * cols + j, it = self.items[k];
-        nodes[j].style.display = it === undefined ? 'none' : '';          /* 0 también es un elemento: «Hoy» */
+        F.show(nodes[j], it !== undefined);          /* 0 también es un elemento: «Hoy» */
         if (it !== undefined) { F.toggle(nodes[j], 'sel', k === self.i); o.fill(nodes[j], it, k); }
       }
     };

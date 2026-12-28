@@ -131,9 +131,10 @@ object Espn {
 
 /* ---- Reconocer un partido en la guía ---- */
 object Fixture {
-    private val NOT = Regex("[^a-z0-9]+")
     /** Solo palabras, separadas por un espacio y con uno a cada lado: así «inter» no aparece dentro de «internacional». */
-    fun words(s: String) = " " + norm(s).replace(NOT, " ").trim() + " "
+    fun words(s: String): String { val t = norm(s); val o = StringBuilder(t.length + 2).append(' ')
+        for (c in t) if (c in 'a'..'z' || c in '0'..'9') o.append(c) else if (o[o.length - 1] != ' ') o.append(' ')
+        if (o[o.length - 1] != ' ' || o.length == 1) o.append(' '); return o.toString() }
     private val CLUB = Regex(" (fc|cf|cd|ud|sd|rcd|rc|ac|as|ss|ssc|sc|afc|sv|vfb|vfl|tsg|fsv|sk|fk|ca|cp|club|de futbol) (?=.)")
     /** Solos no dicen de qué equipo se habla. */
     private val VAGUE = setOf("real", "city", "united", "club", "town", "county", "rovers", "madrid", "milan ac", "fc", "cf", "de")
@@ -289,21 +290,29 @@ class Football(private val store: Store, private val src: Source, private val ep
 
     fun sporty(g: Group) = SPORT.containsMatchIn(Fixture.words(g.n + " " + g.o))
     /** Canales de deportes de la lista: los de los grupos elegidos, los de España y los demás. */
-    fun sports(): List<Channel> { val g = src.groups.associate { it.id to Fixture.words(it.n) }; val from = src.lands(); val my = store.user.foot
-        return src.channels(Source.ALL).mapNotNull { c -> val n = Fixture.words(c.n); val gn = g[c.g].orEmpty(); val s = SPORT.containsMatchIn(n); val t = SPORT.containsMatchIn(gn); if (!s && !t && c.g !in my && !OPEN.containsMatchIn(n)) null
+    fun sports(): List<Channel> = sports(src.channels(Source.ALL), src.groups, src.lands(), store.user.foot)
+    private fun sports(l: List<Channel>, groups: List<Group>, from: Map<String, Int>, my: Set<String>): List<Channel> { val loud = groups.filter { SPORT.containsMatchIn(Fixture.words(it.n)) }.mapTo(HashSet()) { it.id }
+        return l.mapNotNull { c -> val t = c.g in loud; if (!t && c.g !in my && !HINT.containsMatchIn(c.n)) return@mapNotNull null; val n = Fixture.words(c.n); val s = SPORT.containsMatchIn(n); if (!s && !t && c.g !in my && !OPEN.containsMatchIn(n)) null
             else c to (if (c.g in my) 0 else 6 - 3 * place(c.n, from[c.g] ?: 0)) + (if (FOOT.containsMatchIn(n)) 0 else if (s) 1 else 2) }.sortedBy { it.second }.map { it.first } }
 
     /** Con la guía canal a canal hay que pedirla: solo la de los canales de deportes, y una vez por canal aunque esté en varias calidades. */
     suspend fun ask() { if (!epg.perChannel) return; seeking = true
-        try { coroutineScope { sports().distinctBy { home(it.n) + chanKey(it.n) }.take(90).forEach { c -> launch { epg.want(c) } } } } finally { seeking = false } }
+        try { val chans = src.channels(Source.ALL); val groups = src.groups; val my = store.user.foot; val key = listOf<Any>(chans, groups, my); val from = src.lands()
+            val l = asked?.takeIf { a -> a.first.indices.all { a.first[it] === key[it] } }?.second ?: withContext(Dispatchers.Default) { sports(chans, groups, from, my).distinctBy { home(it.n) + chanKey(it.n) }.take(90) }.also { asked = key to it }
+            // Lo que ya cubre la guía de reserva no se le pide al proveedor.
+            coroutineScope { l.filter { !epg.covers(it) }.forEach { c -> launch { epg.want(c) } } } } finally { seeking = false } }
+    private var asked: Pair<List<Any>, List<Channel>>? = null; private var memo: Memo? = null
 
     /** Busca cada partido en la guía y en los nombres de los canales. */
     suspend fun find() { val from = src.lands(); val my = store.user.foot; val l = list ?: return; val id = src.playlist?.id; val chans = src.channels(Source.ALL); val mine = picks(); val fav = store.user.fav.toSet(); val rec = store.user.recent.take(40)
-        val r = withContext(Dispatchers.Default) { finder(l, chans, epg::of, mine, fav, rec, lands = from, my = my) }
+        val old = memo?.takeIf { it.fits(l, chans) } ?: withContext(Dispatchers.Default) { Memo(l, chans) }.also { memo = it }
+        val r = withContext(Dispatchers.Default) { finder(l, chans, epg::of, mine, fav, rec, lands = from, my = my, memo = old) }
         if (list === l && src.playlist?.id == id) { on = r; looked = true; bell.learn(l, r) } }
 
     companion object { const val MINE = "*"; const val DAYS = 7; private val APART = COMPS.filter { it.apart }.map { it.slug }
         private val SPORT = Regex(" (deportes?|sports?|futbol|football|soccer|liga|laliga|dazn|champions|gol|golf|eurosport|movistar|teledeporte|tdp|bein|espn|esport3|esports3|premier|ppv|vamos|hypermotion|copa) |^ m (laliga|deportes|liga|vamos)")
+        /** Lo que lleva cualquier nombre que cumpla [SPORT] u [OPEN], sin separarlo en palabras: descarta casi toda la lista en un momento. */
+        private val HINT = Regex("deport|sport|f[uú]tbol|football|soccer|liga|dazn|champions|gol|movistar|teledep|tdp|bein|espn|premier|ppv|vamos|hypermotion|copa|la\\W*(1|2|uno)|tve|cuatro|telecinco|antena|tv3|sur|telemadrid|etb|tvg|punt|arag|be\\W*mad", RegexOption.IGNORE_CASE)
         private val FOOT = Regex(" (futbol|football|liga|laliga|dazn|champions|hypermotion|copa|gol) "); private val SPAIN = Regex(" (es|esp|spain|espana|laliga|movistar) |^ m ")
         private val ABROAD = Regex("^\\s*[a-z]{2,3}\\s*[:|]")
         /** País que lleva el nombre delante; vacío si es de aquí o no lo dice. */
@@ -321,24 +330,43 @@ class Football(private val store: Store, private val src: Source, private val ep
             return if (sign in AWAY || group && first in AWAY && first !in ALSO) -1 else if (sign == "es" || sign == "esp" || HERE.containsMatchIn(w) && (group || of >= 0)) 1 else if (of != 0) of else if (group && ABOARD.containsMatchIn(w)) -1 else if (SPAIN.containsMatchIn(w)) 1 else 0 }
         internal fun place(name: String, of: Int) = land(name, of, false)
 
+        /** Lo ya mirado, para no repetirlo cada vez que llega un trozo de guía. Vale mientras no cambien los partidos ni la lista. */
+        class Memo(private val l: List<Match>, private val chans: List<Channel>) {
+            internal class Want(val x: Match) { val a = Fixture.names(x.home); val b = Fixture.names(x.away) }
+            internal val open = l.map(::Want); internal val seen = java.util.IdentityHashMap<List<Programme>, List<Pair<Int, Programme>>>(); internal var named: Map<String, List<Int>>? = null
+            internal val byKey by lazy { chans.groupBy { chanKey(it.n) } }
+            /** Antes de mirar un texto a fondo: ¿lleva la palabra más larga de alguno de los locales y de alguno de los visitantes? De una pasada y sin crear nada: por aquí pasa la guía entera.
+             *  Cada palabra se reconoce por su huella ([mark]); si dos coinciden, solo se mira un texto de más. */
+            private val mark = ByteArray(4096).also { m -> fun put(names: List<String>, bit: Int) { for (n in names) { val w = n.trim().split(' ').maxByOrNull { it.length }.orEmpty(); if (w.isNotEmpty()) { val h = w.hashCode() and 4095; m[h] = (m[h].toInt() or bit).toByte() } } }
+                for (w in open) { put(w.a, 1); put(w.b, 2) } }
+            internal fun maybe(s: String) = look(s, false)
+            private fun look(s: String, plain: Boolean): Boolean { var h = 0; var n = 0; var got = 0
+                for (i in 0..s.length) { var c = if (i < s.length) s[i] else ' '
+                    if (c.code > 127) { if (!plain) return look(norm(s), true); c = ' ' }
+                    if (c in 'A'..'Z') c += 32
+                    if (c in 'a'..'z' || c in '0'..'9') { h = 31 * h + c.code; n++ } else if (n > 0) { got = got or mark[h and 4095].toInt(); if (got == 3) return true; h = 0; n = 0 } }
+                return false }
+            internal fun fits(m: List<Match>, c: List<Channel>) = c === chans && m.size == l.size && m.indices.all { val a = m[it]; val b = l[it]; a.id == b.id && a.at == b.at && a.home.n == b.home.n && a.home.s == b.home.s && a.away.n == b.away.n && a.away.s == b.away.s && a.comp == b.comp }
+        }
         /** Lo elegido a mano va primero; luego, los grupos elegidos ([my]), los canales de España y los demás. Dentro de cada parte, los favoritos, los que se usan y, a igualdad, el de más calidad. */
-        fun finder(l: List<Match>, chans: List<Channel>, guide: (Channel) -> List<Programme>, picks: Map<String, String> = emptyMap(), fav: Set<String> = emptySet(), rec: List<String> = emptyList(), now: Long = System.currentTimeMillis(), lands: Map<String, Int> = emptyMap(), my: Set<String> = emptySet()): Map<String, List<Shown>> {
-            if (l.isEmpty()) return emptyMap(); class Want(val x: Match) { val a = Fixture.names(x.home); val b = Fixture.names(x.away) }
-            val open = l.map(::Want); val from = l.minOf { it.at } - 100 * 60_000L; val to = l.maxOf { it.at } + 25 * 60_000L; val hits = HashMap<String, LinkedHashMap<String, Shown>>(); val seen = HashMap<Programme, List<Want>>()
-            val byKey by lazy { chans.groupBy { chanKey(it.n) } }
+        fun finder(l: List<Match>, chans: List<Channel>, guide: (Channel) -> List<Programme>, picks: Map<String, String> = emptyMap(), fav: Set<String> = emptySet(), rec: List<String> = emptyList(), now: Long = System.currentTimeMillis(), lands: Map<String, Int> = emptyMap(), my: Set<String> = emptySet(), memo: Memo = Memo(l, chans)): Map<String, List<Shown>> {
+            if (l.isEmpty()) return emptyMap(); val open = memo.open; val from = l.minOf { it.at } - 100 * 60_000L; val to = l.maxOf { it.at } + 25 * 60_000L; val hits = HashMap<String, LinkedHashMap<String, Shown>>()
             fun add(x: Match, c: Channel, p: Programme?) { hits.getOrPut(x.id) { LinkedHashMap() }.let { h -> if (h[c.k]?.pr == null) h[c.k] = Shown(c, p) } }
-            for (c in chans) {
-                for (p in guide(c)) { if (p.start < from) continue; if (p.start > to) break
-                    // La misma programación se repite en cada calidad del canal: el texto se mira una sola vez.
-                    val w = seen.getOrPut(p) { val near = open.filter { Fixture.fits(it.x, p) }; if (near.isEmpty()) emptyList() else { val t = Fixture.words(p.title); val d by lazy { Fixture.words(p.desc.take(300)) }; val name = Fixture.words(c.n)
-                        near.filter { (Fixture.both(t, it.a, it.b) || Fixture.both(d, it.a, it.b, true)) && Fixture.good(it.x, t, if (it.x.comp.women) d + name else name) } } }
-                    w.forEach { add(it.x, c, p) } }
-                // Canales de un solo partido: «Real Madrid vs Betis 21:00».
-                if (c.n.length > 9) { val n = Fixture.words(c.n); for (w in open) if (w.x.at - now in -4 * HOUR..30 * HOUR && Fixture.both(n, w.a, w.b) && Fixture.good(w.x, n)) add(w.x, c, null) }
-            }
+            // La misma programación se repite en cada calidad del canal: el texto se mira una sola vez.
+            fun scan(g: List<Programme>, c: Channel): List<Pair<Int, Programme>> = memo.seen.getOrPut(g) { val out = ArrayList<Pair<Int, Programme>>()
+                for (p in g) { if (p.start < from) continue; if (p.start > to) break
+                    var near: ArrayList<Int>? = null; for (i in open.indices) if (Fixture.fits(open[i].x, p)) { val o = near ?: ArrayList<Int>().also { near = it }; o += i }
+                    val some = near ?: continue; val desc = p.desc.take(300); if (!memo.maybe(p.title) && !memo.maybe(desc)) continue
+                    val t = Fixture.words(p.title); val d = Fixture.words(desc); val name = Fixture.words(c.n)
+                    for (i in some) { val w = open[i]; if ((Fixture.both(t, w.a, w.b) || Fixture.both(d, w.a, w.b, true)) && Fixture.good(w.x, t, if (w.x.comp.women) d + name else name)) out += i to p } }
+                out }
+            // Canales de un solo partido: «Real Madrid vs Betis 21:00».
+            val named = memo.named ?: chans.mapNotNull { c -> if (c.n.length <= 9 || !memo.maybe(c.n)) null else { val n = Fixture.words(c.n); open.indices.filter { Fixture.both(n, open[it].a, open[it].b) && Fixture.good(open[it].x, n) }.takeIf { it.isNotEmpty() }?.let { c.k to it } } }.toMap().also { memo.named = it }
+            for (c in chans) { val g = guide(c); if (g.isNotEmpty()) for ((i, p) in scan(g, c)) add(l[i], c, p)
+                named[c.k]?.forEach { i -> if (l[i].at - now in -4 * HOUR..30 * HOUR) add(l[i], c, null) } }
             // Las demás calidades del mismo canal, si no tienen guía propia. «DAZN 1» y «PT | DAZN 1» no son el mismo.
-            for (h in hits.values) for (s in h.values.toList()) if (s.pr != null) chanKey(s.ch.n).takeIf { it.length >= 3 }?.let { k -> byKey[k]?.forEach { c -> if (c.k !in h && home(c.n) == home(s.ch.n) && guide(c).isEmpty()) h[c.k] = Shown(c, s.pr) } }
-            val all = chans.associateBy { it.k }
+            for (h in hits.values) for (s in h.values.toList()) if (s.pr != null) chanKey(s.ch.n).takeIf { it.length >= 3 }?.let { k -> memo.byKey[k]?.forEach { c -> if (c.k !in h && home(c.n) == home(s.ch.n) && guide(c).isEmpty()) h[c.k] = Shown(c, s.pr) } }
+            val all = if (l.any { it.id in picks }) chans.associateBy { it.k } else emptyMap()
             // Un canal de otro país nunca pasa por delante de uno de aquí, aunque sea el último que se vio.
             fun part(c: Channel) = if (c.g in my) 0 else place(c.n, lands[c.g] ?: 0).let { if (it > 0 || it == 0 && c.k in fav) 1000 else if (it == 0) 2000 else 3000 }
             fun rank(c: Channel) = part(c) + (if (c.k in fav) 0 else if (c.k in rec) 100 else 200) + (if (SPAIN.containsMatchIn(Fixture.words(c.n))) 0 else if (ABROAD.containsMatchIn(norm(c.n))) 20 else 10) + (if (SPORT.containsMatchIn(Fixture.words(c.n))) 0 else 5) + 4 - grade(c.n)

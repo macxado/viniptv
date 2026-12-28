@@ -62,4 +62,5 @@ fun Settings.withoutList(id: String) = copy(locks = locks - id, allow = allow.fi
 val Settings.people get() = useProfs == true
 val Settings.many get() = people && profs.size > 1
 /** Los perfiles vienen desactivados; quien ya usaba varios en este dispositivo los conserva. */
-fun Settings.settled() = if (useProfs == null) copy(useProfs = profs.size > 1) else this
+/** Quien ya aceptó el aviso del registro no lo vuelve a ver al actualizar. */
+fun Settings.settled() = (if (useProfs == null) copy(useProfs = profs.size > 1) else this).let { if (it.logTold && !it.logSaid) it.copy(logSaid = true) else it }

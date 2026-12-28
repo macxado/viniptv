@@ -2,6 +2,25 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.20.2
+
+### Cambios
+
+- Al abrir la app salen primero tus canales. La lista y la guía se actualizan unos segundos después.
+- La guía que completa los canales de España pasa de siete a tres días: ocupa la mitad.
+- Si la lista se actualiza sola y trae los mismos canales, la guía sigue donde estaba.
+- Samsung: la guía, las listas y las carátulas se mueven con más soltura, y los logos no se vuelven a cargar al desplazarte.
+- Samsung: TV a la carta se abre al momento.
+- La búsqueda y Fútbol responden antes.
+- Android: la guía se lee en menos tiempo y cambiar de canal o de grupo cuesta menos.
+- Windows: la guía se lee en menos tiempo.
+
+### Arreglado
+
+- La app iba más lenta al abrir desde la 2.20.0.
+- El aviso del registro no vuelve a salir al actualizar. Si ya lo aceptaste, se sigue enviando, ahora con más detalle. Se quita en Ajustes › Acerca de.
+- Samsung: si la guía no cabía en la TV, se descargaba entera cada vez que abrías la app.
+
 ## 2.20.0
 
 ### Nuevo

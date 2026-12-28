@@ -83,8 +83,11 @@ fun b64(s: String): String = if (s.isBlank()) "" else runCatching {
     String(java.util.Base64.getMimeDecoder().decode(s), Charsets.UTF_8)
 }.getOrDefault(s)
 
-private val TIDY = Regex("^[\\s|\\-\\u2022]+|[\\s|]+$")
-fun tidy(s: String) = TIDY.replace(s, "")
+/** Sin barras, guiones ni puntos delante, ni barras detrás. A mano: pasa por aquí cada título de la guía. */
+fun tidy(s: String): String { var a = 0; var b = s.length
+    while (a < b && (s[a].isWhitespace() || s[a] == '|' || s[a] == '-' || s[a] == '\u2022')) a++
+    while (b > a && (s[b - 1].isWhitespace() || s[b - 1] == '|')) b--
+    return if (a == 0 && b == s.length) s else s.substring(a, b) }
 
 private val LANG = mapOf(
     "Español" to "spa es esp cas", "Inglés" to "eng en", "Portugués" to "por pt", "Gallego" to "glg gl", "Catalán" to "cat ca",

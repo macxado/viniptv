@@ -141,6 +141,8 @@
   var SPORT = / (deportes?|sports?|futbol|football|soccer|liga|laliga|dazn|champions|gol|golf|eurosport|movistar|teledeporte|tdp|bein|espn|esport3|esports3|premier|ppv|vamos|hypermotion|copa) |^ m (laliga|deportes|liga|vamos)/, FOOT = / (futbol|football|liga|laliga|dazn|champions|hypermotion|copa|gol) /, SPAIN = / (es|esp|spain|espana|laliga|movistar) |^ m /;
   /* En abierto también dan partidos */
   var OPEN = /^( (es|esp|spain))? (la 1|la 2|tve|la uno|cuatro|telecinco|antena 3|tv3|canal sur|telemadrid|etb ?\d?|tvg|apunt|a punt|aragon tv|be mad) /;
+  /* Lo que lleva cualquier nombre que cumpla SPORT u OPEN, sin separarlo en palabras: descarta casi toda la lista en un momento */
+  var HINT = /deport|sport|f[uú]tbol|football|soccer|liga|dazn|champions|gol|movistar|teledep|tdp|bein|espn|premier|ppv|vamos|hypermotion|copa|la\W*(1|2|uno)|tve|cuatro|telecinco|antena|tv3|sur|telemadrid|etb|tvg|punt|arag|be\W*mad/i;
   /* País que lleva el nombre delante; vacío si es de aquí o no lo dice */
   function land(n) { var m = /^\s*([a-z]{2,3})\s*[:|\-]\s*/.exec(F.norm(n)), l = m ? m[1] : ''; return l === 'es' || l === 'esp' ? '' : l; }
 
@@ -158,29 +160,34 @@
 
   /* Las listas tienen miles de canales: se mira por tandas y se cede el hilo entre una y otra. stop(): ya no hace falta.
      Lo elegido a mano va primero; luego, los grupos elegidos (my), los canales de España y los demás. Dentro de cada parte, los favoritos, los que se usan y, a igualdad, el de más calidad */
+  /* memo: lo ya mirado, para no repetirlo cada vez que llega un trozo de guía. Vale mientras no cambien los partidos ni la lista (foot.find) */
   foot.finder = function (l, chans, guide, o) {
-    o = o || {}; var now = o.now || Date.now(), picks = o.picks || {}, fav = o.fav || {}, rec = o.rec || {}, lands = o.lands || {}, my_ = o.my || {}, hits = {}, open = l.map(function (x) { return { x: x, a: names(x.home), b: names(x.away) }; });
-    var from = Math.min.apply(null, l.map(function (x) { return x.at; })) - 100 * MIN, to = Math.max.apply(null, l.map(function (x) { return x.at; })) + 25 * MIN, seen = typeof Map === 'function' ? new Map() : null;
+    o = o || {}; var now = o.now || Date.now(), picks = o.picks || {}, fav = o.fav || {}, rec = o.rec || {}, lands = o.lands || {}, my_ = o.my || {}, hits = {}, memo = o.memo || {}, open = memo.open || (memo.open = l.map(function (x) { return { a: names(x.home), b: names(x.away) }; }));
+    var from = Math.min.apply(null, l.map(function (x) { return x.at; })) - 100 * MIN, to = Math.max.apply(null, l.map(function (x) { return x.at; })) + 25 * MIN, seen = memo.seen || (memo.seen = typeof WeakMap === 'function' ? new WeakMap() : null), hot = memo.hot || (memo.hot = {});
+    /* Antes de mirar un texto a fondo: ¿lleva la palabra más larga de alguno de los locales y de alguno de los visitantes? */
+    var A = memo.A || (memo.A = any('a')), B = memo.B || (memo.B = any('b'));
+    function any(k) { var u = {}; open.forEach(function (w) { w[k].forEach(function (n) { u[n.trim().split(' ').sort(function (x, y) { return y.length - x.length; })[0]] = 1; }); }); return new RegExp(Object.keys(u).join('|') || '^$a'); }
+    function maybe(t) { t = F.norm(t); return A.test(t) && B.test(t); }
     function put(x, c, p) { var h = hits[x.id] || (hits[x.id] = { by: {}, l: [] }), s = h.by[c.k]; if (!s) h.l.push(h.by[c.k] = { ch: c, pr: p }); else if (!s.pr) s.pr = p; }
     /* La misma programación se repite en cada calidad del canal: se mira una sola vez */
     function scan(g, name) {
       var r = seen && seen.get(g), i, p, t, d; if (r) return r; r = [];
       for (i = 0; i < g.length; i++) {
         p = g[i]; if (p[0] < from) continue; if (p[0] > to) break; t = d = null;
-        open.forEach(function (w) { if (!fits(w.x, p)) return; if (t === null) { t = words(p[2]); d = words(String(p[3] || '').slice(0, 300)); } if ((both(t, w.a, w.b) || both(d, w.a, w.b, true)) && good(w.x, t, w.x.comp.women ? d + name : name)) r.push([w.x, p]); });
+        l.forEach(function (x, k) { if (t === '' || !fits(x, p)) return; if (t === null) { d = String(p[3] || '').slice(0, 300); if (!maybe(p[2]) && !maybe(d)) { t = ''; return; } t = words(p[2]); d = words(d); } var w = open[k]; if ((both(t, w.a, w.b) || both(d, w.a, w.b, true)) && good(x, t, (x.comp.women ? d : '') + words(name))) r.push([k, p]); });
       }
       if (seen) seen.set(g, r); return r;
     }
     function one(c) {
-      var g = guide(c), n = null; if (g && g.length) scan(g, words(c.n)).forEach(function (r) { put(r[0], c, r[1]); });
+      var g = guide(c), h = hot[c.k], n; if (g && g.length) scan(g, c.n).forEach(function (r) { put(l[r[0]], c, r[1]); });
       /* Canales de un solo partido: «Real Madrid vs Betis 21:00» */
-      if (c.n.length > 9) open.forEach(function (w) { if (w.x.at - now < -4 * HOUR || w.x.at - now > 30 * HOUR) return; if (n === null) n = words(c.n); if (both(n, w.a, w.b) && good(w.x, n)) put(w.x, c, null); });
+      if (h === undefined && !memo.done && c.n.length > 9 && maybe(c.n)) { n = words(c.n); h = hot[c.k] = []; open.forEach(function (w, k) { if (both(n, w.a, w.b) && good(l[k], n)) h.push(k); }); }
+      if (h) h.forEach(function (k) { var x = l[k]; if (x.at - now >= -4 * HOUR && x.at - now <= 30 * HOUR) put(x, c, null); });
     }
     function end() {
-      var all = {}, by = null, out = {}; chans.forEach(function (c) { all[c.k] = c; });
-      function group() { by = {}; chans.forEach(function (c) { var k = F.chanKey(c.n); (by[k] = by[k] || []).push(c); }); }
+      var all = {}, by = memo.by, out = {}; memo.done = true; if (l.some(function (x) { return picks[x.id]; })) chans.forEach(function (c) { all[c.k] = c; });
       /* Las demás calidades del mismo canal, si no tienen guía propia. «DAZN 1» y «PT | DAZN 1» no son el mismo */
-      Object.keys(hits).forEach(function (id) { var h = hits[id]; h.l.slice().forEach(function (s) { var k = s.pr && F.chanKey(s.ch.n), g; if (!k || k.length < 3) return; if (!by) group(); (by[k] || []).forEach(function (c) { if (h.by[c.k] || land(c.n) !== land(s.ch.n) || (g = guide(c)) && g.length) return; h.l.push(h.by[c.k] = { ch: c, pr: s.pr }); }); }); });
+      Object.keys(hits).forEach(function (id) { var h = hits[id]; h.l.slice().forEach(function (s) { var k = s.pr && F.chanKey(s.ch.n), g; if (!k || k.length < 3) return; (by[k] || []).forEach(function (c) { if (h.by[c.k] || land(c.n) !== land(s.ch.n) || (g = guide(c)) && g.length) return; h.l.push(h.by[c.k] = { ch: c, pr: s.pr }); }); }); });
       /* Un canal de otro país nunca pasa por delante de uno de aquí, aunque sea el último que se vio */
       function part(c) { if (my_[c.g]) return 0; var p = foot.place(c.n, lands[c.g]); return p > 0 || !p && fav[c.k] ? 1000 : p ? 3000 : 2000; }
       function rank(c) { return part(c) + (fav[c.k] ? 0 : rec[c.k] ? 100 : 200) + (SPAIN.test(words(c.n)) ? 0 : /^\s*[a-z]{2,3}\s*[:|]/.test(F.norm(c.n)) ? 20 : 10) + (SPORT.test(words(c.n)) ? 0 : 5) + 4 - F.quality_(c.n); }
@@ -192,7 +199,9 @@
     }
     return new Promise(function (ok, ko) {
       var i = 0; if (!l.length) return ok({});
-      (function next() { var t = Date.now(); try { if (o.stop && o.stop()) return ok(null); while (i < chans.length && Date.now() - t < 14) one(chans[i++]); if (i < chans.length) setTimeout(next, 0); else ok(end()); } catch (e) { ko(e); } })();
+      (function next() { var t = Date.now(); try { if (o.stop && o.stop()) return ok(null); while (i < chans.length && Date.now() - t < 12) one(chans[i++]); if (i < chans.length) return setTimeout(next, 4); if (memo.by || !Object.keys(hits).some(function (id) { return hits[id].l.some(function (s) { return s.pr; }); })) return ok(end()); i = 0; by_ = {}; same(); } catch (e) { ko(e); } })();
+      /* Las demás calidades de cada canal: se agrupa toda la lista una vez, también por tandas */
+      var by_; function same() { var t = Date.now(), k; try { if (o.stop && o.stop()) return ok(null); while (i < chans.length && Date.now() - t < 12) { k = F.chanKey(chans[i].n); (by_[k] = by_[k] || []).push(chans[i++]); } if (i < chans.length) return setTimeout(same, 4); memo.by = by_; ok(end()); } catch (e) { ko(e); } }
     });
   };
 
@@ -281,19 +290,33 @@
   /* Los grupos elegidos para buscar los partidos */
   foot.groups = function () { return set((F.store.user(F.src.pl && F.src.pl.id).foot || []).join('\n'), '\n'); };
   /* Canales de deportes de la lista: los de los grupos elegidos, los de España y los demás */
-  foot.sports = function () {
-    var g = {}, o = [], from = F.src.lands(), my = foot.groups(); (F.src.groups || []).forEach(function (x) { g[x.id] = words(x.n); });
-    F.src.channels('*').forEach(function (c, i) { var n = words(c.n), gn = g[c.g] || '', s = SPORT.test(n); if (s || SPORT.test(gn) || my[c.g] || OPEN.test(n)) o.push([(my[c.g] ? 0 : 6 - 3 * foot.place(c.n, from[c.g])) + (FOOT.test(n) ? 0 : s ? 1 : 2), i, c]); });
-    return o.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
+  function sporty() {
+    var g = {}, loud = {}, o = [], from = F.src.lands(), my = foot.groups(); (F.src.groups || []).forEach(function (x) { g[x.id] = words(x.n); loud[x.id] = SPORT.test(g[x.id]); });
+    return { see: function (c, i) { if (!my[c.g] && !loud[c.g] && !HINT.test(c.n)) return; var n = words(c.n), s = SPORT.test(n); if (s || loud[c.g] || my[c.g] || OPEN.test(n)) o.push([(my[c.g] ? 0 : 6 - 3 * foot.place(c.n, from[c.g])) + (FOOT.test(n) ? 0 : s ? 1 : 2), i, c]); },
+      end: function () { return o.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; }); } };
+  }
+  foot.sports = function () { var s = sporty(); F.src.channels('*').forEach(s.see); return s.end(); };
+  /* Con la guía canal a canal hay que pedirla: solo la de los canales de deportes, y una vez por canal aunque esté en varias calidades. Se eligen por tandas y una vez por lista */
+  var asked = {};
+  foot.ask = function () {
+    if (F.epg.mode() !== 'api') return Promise.resolve(); var live = F.src.live, sign = F.grp.sign(), me = asked;
+    if (me.live !== live || me.sign !== sign) { me = asked = { live: live, sign: sign, busy: true }; me.p = new Promise(function (ok) {
+      var s = sporty(), l = F.src.channels('*'), i = 0; (function next() {
+        var t = Date.now(), seen = {}, n = 0, all; if (me !== asked) return ok(); while (i < l.length && Date.now() - t < 12) s.see(l[i], i++); if (i < l.length) return setTimeout(next, 4);
+        all = s.end(); me.l = []; for (; n < all.length && me.l.length < 90; n++) { var k = land(all[n].n) + F.chanKey(all[n].n); if (!seen[k]) { seen[k] = 1; me.l.push(all[n]); } } me.busy = false; ok();
+      })();
+    }); }
+    /* La de reserva ya dice qué dan en los próximos días: esos no se le piden al proveedor */
+    return me.p.then(function () { if (me === asked && F.src.live === live) F.epg.want(me.l.filter(function (c) { return !F.spare.covers(c); })); });
   };
-  /* Con la guía canal a canal hay que pedirla: solo la de los canales de deportes, y una vez por canal aunque esté en varias calidades */
-  foot.ask = function () { if (F.epg.mode() !== 'api') return; var seen = {}, l = foot.sports().filter(function (c) { var k = land(c.n) + F.chanKey(c.n); return !seen[k] && (seen[k] = 1); }); F.epg.want(l.slice(0, 90)); };
-  foot.searching = function () { return !foot.looked || F.epg.state.busy || F.epg.wanting(); };
+  foot.searching = function () { return !foot.looked || asked.busy || F.epg.state.busy || F.epg.wanting(); };
   /* Busca cada partido en la guía y en los nombres de los canales */
+  var memo = {};
   foot.find = function () {
     var l = foot.list, pl = F.src.pl, live = F.src.live, u = F.store.user(pl && pl.id), fav = {}, rec = {}; if (!l || !pl) return Promise.resolve(false); u.fav.forEach(function (k) { fav[k] = 1; }); u.recent.slice(0, 40).forEach(function (k) { rec[k] = 1; });
     function gone() { return foot.list !== l || F.src.live !== live; }
-    return foot.finder(l, F.src.channels('*'), F.epg.peek, { picks: picks(), fav: fav, rec: rec, lands: F.src.lands(), my: foot.groups(), stop: gone }).then(function (r) { if (!r || gone()) return false; foot.on = r; foot.looked = true; bell.learn(l, r); return true; });
+    var sig = JSON.stringify([l.map(function (x) { return [x.id, x.at, x.home.n, x.away.n]; }), F.grp.sign()]); if (memo.live !== live || memo.sig !== sig) memo = { live: live, sig: sig };
+    return foot.finder(l, F.src.channels('*'), F.epg.peek, { memo: memo, picks: picks(), fav: fav, rec: rec, lands: F.src.lands(), my: foot.groups(), stop: gone }).then(function (r) { if (!r || gone()) return false; foot.on = r; foot.looked = true; bell.learn(l, r); return true; });
   };
 
   /* ---- Colores de la tarjeta ---- */

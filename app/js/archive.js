@@ -47,7 +47,7 @@
       var t = F.store.set(), v = t.vca || (t.vch === 'grid' ? 'grid' : 'list'), old = gr, g = v === 'grid'; if (v === view) return; view = v;
       gr = new ui.VList({ x: 648, y: 156, w: g ? 1212 : 1198, h: 924, ih: g ? 184 : 115, cols: g ? 4 : 1, gap: g ? 14 : 8, gapx: g ? 14 : 0, cls: g ? 'ct cc' : 'ct cr',
         make: function (n) { n.lg = ui.logo(); n.fv = ui.star(); n.nm = el('div', 'nm cut'); n.dy = el('div', 'dy dim cut'); add(n, n.lg, n.fv, n.nm, g ? null : n.dy); },
-        fill: function (n, c) { ui.setLogo(n.lg, c.l, c.n); F.show(n.fv, F.isFav(c)); n.nm.textContent = c.n; n.dy.textContent = F.daysText(c); } });
+        fill: function (n, c) { ui.setLogo(n.lg, c.l, c.n); F.show(n.fv, F.isFav(c)); F.put(n.nm, c.n); F.put(n.dy, F.daysText(c)); } });
       if (old) { e.replaceChild(gr.el, old.el); gr.set(old.items, old.i); gr.focus(old.foc); }
     }
     setView();
@@ -55,8 +55,8 @@
 
     function of(id) { var l = F.src.channels('past'); return id === '*' ? l : id === 'fav' ? F.src.channels('fav').filter(function (c) { return c.a > 0; }) : l.filter(function (c) { return c.g === id; }); }
     function cats() {
-      var fav = of('fav').length, o = [{ id: '*', n: 'Todos los canales', ic: 'tv', c: of('*').length }].concat(fav ? [{ id: 'fav', n: 'Favoritos', ic: 'star', c: fav }] : []);
-      F.grp.shown('live', F.grp.dress('live', F.src.groups || [])).forEach(function (g) { var n = of(g.id).length; if (n) o.push({ id: g.id, n: g.n, c: n }); });
+      var fav = of('fav').length, by = {}, o = [{ id: '*', n: 'Todos los canales', ic: 'tv', c: of('*').length }].concat(fav ? [{ id: 'fav', n: 'Favoritos', ic: 'star', c: fav }] : []);
+      of('*').forEach(function (c) { by[c.g] = (by[c.g] || 0) + 1; }); F.grp.shown('live', F.grp.dress('live', F.src.groups || [])).forEach(function (g) { if (by[g.id]) o.push({ id: g.id, n: g.n, c: by[g.id] }); });
       return o;
     }
     function head() {
@@ -93,9 +93,9 @@
 
   F.screens.past = function () {
     var s = {}, e = s.el = el('div', 'screen set gset past bg'), ch = null, all = null, back = 0, zone = 'list', req = 0, last = 0, info = el('div', 'ginf cut'), sub = el('div', 'ginf days dim cut'), none = el('div', 'empty');
-    var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 858, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, d) { n.n.textContent = F.dayName(dayStart(d, Date.now()) + 432e5); F.toggle(n, 'on', d === back); } });
+    var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 858, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, d) { F.put(n.n, F.dayName(dayStart(d, Date.now()) + 432e5)); F.toggle(n, 'on', d === back); } });
     var vl = new ui.VList({ x: 640, y: 156, w: 1212, h: 920, ih: 115, gap: 8, cls: 'pg', make: function (n) { n.h = el('div', 'h'); n.e = el('div', 'e dim'); n.n = el('div', 'n cut'); n.k = el('div', 'k dim cut'); add(n, n.h, n.e, n.n, n.k); },
-      fill: function (n, p) { var on = p[1] > Date.now(); n.h.textContent = F.time(p[0]); n.e.textContent = F.time(p[1]); n.n.textContent = p[2]; n.k.textContent = (on ? 'En emisión. Ver desde el principio' : F.mins(p[1] - p[0])) + (p[3] ? ' \u2022 ' + p[3] : ''); F.toggle(n, 'now', on); } });
+      fill: function (n, p) { var on = p[1] > Date.now(); F.put(n.h, F.time(p[0])); F.put(n.e, F.time(p[1])); F.put(n.n, p[2]); F.put(n.k, (on ? 'En emisión. Ver desde el principio' : F.mins(p[1] - p[0])) + (p[3] ? ' \u2022 ' + p[3] : '')); F.toggle(n, 'now', on); } });
     none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, el('h1', null, 'TV a la carta'), info, sub, ui.tip('ver los detalles'), sl.el, vl.el, none);
 
     function days() { var o = [], now = Date.now(), i; for (i = 0; i <= ch.a; i++) if (dayStart(i - 1, now) > now - ch.a * 864e5 + 6e5) o.push(i); return o; }

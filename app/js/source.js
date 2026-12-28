@@ -73,19 +73,25 @@
   };
 
   /* Descarga canales y grupos. prog(texto) informa del avance. */
-  src.refresh = function (pl, prog) {
+  src.refresh = function (pl, prog, auto) {
     prog = prog || F.noop;
     var job = pl.type === 'xtream' ? refreshX(pl, prog) : refreshM(pl, prog);
     return job.then(function (d) {
       /* Un panel con problemas puede contestar bien, pero sin canales: no se cambia una lista buena por nada */
       if (pl.type === 'xtream' && !d.chans.length && pl.count) throw new Error('El servidor no ha enviado ningún canal. Se conserva la lista anterior');
-      d.t = Date.now();
+      d.t = Date.now(); var as = src.pl && src.pl.id === pl.id && same(d, src.data); d.rev = as ? src.data.rev || src.data.t : d.t;
       pl.updated = d.t; pl.count = d.chans.length;
       if (pl.type === 'm3u') { pl.movies = (d.mc || []).reduce(function (n, g) { return n + g.c; }, 0); pl.shows = (d.sc || []).reduce(function (n, g) { return n + g.c; }, 0); pl.counted = d.t; }
       F.store.savePlaylist(pl);
-      return F.store.put(pl.id + ':live', d).then(function () { if (src.pl && src.pl.id === pl.id) use(pl, d); return d; });
+      return F.store.put(pl.id + ':live', d).then(function () { if (src.pl && src.pl.id === pl.id) use(pl, d, auto && as); return d; });
     });
   };
+  /* ¿Ha llegado lo mismo que había? Entonces la guía cargada sigue valiendo, y d.rev, que dice de cuándo son estos canales, no cambia */
+  function same(a, b) {
+    function eq(x, y) { var k, n = 0; for (k in x) { if (x[k] !== y[k]) return false; n++; } for (k in y) n--; return !n; }
+    return !!b && a.chans.length === b.chans.length && a.groups.length === b.groups.length && JSON.stringify(a.epg) === JSON.stringify(b.epg) &&
+      a.groups.every(function (g, i) { return g.id === b.groups[i].id && g.n === b.groups[i].n; }) && a.chans.every(function (c, i) { return eq(c, b.chans[i]); });
+  }
 
   function refreshX(pl, prog) {
     prog('Comprobando la cuenta…');
@@ -135,7 +141,8 @@
     });
   }
 
-  function use(pl, d) {
+  /* calm: los canales son los mismos, así que la guía no se vuelve a empezar */
+  function use(pl, d, calm) {
     var cnt = {};
     src.pl = pl; src.live = d.chans; src.t = d.t; src.data = d; src.byKey = {};
     d.chans.forEach(function (c) { src.byKey[c.k] = c; cnt[c.g] = (cnt[c.g] || 0) + 1; });
@@ -143,7 +150,7 @@
     src.kinds = { movie: d.movie, series: d.series };
     src.mem = {};
     if (techOf !== pl.id) src.loadTech(pl);
-    F.epg.reset(pl); F.note('Lista abierta: ' + (pl.type === 'm3u' ? 'M3U' : 'Xtream') + ', ' + F.trail.host(pl) + (pl.alt ? ', ' + pl.alt.split(', ').length + ' de reserva' : '') + ', ' + d.chans.length + ' canales en ' + d.groups.length + ' grupos, guardada hace ' + F.trail.ago(Date.now() - d.t) + (pl.info ? ', cuenta con ' + pl.info.max + (pl.info.max === 1 ? ' conexión' : ' conexiones') + (pl.info.exp ? ', caduca el ' + F.date(pl.info.exp * 1000) : '') : '') + ', ' + F.trail.way(pl.id));
+    if (!calm) F.epg.reset(pl); F.note('Lista ' + (calm ? 'actualizada, sin cambios en los canales: ' : 'abierta: ') + (pl.type === 'm3u' ? 'M3U' : 'Xtream') + ', ' + F.trail.host(pl) + (pl.alt ? ', ' + pl.alt.split(', ').length + ' de reserva' : '') + ', ' + d.chans.length + ' canales en ' + d.groups.length + ' grupos, guardada hace ' + F.trail.ago(Date.now() - d.t) + (pl.info ? ', cuenta con ' + pl.info.max + (pl.info.max === 1 ? ' conexión' : ' conexiones') + (pl.info.exp ? ', caduca el ' + F.date(pl.info.exp * 1000) : '') : '') + ', ' + F.trail.way(pl.id));
     F.emit('source');
   }
 
@@ -152,16 +159,17 @@
     return F.store.get(pl.id + ':live').then(function (d) {
       if (!d) { src.pl = pl; return src.refresh(pl, prog).then(function (n) { if (!src.live) use(pl, n); }); }        /* la cuenta puede soltar la lista mientras se descarga */
       use(pl, d);
-      if (src.old(F.store.set().refreshHours, d.t, true)) { tried = Date.now(); src.refresh(pl).then(function () { F.ui.toast('Lista actualizada'); }, function (e) { F.log('Actualización automática', e); }); }
+      if (src.old(F.store.set().refreshHours, d.t, true)) { tried = Date.now(); setTimeout(function () { if (src.data === d) renew(pl); }, 20000); }          /* primero, que se vea algo */
     });
   };
+  function renew(pl) { tried = Date.now(); src.refresh(pl, null, true).then(function () { F.ui.toast('Lista actualizada'); }, function (e) { F.log('Actualización automática', e); }); }
   /* h: horas; -1, al abrir; 0, solo a mano */
   var tried = 0;
   src.old = function (h, t, opening) { return h < 0 ? !!opening : h > 0 && Date.now() - t > h * 36e5; };
   /* Con la app abierta. Si falla, espera media hora para volver a probar. */
   src.auto = function () {
     var pl = src.pl; if (!pl || !src.data || Date.now() - tried < 18e5 || !src.old(F.store.set().refreshHours, src.t)) return;
-    tried = Date.now(); src.refresh(pl).then(function () { F.ui.toast('Lista actualizada'); }, function (e) { F.log('Actualización automática', e); });
+    renew(pl);
   };
 
   /* ---- Perfil infantil y bloqueos (pin.js). Claves de grupo, las de F.grp.key ---- */
@@ -214,17 +222,27 @@
   function head(ks, at) { var n = ks.length - 1; while (n > 0 && at[ks[n - 1]] < at[ks[n]]) n--; return ks.slice(0, Math.max(n, 0)); }
   function heavy(l) { return unescape(encodeURIComponent(JSON.stringify(l))).length > 60000; }
   /* De dónde es cada grupo, como en foot.place. Si se le ha cambiado el nombre, también cuenta el del proveedor */
-  src.lands = function () { var m = {}; grp.dress('live', src.groups || []).forEach(function (g) { m[g.id] = F.foot.origin(g.n, 0, true) || (g.o ? F.foot.origin(g.o, 0, true) : 0); }); return m; };
+  var from = {};
+  src.lands = function () { var l = grp.dress('live', src.groups || []), m; if (from.l === l) return from.m; m = {}; l.forEach(function (g) { m[g.id] = F.foot.origin(g.n, 0, true) || (g.o ? F.foot.origin(g.o, 0, true) : 0); }); from = { l: l, m: m }; return m; };
   src.groupOf = function (c) { return grp.dress('live', src.groups || []).filter(function (g) { return g.id === c.g; })[0] || null; };
 
+  /* Los canales, repartidos por grupos. Se hace una vez por lista y orden; «Todos» y «TV a la carta», además, cada vez que cambia lo que se puede ver. Quien los pide no los modifica */
+  var cut = {};
+  function parts() { var l = lay(), i, g; if (cut.l === l) return cut; cut = { l: l, by: {}, gs: [], k: null }; for (i = 0; i < l.length; i++) { g = l[i].g; if (!cut.by[g]) { cut.by[g] = []; cut.gs.push(g); } cut.by[g].push(l[i]); } return cut; }
+  function open() {
+    var x = parts(), ok = openTo(), k = x.gs.map(function (g) { return ok(g) ? 1 : 0; }).join(''); if (x.k === k) return x;
+    x.k = k; x.all = k.indexOf('0') < 0 ? x.l : x.l.filter(function (c) { return ok(c.g); }); x.past = x.all.filter(function (c) { return c.a > 0; }); return x;
+  }
   src.channels = function (gid) {
-    var u = F.store.user(src.pl && src.pl.id), l = lay(), ok = openTo(), all = !src.kid() && locks() === NONE && !Object.keys(u.hidden).length;
-    if (gid === '*') return all ? l : l.filter(function (c) { return ok(c.g); });
-    if (gid === 'fav') return mine(u.fav);
-    if (gid === 'past') return l.filter(function (c) { return c.a > 0 && ok(c.g); });
-    if (gid === 'recent') return mine(u.recent);
+    if (gid === '*') return open().all; if (gid === 'past') return open().past;
+    if (gid === 'fav') return mine(me().fav); if (gid === 'recent') return mine(me().recent);
     if (src.closed(gid) || src.kid() && !allow()[gid]) return [];
-    return l.filter(function (c) { return c.g === gid; });
+    return parts().by[gid] || [];
+  };
+  /* El nombre de un grupo de Directo, si se puede ver */
+  src.nameOf = function (gid) {
+    if (gid === '*') return 'Todos los canales'; if (gid === 'fav') return 'Favoritos'; if (gid === 'recent') return 'Recientes';
+    var g = src.groupOf({ g: gid }); return g && src.sees(g.id) ? g.n : '';
   };
   src.liveGroups = function () {
     var past = src.channels('past');
@@ -308,14 +326,18 @@
   /* ---- Grupos: ocultos, con otro nombre y en otro orden ----
      Clave: la del canal tal cual; las demás, «movie/…» y «series/…». En una M3U el número del grupo cambia al actualizar: vale el nombre. */
   var grp = F.grp = {};
+  var worn = {};
   function me() { return F.store.user(src.pl && src.pl.id); }
   grp.key = function (kind, g) { return kind === 'live' ? g.id : kind + '/' + (src.pl.type === 'm3u' ? g.o || g.n : g.id); };
   grp.dress = function (kind, l) {
-    var u = me(), at = {}; if (!u.pins.length && !Object.keys(u.names).length) return l;
+    var u = me(), at = {}, w; if (!u.pins.length && !Object.keys(u.names).length) return l;
+    w = worn[kind]; if (w && w.l === l && w.u === u && w.turn === F.store.turn) return w.r; w = { l: l, u: u, turn: F.store.turn }; w.r = wear(kind, l, u, at); worn[kind] = w; return w.r;
+  };
+  function wear(kind, l, u, at) {
     u.pins.forEach(function (k, i) { at[k] = i; });
     return l.map(function (g, i) { var k = grp.key(kind, g), n = u.names[k], o = g; if (n) { o = {}; Object.keys(g).forEach(function (q) { o[q] = g[q]; }); o.n = n; o.o = g.n; } return { g: o, i: at[k] === undefined ? 1e6 + i : at[k] }; })
       .sort(function (a, b) { return a.i - b.i; }).map(function (x) { return x.g; });
-  };
+  }
   grp.shown = function (kind, l) { return l.filter(function (g) { return src.sees(grp.key(kind, g)); }); };
   function kept() { F.store.saveUser(src.pl.id); }
   /* Cambia si se oculta, renombra o mueve algo, aquí o en otro dispositivo */
@@ -341,9 +363,9 @@
     if (pl.type !== 'xtream' || !pl.updated || pl.counted >= pl.updated) return Promise.resolve(false);
     var t = pl.updated;
     function n(action, key) {
-      var pat = '"' + key + '"', at = 0, c = 0, i;
+      var pat = '"' + key + '"', cs = pat.split('').map(function (x) { return x.charCodeAt(0); }), len = cs.length, at = 0, c = 0, i;
       return F.net.stream(src.base(pl) + '/player_api.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass) + '&action=' + action, pl, function (b) {
-        for (i = 0; i < b.length; i++) if (b[i] === pat.charCodeAt(at)) { if (++at === pat.length) { c++; at = 0; } } else at = b[i] === 34 ? 1 : 0;
+        for (i = 0; i < b.length; i++) if (b[i] === cs[at]) { if (++at === len) { c++; at = 0; } } else at = b[i] === 34 ? 1 : 0;
       }).then(function () { return c; });
     }
     return n('get_vod_streams', 'stream_id').then(function (m) { return n('get_series', 'series_id').then(function (s) { var p = F.store.playlist(pl.id); if (!p) return false; p.movies = m; p.shows = s; p.counted = t; F.store.set({}); return true; }); });
@@ -376,10 +398,10 @@
       return api(pl, kind === 'movie' ? 'get_vod_streams' : 'get_series').then(function (l) { return arr(l).map(function (s) { return slim(kind, s); }); });
     });
   };
-  /* Lo último que ha añadido el proveedor, si lo dice: un título por nombre, aunque esté en varias calidades. Se guardan solo esos, para no leer el catálogo entero cada vez */
+  /* Lo último que ha añadido el proveedor, si lo dice: un título por nombre, aunque esté en varias calidades. Se guardan solo esos, para no leer el catálogo entero cada vez, y valen hasta que se actualiza la lista, que los borra */
   src.newest = function (kind, max) {
     if (src.pl.type === 'm3u') return Promise.resolve([]); var from = Date.now() / 1000 - 60 * 86400, ok = openTo(), seen = {};
-    return cached('new:' + kind, ttl_(), function () { return src.vodAll(kind).then(function (l) { return l.filter(function (x) { return x.ad > from; }).sort(function (a, b) { return b.ad - a.ad; }).slice(0, 400); }); }).then(function (l) {
+    return cached('new:' + kind, 0, function () { return src.vodAll(kind).then(function (l) { return l.filter(function (x) { return x.ad > from; }).sort(function (a, b) { return b.ad - a.ad; }).slice(0, 400); }); }).then(function (l) {
       return l.filter(function (x) { var k = F.norm(F.header.title(x.n)).replace(/\(?\b(19|20)\d\d\b\)?/g, '').replace(/[^a-z0-9]+/g, ' ').trim() || x.id; return ok(kind + '/' + x.g) && !seen[k] && (seen[k] = 1); }).slice(0, max);
     });
   };

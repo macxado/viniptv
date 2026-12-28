@@ -113,6 +113,10 @@ class DataTest {
         val st = Store(java.io.File(app.cacheDir, "res"), kotlinx.coroutines.MainScope()); val s = Source(st, net); val d = withContextIO { s.refresh(p) }; assertEquals(84, d.chans.size)
         assertEquals("http://dos:80", s.base(p)); val u = s.liveUrls(p.copy(fmt = "ts"), d.chans[0]).map { it.srv }; assertEquals(listOf("http://dos:80", "http://uno:80", "http://tres:80"), u)
         assertEquals(1, net.seen.count { it.startsWith("http://uno") }); net.down = "http://dos"; withContextIO { s.refresh(p) }; assertEquals("http://uno:80", s.base(p)) }
+    /** Una actualización que trae los mismos canales no toca ni la guía ni la lista. */
+    @Test fun sinCambios() = runBlocking { val net = DemoNet(); val s = Source(Store(java.io.File(app.cacheDir, "igual"), kotlinx.coroutines.MainScope()), net); val p = demoList(); withContextIO { s.open(p) {} }
+        val a = s.live!!; kotlinx.coroutines.delay(5); val b = withContextIO { s.refresh(p) }; assertTrue(b.t > a.t); assertEquals(a.since, b.since); assertTrue(a.chans === s.live!!.chans); assertEquals("se da por actualizada", b.t, s.live!!.t)
+        s.use(p, a.copy(chans = a.chans.drop(1), rev = 5)); assertEquals("con un canal más, sí cambia", withContextIO { s.refresh(p) }.t, s.live!!.since) }
     private suspend fun <T> withContextIO(f: suspend () -> T): T { val j = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { f() }; until { j.isCompleted }; return j.await() }
 
 
