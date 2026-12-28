@@ -15,9 +15,9 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 
 | Plataforma | Requisitos | Archivo |
 |---|---|---|
-| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.18.0.wgt` |
-| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.18.0.apk` |
-| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.18.0-windows.exe` |
+| TV Samsung | Tizen 3.0 (2017) o posterior | `VINIPTV-2.20.0.wgt` |
+| Móvil, tablet y Android TV | Android 8 o posterior | `VINIPTV-Android-2.20.0.apk` |
+| Ordenador | Windows 10 o posterior, 64 bits | `VINIPTV-2.20.0-windows.exe` |
 
 ## Características
 
@@ -28,7 +28,7 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Actualización automática de canales, películas, series y guía, desde cada hora hasta solo a mano.
 - Cambio rápido de lista pulsando el logo, con su nombre al lado si se quiere.
 - User-Agent general o distinto para cada lista.
-- Grupos a medida: ocultar varios a la vez, cambiarles el nombre y ordenarlos.
+- Grupos a medida: ocultar varios a la vez, cambiarles el nombre y ordenarlos, también los canales de cada uno. Se pueden mover varios a la vez.
 - **WireGuard en cada lista:** con el archivo de tu proveedor de VPN, todo lo de esa lista va por el túnel y lo demás sigue por la conexión de siempre. En la web eliges en qué dispositivos se usa. En la TV, el archivo se envía desde el móvil.
 - Favoritos, en el orden que se quiera, y canales recientes.
 - Fecha de caducidad y conexiones en uso de cada lista Xtream.
@@ -45,11 +45,12 @@ VINIPTV no incluye canales ni contenidos: reproduce la lista del proveedor de ca
 - Ficha de cada programa y aviso cuando empiece.
 - Resolución y fotogramas por segundo a la vista.
 - Logos de canal sin fondo, con las letras adaptadas al modo claro u oscuro para que siempre se lean.
+- **Guía completada** para los canales de España: si a la lista le falta programación, sigue con siete días de la guía pública [EPG dobleM](https://github.com/davidmuma/EPG_dobleM). Se puede desactivar.
 - Ajuste horario de la guía y reloj de 12 o 24 horas.
 
 ### Fútbol
 
-- **Partidos del día**, cada uno en una tarjeta con los colores y los escudos de los dos equipos: marcador en directo, goles, próximos encuentros y en qué canal de la lista se ve, según la guía.
+- **Partidos del día**, cada uno en una tarjeta con los colores y los escudos de los dos equipos: marcador en directo, goles, próximos encuentros y en qué canal de la lista se ve, según la guía. Los canales de España salen los primeros, y se puede elegir en qué grupos buscar.
 - Equipos que se siguen, siempre los primeros, ligas a elegir y clasificación de cada una, a un botón.
 - **Ficha de cada club**, desde la clasificación o el buscador: próximo partido, últimos resultados, alineación sobre el campo, plantilla y estadísticas.
 - **Ficha de cada jugador**: su temporada, sus últimos partidos y toda su carrera, por equipos, temporadas y competiciones. Con su foto, si está en Wikimedia Commons, y acceso a Transfermarkt.

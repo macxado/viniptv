@@ -2,7 +2,7 @@
 window.F = window.F || {};
 (function (F) {
   'use strict';
-  F.VERSION = '2.18.0';
+  F.VERSION = '2.20.0';
 
   F.el = function (tag, cls, text) {
     var e = document.createElement(tag);
@@ -50,9 +50,12 @@ window.F = window.F || {};
     if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return s;
   };
+  /* Sin siglas del país ni calidad */
+  var QUAL = /\b(full ?hd|ultra ?hd|fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|hdr|raw|hq|lq|backup|1080[pi]?|720p?|[56]0 ?fps)\b/g;
+  F.bare = function (s) { return F.norm(s).replace(/^\s*[a-z]{2,3}\s*[:|\-]\s*/, '').replace(QUAL, ''); };
   /* Clave para casar nombres de canal entre la lista y el XMLTV. */
   F.chanKey = function (s) {
-    return F.norm(s).replace(/^\s*[a-z]{2,3}\s*[:|\-]\s*/, '').replace(/\b(full ?hd|ultra ?hd|fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|hdr|raw|hq|lq|backup|1080[pi]?|720p?|[56]0 ?fps)\b/g, '').replace(/[^a-z0-9\u0400-\u04ff\u0600-\u06ff+]/g, '');
+    return F.bare(s).replace(/[^a-z0-9\u0400-\u04ff\u0600-\u06ff+]/g, '');
   };
   /* ¿Es el mismo canal en otra calidad o en otra lista? «ES: La 1 FHD» y «La 1 HD» sí; «ES: Discovery» y «UK: Discovery» no. */
   function land(s) { var m = /^\s*([a-z]{2,3})\s*[:|\-]\s*/.exec(F.norm(s)); return m ? m[1] : ''; }

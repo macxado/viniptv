@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -51,10 +52,20 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     /** Guarda el orden elegido. Solo se anota el principio de la lista: desde donde coincide con el del proveedor no hace falta. */
     fun sort(kind: String, order: List<Group>, base: List<Group> = raw): Boolean {
         val at = base.withIndex().associate { (i, g) -> gkey(kind, g) to i }; val ks = order.map { gkey(kind, it) }.filter { it in at }
-        var n = ks.size - 1; while (n > 0 && at.getValue(ks[n - 1]) < at.getValue(ks[n])) n--
-        val pins = store.user.pins.filter { it !in at } + ks.take(maxOf(n, 0)); if (pins.sumOf { it.toByteArray().size + 4 } > 60_000) return false
+        val pins = store.user.pins.filter { it !in at } + head(ks, at); if (pins.sumOf { it.toByteArray().size + 4 } > 60_000) return false
         store.updateUser { it.copy(pins = pins) }; return true
     }
+    /** Lo que hay que anotar de [ks] para recordar su orden: el resto ya va como en [at]. */
+    private fun head(ks: List<String>, at: Map<String, Int>): List<String> { var n = ks.size - 1; while (n > 0 && at.getValue(ks[n - 1]) < at.getValue(ks[n])) n--; return ks.take(maxOf(n, 0)) }
+    /** Guarda el orden de los canales de un grupo. Los que lleguen nuevos quedan detrás, como los mande el proveedor. */
+    fun sortIn(gid: String, order: List<String>): Boolean {
+        val at = HashMap<String, Int>(); live?.chans.orEmpty().forEach { if (it.g == gid) at.putIfAbsent(it.k, at.size) }; val l = head(order.filter { it in at }.distinct(), at); if (l.sumOf { it.toByteArray().size + 4 } > 60_000) return false
+        store.updateUser { it.copy(order = if (l.isEmpty()) it.order - gid else it.order + (gid to l)) }; return true
+    }
+    private val turns by derivedStateOf(structuralEqualityPolicy()) { store.user.order }; private val rank by derivedStateOf(structuralEqualityPolicy()) { groups.map { it.id } }
+    /** Todos los canales, grupo a grupo y en el orden elegido. El proveedor puede mandarlos mezclados. */
+    private val laid by derivedStateOf { val by = live?.chans.orEmpty().groupByTo(LinkedHashMap()) { it.g }; val out = ArrayList<Channel>(live?.chans?.size ?: 0)
+        (rank + rank.toHashSet().let { r -> by.keys.filter { it !in r } }).forEach { g -> val l = by[g] ?: return@forEach; val o = turns[g]; if (o == null) out += l else { val ix = HashMap<String, Int>(); o.forEachIndexed { i, k -> ix.putIfAbsent(k, i) }; out += l.sortedBy { ix[it.k] ?: Int.MAX_VALUE } } }; out }
     fun shown(kind: String, l: List<Group>) = if (!kid && store.user.hidden.isEmpty()) l else l.filter { sees(gkey(kind, it)) }
 
     /* Qué deja ver el perfil infantil y qué está bloqueado con PIN. Las claves de grupo son las de [gkey]. */
@@ -71,7 +82,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     /** Canal que se puede poner sin preguntar nada. */
     fun free(c: Channel) = (!kid || c.g in allow) && lockOf(c)?.let(guard::free) != false
     /** Cambia con todo lo anterior: sirve de clave para rehacer las listas. */
-    val view: Any by derivedStateOf { listOf(store.user.hidden, if (kid) allow else null, locks, guard.open, guard.grants) }
+    val view: Any by derivedStateOf { listOf(rank, turns, store.user.foot, store.user.hidden, if (kid) allow else null, locks, guard.open, guard.grants) }
     private val places = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>(); private var placed by mutableIntStateOf(0)
     private val sorts get() = kid || locks.isNotEmpty()
     /** Grupo de una película o serie. Lo que llega de otros dispositivos no lo trae: se busca en el catálogo, solo si hace falta para saber si se puede ver. */
@@ -201,7 +212,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
         return LiveData(m.chans, m.groups, m.epg, mc.isNotEmpty(), sc.isNotEmpty(), mc, sc)
     }
 
-    private fun use(p: Playlist, d: LiveData) {
+    internal fun use(p: Playlist, d: LiveData) {
         val cnt = d.chans.groupingBy { it.g }.eachCount()
         byKey = d.chans.associateBy { it.k }
         raw = d.groups.mapNotNull { g -> cnt[g.id]?.let { g.copy(c = it) } }
@@ -217,6 +228,8 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
         return old(store.settings.refreshHours, d.t, true)
     }
     /** [h]: horas; -1, al abrir la app; 0, solo a mano. */
+    /** De dónde es cada grupo, como en [Football.place]. Si se le ha cambiado el nombre, también cuenta el del proveedor. */
+    fun lands(): Map<String, Int> = groups.associate { g -> g.id to Football.land(g.n, 0, true).let { if (it == 0 && g.o.isNotEmpty()) Football.land(g.o, 0, true) else it } }
     fun old(h: Int, t: Long, opening: Boolean = false) = if (h < 0) opening else h > 0 && System.currentTimeMillis() - t > h * 3_600_000L
     /** La lista tiene canales con programas anteriores. */
     val hasPast by derivedStateOf { live?.chans.orEmpty().any { it.a > 0 && (!kid || it.g in allow) } }
@@ -225,7 +238,7 @@ class Source(private val store: Store, private val net: Net, val guard: Parental
     fun touch(p: Playlist) { if (playlist?.id == p.id) playlist = p; store.savePlaylist(p) }
 
     fun channels(gid: String): List<Channel> {
-        val l = live?.chans.orEmpty(); val u = store.user
+        val l = laid; val u = store.user
         return when (gid) {
             ALL -> closedGroups().let { no -> if (no.isEmpty()) l else l.filter { it.g !in no } }
             FAV -> mine(u.fav); RECENT -> mine(u.recent)

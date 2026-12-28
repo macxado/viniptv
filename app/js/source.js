@@ -193,8 +193,32 @@
   /* Igual, y además sin lo que pide el PIN. Para la pantalla de inicio */
   src.openItem = function (kind, it) { if (!guarded()) return true; var m = places[kind], g = it.g || m && m.t === src.live && m.by[it.id]; return !!g && (!src.kid() || !!allow()[kind + '/' + g]) && !src.closed(kind + '/' + g); };
 
+  /* Todos los canales, grupo a grupo y en el orden elegido. El proveedor puede mandarlos mezclados. Se rehace solo si cambia el orden */
+  var laid = {};
+  function lay() {
+    var u = me(), k, by, out, rank; if (laid.live === src.live && laid.u === u && laid.turn === F.store.turn) return laid.l;
+    k = JSON.stringify([u.pins, u.order]); if (laid.live !== src.live || laid.k !== k) {
+      by = {}; out = []; (src.live || []).forEach(function (c) { (by[c.g] = by[c.g] || []).push(c); }); rank = grp.dress('live', src.groups || []).map(function (g) { return g.id; });
+      rank.concat(Object.keys(by).filter(function (g) { return rank.indexOf(g) < 0; })).forEach(function (g) { var l = by[g], i; if (!l) return; if (u.order[g]) l = turned(l, u.order[g]); for (i = 0; i < l.length; i++) out.push(l[i]); }); laid = { l: out };
+    }
+    laid.live = src.live; laid.u = u; laid.k = k; laid.turn = F.store.turn; return laid.l;
+  }
+  function turned(l, ks) { var at = {}; ks.forEach(function (k, i) { if (at[k] === undefined) at[k] = i; }); return l.map(function (c, i) { return [at[c.k] === undefined ? 1e6 + i : at[c.k], c]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (x) { return x[1]; }); }
+  /* Guarda el orden de los canales de un grupo. Los que lleguen nuevos quedan detrás, como los mande el proveedor */
+  src.sortIn = function (gid, order) {
+    var at = {}, n = 0, seen = {}, l; (src.live || []).forEach(function (c) { if (c.g === gid && at[c.k] === undefined) at[c.k] = n++; });
+    l = head(order.filter(function (k) { return at[k] !== undefined && !seen[k] && (seen[k] = 1); }), at); if (heavy(l)) return false;
+    if (l.length) me().order[gid] = l; else delete me().order[gid]; kept(); return true;
+  };
+  /* Lo que hay que anotar de ks para recordar su orden: el resto ya va como en at */
+  function head(ks, at) { var n = ks.length - 1; while (n > 0 && at[ks[n - 1]] < at[ks[n]]) n--; return ks.slice(0, Math.max(n, 0)); }
+  function heavy(l) { return unescape(encodeURIComponent(JSON.stringify(l))).length > 60000; }
+  /* De dónde es cada grupo, como en foot.place. Si se le ha cambiado el nombre, también cuenta el del proveedor */
+  src.lands = function () { var m = {}; grp.dress('live', src.groups || []).forEach(function (g) { m[g.id] = F.foot.origin(g.n, 0, true) || (g.o ? F.foot.origin(g.o, 0, true) : 0); }); return m; };
+  src.groupOf = function (c) { return grp.dress('live', src.groups || []).filter(function (g) { return g.id === c.g; })[0] || null; };
+
   src.channels = function (gid) {
-    var u = F.store.user(src.pl && src.pl.id), l = src.live || [], ok = openTo(), all = !src.kid() && locks() === NONE && !Object.keys(u.hidden).length;
+    var u = F.store.user(src.pl && src.pl.id), l = lay(), ok = openTo(), all = !src.kid() && locks() === NONE && !Object.keys(u.hidden).length;
     if (gid === '*') return all ? l : l.filter(function (c) { return ok(c.g); });
     if (gid === 'fav') return mine(u.fav);
     if (gid === 'past') return l.filter(function (c) { return c.a > 0 && ok(c.g); });
@@ -295,15 +319,14 @@
   grp.shown = function (kind, l) { return l.filter(function (g) { return src.sees(grp.key(kind, g)); }); };
   function kept() { F.store.saveUser(src.pl.id); }
   /* Cambia si se oculta, renombra o mueve algo, aquí o en otro dispositivo */
-  grp.sign = function () { var u = me(); return JSON.stringify([src.pl.id, Object.keys(u.hidden), u.names, u.pins, src.kid() && Object.keys(allow()), Object.keys(locks()), F.pin.sign()]); };
+  grp.sign = function () { var u = me(); return JSON.stringify([src.pl.id, Object.keys(u.hidden), u.names, u.pins, u.order, u.foot, src.kid() && Object.keys(allow()), Object.keys(locks()), F.pin.sign()]); };
   grp.hide = function (ks, on) { var h = me().hidden; ks.forEach(function (k) { if (on) h[k] = 1; else delete h[k]; }); kept(); };
   grp.name = function (k, n) { if (n) me().names[k] = n; else delete me().names[k]; kept(); };
   /* Guarda el orden elegido. Solo se anota el principio de la lista: desde donde coincide con el del proveedor no hace falta */
   grp.sort = function (kind, order, base) {
-    var at = {}, ks, n, p; base.forEach(function (g, i) { at[grp.key(kind, g)] = i; });
-    ks = order.map(function (g) { return grp.key(kind, g); }); n = ks.length - 1; while (n > 0 && at[ks[n - 1]] < at[ks[n]]) n--;
-    p = me().pins.filter(function (k) { return at[k] === undefined; }).concat(ks.slice(0, Math.max(n, 0)));
-    if (unescape(encodeURIComponent(JSON.stringify(p))).length > 60000) return false;
+    var at = {}, ks, p; base.forEach(function (g, i) { at[grp.key(kind, g)] = i; });
+    ks = order.map(function (g) { return grp.key(kind, g); }); 
+    p = me().pins.filter(function (k) { return at[k] === undefined; }).concat(head(ks, at)); if (heavy(p)) return false;
     me().pins = p; kept(); return true;
   };
   grp.sorted = function (kind, base) { var p = me().pins; return base.some(function (g) { return p.indexOf(grp.key(kind, g)) >= 0; }); };

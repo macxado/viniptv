@@ -2,7 +2,7 @@
 (function (F) {
   'use strict';
   /* Resumen de servidor/cuenta.py (p_privacidad). El mismo texto que PRIVACY en SettingsUi.kt. */
-  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API, tu PIN y el WireGuard de tus listas. También el registro, para encontrar fallos: cuándo abres la app y en qué dispositivo, qué pantallas usas, cómo se conecta tu lista, qué contesta tu proveedor, cómo van los vídeos y qué falla. No incluye nombres de canales ni de películas, usuarios ni contraseñas. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Puedes desactivarlo en Ajustes › Acerca de. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
+  F.PRIV = 'Sin cuenta, todo se queda en este dispositivo.\n\nCon cuenta, se guardan en el servidor tu correo, tus dispositivos, tus listas, tus perfiles, tus favoritos, tu progreso, tus equipos y avisos de fútbol y, si los pones, tus claves de API, tu PIN y el WireGuard de tus listas. También el registro, para encontrar fallos: cuándo abres la app y en qué dispositivo, qué pantallas usas, cómo se conecta tu lista, qué contesta tu proveedor, cómo van los vídeos y qué falla. No incluye nombres de canales ni de películas, usuarios ni contraseñas. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Puedes desactivarlo en Ajustes › Acerca de. Todo viaja cifrado y, salvo tu correo y el nombre de tus dispositivos, se guarda cifrado.\n\nCon tus claves de API, a TMDB, OMDb y OpenSubtitles se les envía el título de lo que abres, nunca tu lista.\n\nSi activas Fútbol, los partidos se piden a ESPN. Solo recibe el día que miras, los equipos y jugadores que abres o sigues y lo que buscas, nunca tu lista. Las fotos de los jugadores se piden a Wikimedia.\n\nSi a los canales de España les falta programación, la app descarga una guía pública (EPG dobleM) de GitHub. No recibe nada de tu lista. Puedes desactivarlo en Ajustes.\n\nSin publicidad ni seguimiento. Puedes borrar tu cuenta cuando quieras.\n\nMás información en viniptv.macxado.wtf/privacidad';
   var el = F.el, add = F.add, ui = F.ui;
   var UAS = [
     ['Predeterminado', ''],
@@ -95,53 +95,46 @@
 
   /* ---- Grupos del proveedor: los marcados se ven en la app ---- */
   F.screens.groups = function () {
-    var s = {}, e = s.el = el('div', 'screen set gset bg'), kind = 'live', q = '', all = null, zone = 'list', req = 0, draft = null, who = '', lock = false, h1 = el('h1', null, 'Grupos'), info = el('div', 'dim ginf'), none = el('div', 'empty'), G = F.grp;
+    var s = {}, e = s.el = el('div', 'screen set gset bg'), kind = 'live', q = '', all = null, zone = 'list', req = 0, mv, who = '', lock = false, foot = false, h1 = el('h1', null, 'Grupos'), info = el('div', 'dim ginf'), none = el('div', 'empty'), G = F.grp;
     var KN = [['live', 'Canales'], ['movie', 'Películas'], ['series', 'Series']];
     var sl = new ui.VList({ x: 130, y: 150, w: 440, h: 640, ih: 78, cls: 'sec', make: function (n) { n.n = el('div', 'n cut'); n.appendChild(n.n); }, fill: function (n, x) { n.n.textContent = x.n; F.toggle(n, 'on', x.k === kind); } });
-    var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.n = el('div', 'n cut'); n.p = el('div', 'mvh dim'); n.p.appendChild(ui.icon('grip')); n.m = el('div', 'mvh'); n.m.appendChild(ui.icon('updown')); n.k = el('div', 'k dim'); add(n, n.ck, n.n, n.p, n.m, n.k); },
-      fill: function (n, g) { F.toggle(n, 'off', !on(G.key(kind, g))); n.n.textContent = g.n; F.show(n.p, own() && !q && !(draft && g === draft[vl.i])); F.show(n.m, !!draft && g === draft[vl.i]); n.k.textContent = g.c ? F.num(g.c) : ''; } });
+    var vl = new ui.VList({ x: 640, y: 150, w: 1180, h: 880, ih: 88, cls: 'gk', make: function (n) { n.ck = el('i', 'ck'); n.mk = F.Mover.dot(); n.n = el('div', 'n cut'); n.p = el('div', 'mvh dim'); n.p.appendChild(ui.icon('grip')); n.m = el('div', 'mvh'); n.m.appendChild(ui.icon('updown')); n.k = el('div', 'k dim'); add(n, n.ck, n.mk, n.n, n.p, n.m, n.k); },
+      fill: function (n, g, i) { var up = mv.up(i); F.toggle(n, 'off', !on(G.key(kind, g))); F.show(n.ck, !mv.on); mv.paint(n, n.mk, g); n.n.textContent = g.n + (up && mv.extra() ? ' y ' + mv.extra() + ' más' : ''); F.show(n.p, own() && !q && !up && !mv.aim); F.show(n.m, up); n.k.textContent = g.c ? F.num(g.c) : ''; } });
+    /* Mover un grupo: OK pulsado lo coge, las flechas lo llevan y OK lo suelta. Se guarda al soltar */
+    mv = new F.Mover(vl, { one: 'grupo', more: 'grupos', id: function (g) { return g.id; }, all: every, free: function () { return own() && !q; }, save: function (l) { return G.sort(kind, l, all); }, draw: draw, tell: function () { tell(); } });
     none.style.cssText = 'left:652px;top:200px;width:1100px;font-size:34px'; add(e, h1, info, sl.el, vl.el, none);
-    /* «who»: lo que puede ver un perfil infantil; «lock»: lo que pide PIN. Ahí no se ordena ni se cambia el nombre */
-    function own() { return !who && !lock; }
-    function on(k) { var id = F.src.pl.id, S = F.store.set(); return own() ? !F.store.user(id).hidden[k] : lock ? !!(S.locks[id] || {})['g/' + k] : !!(S.allow[who + '/' + id] || {})[k]; }
-    function mark(ks, yes) { var id = F.src.pl.id; if (own()) G.hide(ks, !yes); else if (lock) F.pin.block(id, ks.map(function (k) { return 'g/' + k; }), yes); else F.pin.allow(who, id, ks, yes); }
+    /* «who»: lo que puede ver un perfil infantil; «lock»: lo que pide PIN; «foot»: dónde se buscan los partidos. Ahí no se ordena ni se cambia el nombre */
+    function own() { return !who && !lock && !foot; }
+    function on(k) { var id = F.src.pl.id, S = F.store.set(); return own() ? !F.store.user(id).hidden[k] : foot ? F.store.user(id).foot.indexOf(k) >= 0 : lock ? !!(S.locks[id] || {})['g/' + k] : !!(S.allow[who + '/' + id] || {})[k]; }
+    function mark(ks, yes) { var id = F.src.pl.id; if (own()) G.hide(ks, !yes); else if (foot) { var u = F.store.user(id); u.foot = u.foot.filter(function (k) { return ks.indexOf(k) < 0; }).concat(yes ? ks : []); F.store.saveUser(id); } else if (lock) F.pin.block(id, ks.map(function (k) { return 'g/' + k; }), yes); else F.pin.allow(who, id, ks, yes); }
     function side() {
-      var l = KN.filter(function (x) { return x[0] === 'live' || F.src.kinds[x[0]]; }).map(function (x) { return { k: x[0], n: x[1] }; });
+      var l = KN.filter(function (x) { return !foot && (x[0] === 'live' || F.src.kinds[x[0]]); }).map(function (x) { return { k: x[0], n: x[1] }; });
       l.push({ k: 'find', n: q ? 'Buscar: ' + q : 'Buscar un grupo' }, { k: 'all', n: own() ? 'Mostrar todos' : 'Marcar todos' }, { k: 'none', n: own() ? 'Ocultar todos' : 'Desmarcar todos' }); sl.sync(l, sl.i);
     }
+    function every() { return G.dress(kind, all || []); }
     function draw(at) {
-      draft = null; F.toggle(vl.el, 'mvg', false);
-      var ws = F.norm(q).split(/\s+/).filter(Boolean), l = G.dress(kind, all || []).filter(function (g) { var n = F.norm(g.n); return ws.every(function (w) { return n.indexOf(w) >= 0; }); });
-      if (at === undefined) vl.sync(l, vl.i); else vl.set(l, at);
-      info.textContent = all ? F.num(l.filter(function (g) { return on(G.key(kind, g)); }).length) + ' de ' + F.num(l.length) + (own() ? ' visibles. OK: mostrar u ocultar.' + (q ? '' : ' OK pulsado: mover.') + ' Derecha: opciones.' : lock ? ' bloqueados. Los marcados piden el PIN.' : ' permitidos. Solo verá los marcados.') : '';
+      mv.reset(); if (own()) h1.textContent = mv.on ? 'Mover varios' : 'Grupos';
+      var ws = F.norm(q).split(/\s+/).filter(Boolean), l = every().filter(function (g) { var n = F.norm(g.n); return ws.every(function (w) { return n.indexOf(w) >= 0; }); });
+      if (at === undefined) vl.sync(l, vl.i); else vl.set(l, at); tell(l);
       none.textContent = !all ? 'Cargando…' : l.length ? '' : q ? 'Ningún grupo contiene «' + q + '».' : 'La lista no tiene grupos de este tipo.'; F.show(none, !!none.textContent); side();
     }
+    function tell(l) {
+      l = l || vl.items; info.textContent = mv.text() || (all ? F.num(l.filter(function (g) { return on(G.key(kind, g)); }).length) + ' de ' + F.num(l.length) + (own() ? ' visibles. OK: mostrar u ocultar.' + (q ? '' : ' OK pulsado: mover.') + ' Derecha: opciones.' : foot ? ' elegidos. Los partidos se buscan primero ahí. Sin ninguno, en los de España.' : lock ? ' bloqueados. Los marcados piden el PIN.' : ' permitidos. Solo verá los marcados.') : '');
+    }
     function load(k, fresh) {
-      var me = ++req; kind = k; all = k === 'live' ? F.src.groups || [] : null; draw(0);
+      var me = ++req; kind = k; mv.stop(); all = k === 'live' ? F.src.groups || [] : null; draw(0);
       if (k !== 'live') F.src.vodCats(k).then(function (l) { if (me === req) { all = l; draw(0); if (fresh) toList(); } }, function (x) { if (me === req) none.textContent = x.message; });
     }
     function toSide() { zone = 'side'; vl.focus(false); sl.focus(true); }
     function toList() { if (vl.items.length) { zone = 'list'; sl.focus(false); vl.focus(true); } }
     function bulk(yes) { mark(vl.items.map(function (g) { return G.key(kind, g); }), yes); draw(); }
-    /* Mover un grupo: OK pulsado lo coge, las flechas lo llevan y OK lo suelta. Se guarda al soltar */
-    function keep(l, at) { if (!G.sort(kind, l, all)) ui.toast('No se puede guardar el orden de tantos grupos'); draw(); vl.go(at); }
-    function put(g, to) { var l = vl.items.filter(function (x) { return x !== g; }); l.splice(to, 0, g); keep(l, to); }
-    function grab() {
-      if (q || vl.items.length < 2) return menu(vl.cur());
-      draft = vl.items.slice(); draft.at = vl.i; F.toggle(vl.el, 'mvg', true); vl.sync(draft, vl.i); info.textContent = 'Arriba y abajo: mover. OK: soltar. Volver: cancelar.';
-    }
-    function slide(n, c) { if (!n) return; n.classList.remove('mvu'); n.classList.remove('mvd'); n.offsetWidth; n.classList.add(c); }
-    function shift(d) {
-      var i = vl.i, to = F.clamp(i + d, 0, draft.length - 1), t = vl.top, at = draft.at; if (to === i) return;
-      draft.splice(to, 0, draft.splice(i, 1)[0]); draft.at = at; vl.sync(draft, to);
-      if (t === vl.top && Math.abs(d) === 1) { slide(vl.node(i), d > 0 ? 'mvu' : 'mvd'); slide(vl.node(to), d > 0 ? 'mvd' : 'mvu'); }
-    }
     function menu(g) {
       var k = G.key(kind, g), u = F.store.user(F.src.pl.id), o = [{ ic: 'edit', n: 'Cambiar el nombre', act: function () { ui.prompt('Nombre del grupo', g.n, '', function (v) { G.name(k, v); draw(); }); } }];
       if (u.names[k]) o.push({ ic: 'refresh', n: 'Recuperar el nombre original', act: function () { G.name(k, ''); draw(); } });
-      if (!q && vl.i > 0) o.push({ ic: 'top', n: 'Mover al principio', act: function () { put(g, 0); } });
-      if (!q && vl.i < vl.items.length - 1) o.push({ ic: 'bottom', n: 'Mover al final', act: function () { put(g, vl.items.length - 1); } });
-      if (G.sorted(kind, all)) o.push({ ic: 'updown', n: 'Recuperar el orden original', act: function () { G.sort(kind, all, all); draw(); } });
+      if (!q && vl.i > 0) o.push({ ic: 'top', n: 'Mover al principio', act: function () { mv.put([g.id], 0); } });
+      if (!q && vl.i < vl.items.length - 1) o.push({ ic: 'bottom', n: 'Mover al final', act: function () { mv.put([g.id], 1e9); } });
+      if (vl.items.length > 2) o.push({ ic: 'checks', n: 'Mover varios', act: function () { mv.start(g); } }); if (kind === 'live' && g.c > 1) o.push({ ic: 'updown', n: 'Ordenar sus canales', act: function () { F.sortChans(g); } });
+      if (G.sorted(kind, all)) o.push({ ic: 'refresh', n: 'Recuperar el orden original', act: function () { G.sort(kind, all, all); draw(); } });
       ui.choose(g.n, o);
     }
     s.key = function (k) {
@@ -151,20 +144,15 @@
         else if (k === 'ok') { x = sl.cur().k; if (x === 'find') ui.prompt('Buscar un grupo', q, '', function (v) { q = v; draw(0); }); else if (x === 'all') bulk(true); else if (x === 'none') bulk(false); else load(x); }
         return;
       }
-      if (draft) {
-        if (k === 'up') shift(-1); else if (k === 'down') shift(1); else if (k === 'chup') shift(-vl.fit); else if (k === 'chdn') shift(vl.fit);
-        else if (k === 'ok') keep(draft, vl.i); else if (k === 'back') { x = draft.at; draw(); vl.go(x); }
-        return;
-      }
-      if (k === 'back') return F.app.back(); if (k === 'left') return toSide();
+      if (mv.key(k)) return; if (k === 'back') return F.app.back(); if (k === 'left') return toSide();
       if (k === 'up') vl.move(-1); else if (k === 'down') vl.move(1); else if (k === 'chup') vl.page(-1); else if (k === 'chdn') vl.page(1);
       else if (k === 'ok' && (x = vl.cur())) { x = G.key(kind, x); mark([x], !on(x)); draw(); }
-      else if (!own()) return; else if (k === 'hold' && vl.cur()) grab(); else if ((k === 'right' || k === 'yellow') && vl.cur()) menu(vl.cur());
+      else if (!own()) return; else if (k === 'hold' && vl.cur()) { if (!mv.grab()) menu(vl.cur()); } else if ((k === 'right' || k === 'yellow') && vl.cur()) menu(vl.cur());
     };
     s.guard = function () { if (F.pin.shutSettings()) F.app.go('tv'); };
     s.enter = function (a) {
-      if (!F.src.pl) return F.app.go('settings'); who = a.who || ''; lock = !!a.lock; var p = F.store.set().profs.filter(function (x) { return x.id === who; })[0];
-      F.toggle(e, 'far', !own()); h1.textContent = lock ? 'Grupos bloqueados' : p ? 'Qué puede ver ' + p.n : 'Grupos'; q = ''; sl.i = Math.max(0, KN.map(function (x) { return x[0]; }).indexOf(a.kind || kind)); load(a.kind || kind, true); if (vl.items.length) toList(); else toSide(); };
+      if (!F.src.pl) return F.app.go('settings'); var had = a.kind ? 0 : vl.i; who = a.who || ''; lock = !!a.lock; foot = !!a.foot; var p = F.store.set().profs.filter(function (x) { return x.id === who; })[0];
+      F.toggle(e, 'far', !own()); h1.textContent = foot ? 'Grupos de fútbol' : lock ? 'Grupos bloqueados' : p ? 'Qué puede ver ' + p.n : 'Grupos'; q = ''; sl.i = Math.max(0, KN.map(function (x) { return x[0]; }).indexOf(a.kind || kind)); load(a.kind || kind, true); if (had && kind === 'live') vl.go(had); if (vl.items.length) toList(); else toSide(); };
     return s;
   };
 
@@ -299,6 +287,7 @@
         if (nf > 1) opt('Ordenar favoritos', F.num(nf), '', function () { F.app.go('order'); });
         pick('Guía en listas Xtream', 'epgSource', [['api', 'Canal a canal'], ['xmltv', 'Completa (XMLTV)']], 'La guía completa permite buscar programas, pero tarda más en cargar.', F.epg.restart);
         pick('Días de guía', 'epgDays', [[1, '1 día'], [2, '2 días'], [3, '3 días']], 'Más días requieren más memoria.', F.epg.restart);
+        sw('Completar la guía', 'epgFill', 'Si a un canal de España le falta programación, la pone una guía pública de siete días (EPG dobleM).', F.epg.restart);
         pick('Ajuste horario', 'epgOffset', [-12, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 12].map(function (n) { return [n, n ? (n > 0 ? '+' : '') + n + ' h' : 'Ninguno']; }), 'Corrige el desfase horario de la guía.', F.epg.restart);
         opt('Actualizar la guía ahora', st.busy ? 'Descargando…' : st.t ? F.num(st.n) + ' programas' : '', st.err || (F.epg.mode() === 'api' ? 'Se descarga al recorrer los canales.' : st.t ? 'Última descarga: ' + F.date(st.t) + ' a las ' + F.time(st.t) : ''), function () { ui.toast('Actualizando la guía…'); F.epg.restart().then(function () { draw(true); }); });
       },
@@ -324,6 +313,7 @@
         sw('Sección de fútbol', 'football', 'Los partidos del día y en qué canal de tu lista se ven.', function () { ui.rail.refresh(); ft.bell.follow(); }); if (!S().football) return;
         opt('Mis equipos', n ? F.num(n) : 'Ninguno', 'Sus partidos salen los primeros.', function () { F.app.go('teams'); });
         opt('Ligas', on === all ? 'Todas' : on ? on + ' de ' + all : 'Ninguna', 'Elige las que quieres ver.', function () { F.app.go('comps'); });
+        if (F.src.pl && F.src.live && !F.src.kid()) { var my = ft.groups(), ng = (F.src.groups || []).filter(function (g) { return my[g.id]; }).length; opt('Grupos de fútbol', ng ? F.num(ng) : 'Automático', 'Los canales de estos grupos salen los primeros. En automático, los de España.', function () { F.app.go('groups', { kind: 'live', foot: true }); }); }
         sw('Avisar de los partidos de mis equipos', 'kick', n ? 'El aviso sale con la app abierta.' : 'Primero elige tus equipos.', function () { ft.bell.follow(); if (S().kick && !n) F.app.go('teams'); });
         pick('Cuándo avisar', 'kickMin', ft.bell.LEADS);
         b = ft.bell.coming().length; opt('Próximos avisos', b ? F.num(b) : 'Ninguno', 'Para añadir otro partido, ábrelo en Fútbol y elige «Avisarme».', function () { F.showBells(function () { draw(true); }); });

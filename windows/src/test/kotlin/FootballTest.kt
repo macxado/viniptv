@@ -45,7 +45,7 @@ class FootballTest {
             object : Scene { override fun until(what: String, ok: () -> Boolean) = wait(what, ok) }.act(m) { x, y -> val at = Offset(x * d, y * d); ui { scene.sendPointerEvent(PointerEventType.Move, at); scene.sendPointerEvent(PointerEventType.Press, at) }; run(4); ui { scene.sendPointerEvent(PointerEventType.Release, at) }; run() }
             run(); ui { t += 16_000_000; File("build/capturas").mkdirs(); File("build/capturas/$name.png").writeBytes(scene.render(t).encodeToData()!!.bytes) } } finally { ui { scene.close() }; scope.cancel(); dir.deleteRecursively() }
     }
-    @Test fun partidos() = open("futbol", 1280, 800, 1f) { m, _ -> assertTrue(Tab.FOOTBALL in m.tabs); assertEquals("Costa Deportes", m.foot.on["1"]!![0].ch.n) }
+    @Test fun partidos() = open("futbol", 1280, 800, 1f) { m, _ -> assertTrue(Tab.FOOTBALL in m.tabs); assertTrue(m.foot.on["1"]!![0].ch.n.startsWith("Costa Deportes")) }
     /** Los mandos del reproductor caben en cualquier ventana: el de pantalla completa está a la vista y, en las estrechas, lo demás va en «Más opciones». */
     private fun mandos(w: Int) = open("reproductor-$w", w, 800, 1f) { m, click -> ui { m.tune(m.src.live!!.chans.first { it.a > 0 }); m.full = true }; var n = 0; until("el reproductor, ya pintado") { m.pb.play != null && n++ > 12 }
         if (w <= 1040) { click(w - 24f - 96f - 24f, 800f - 24f - 28f); assertEquals("Más opciones", m.sheet?.title); assertTrue(m.sheet!!.options.any { it.label == "Temporizador" }); ui { m.sheet = null }; n = 0; until("el panel, cerrado") { n++ > 25 } }

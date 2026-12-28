@@ -70,14 +70,14 @@ private fun Match.tag() = when { off -> note; state == When.LIVE -> clock.ifEmpt
 
 /* ---- Acciones ---- */
 private val AppModel.kick get() = System.currentTimeMillis()
-internal fun AppModel.playMatch(x: Match) { val c = foot.on[x.id]?.firstOrNull()?.ch ?: return showMatch(x); gid = Source.ALL; tune(c, true) }
+internal fun AppModel.playMatch(x: Match) { val c = foot.on[x.id]?.firstOrNull()?.ch ?: return showMatch(x); watch(c) }
 /** Todo lo de un partido: dónde verlo, goles, equipos que se siguen y clasificación. */
 internal fun AppModel.showMatch(x: Match) { val l = foot.on[x.id].orEmpty(); val now = kick; val open = x.state == When.LIVE || x.soon(now); val mine = foot.teams
     val past = l.firstOrNull { s -> s.pr != null && src.canArchive(s.ch, s.pr, now) }
     sheet = Sheet(x.score?.let { "${x.home.n} ${x.mark(it)} ${x.away.n}" } ?: "${x.home.n} – ${x.away.n}", buildList {
         if (x.state == When.DONE) past?.let { s -> add(Option("Ver el partido", s.ch.n, main = true, icon = Icons.Rounded.PlayArrow) { playArchive(s.ch, s.pr!!) }) }
-        else { fun on(s: Shown) = Option(s.ch.n, art = { ChannelLogo(s.ch.l, s.ch.n, Modifier.size(76.dp, 40.dp)) }, part = "Dónde verlo") { gid = Source.ALL; tune(s.ch, true) }
-            if (open && l.isNotEmpty()) add(Option("Ver el partido", main = true, icon = Icons.Rounded.PlayArrow) { gid = Source.ALL; tune(l[0].ch, true) })
+        else { fun on(s: Shown) = Option(s.ch.n, groupOf(s.ch), art = { ChannelLogo(s.ch.l, s.ch.n, Modifier.size(76.dp, 40.dp)) }, part = "Dónde verlo") { watch(s.ch) }
+            if (open && l.isNotEmpty()) add(Option("Ver el partido", main = true, icon = Icons.Rounded.PlayArrow) { watch(l[0].ch) })
             if (open && past != null) add(Option("Ver desde el principio", icon = Icons.Rounded.Replay, wide = true) { playArchive(past.ch, past.pr!!) })
             l.take(if (l.size > 5) 4 else 5).forEach { add(on(it)) }
             if (l.size > 5) add(Option("Todos los canales", "${l.size}", icon = Icons.Rounded.GridView, part = "Dónde verlo") { sheet = Sheet("Dónde verlo", l.map { on(it).copy(part = "") }, x.names) })
@@ -89,9 +89,13 @@ internal fun AppModel.showMatch(x: Match) { val l = foot.on[x.id].orEmpty(); val
         listOfNotNull(x.pens?.let { "${x.mark(it)} en los penaltis." }, if (x.state != When.DONE && !x.off && l.isEmpty() && foot.list?.any { it.id == x.id } == true) "Ningún canal de tu lista lo anuncia en la guía." else null).joinToString("\n\n"),
         listOf(true to x.home, false to x.away).mapNotNull { (h, t) -> x.goals.filter { it.home == h && !it.red }.takeIf { it.isNotEmpty() }?.let { g -> t.s to g.joinToString(", ") { "${it.who} ${it.min}'".trim() } } } +
             x.goals.filter { it.red }.let { g -> if (g.isEmpty()) emptyList() else listOf("Expulsados" to g.joinToString(", ") { "${it.who} ${it.min}' (${(if (it.home) x.home else x.away).s})".trim() }) }, deeds = false) }
-private fun AppModel.chooseMatchChannel(x: Match) { val my = foot.picked(x); val l = foot.sports().take(400)
-    if (l.isEmpty()) return say("Tu lista no tiene canales de deportes")
-    sheet = Sheet("Canal del partido", (if (my == null) emptyList() else listOf(Option("Quitar el canal elegido", icon = Icons.Rounded.Close) { foot.pick(x, null); later { foot.find() } })) + l.map { c -> Option(c.n, on = c.k == my) { foot.pick(x, c); if (x.state == When.LIVE || x.soon(kick)) { gid = Source.ALL; tune(c, true) } else say("Canal guardado para este partido") } }, x.names) }
+/** Primero el grupo, para no dar con uno de otro país, y luego el canal, con lo que está dando. */
+private fun AppModel.chooseMatchChannel(x: Match) { val my = foot.picked(x)?.let { src.byKey[it] }; val by = src.channels(Source.ALL).groupBy { it.g }; val sport = foot.sports().mapTo(HashSet()) { it.g }; val from = src.lands(); val mine = store.user.foot
+    val gs = src.shown(LIVE, src.groups).filter { it.id in by }.sortedBy { g -> if (g.id in mine) 0 else 4 - 3 * (from[g.id] ?: 0) + if (foot.sporty(g)) 0 else if (g.id in sport) 1 else 2 }; if (gs.isEmpty()) return say("Tu lista no tiene canales")
+    fun inside(g: Group) { val now = kick; sheet = Sheet(g.n, by[g.id].orEmpty().take(400).map { c -> Option(c.n, epg.at(c, now)?.title.orEmpty(), on = c.k == my?.k) { foot.pick(x, c); if (x.state == When.LIVE || x.soon(now)) watch(c) else say("Canal guardado para este partido") } }, x.names) }
+    sheet = Sheet("Elige un grupo", buildList { if (!kid) add(Option("Elegir mis grupos de fútbol", main = true, icon = Icons.Rounded.Tune) { pages += Page.Groups(LIVE, foot = true) })
+        if (foot.picked(x) != null) add(Option("Quitar el canal elegido", icon = Icons.Rounded.Close, wide = true) { foot.pick(x, null); later { foot.find() } })
+        gs.forEach { g -> add(Option(g.n, num(by[g.id].orEmpty().size), g.id == my?.g) { inside(g) }) } }, x.names) }
 
 /* ---- Pantalla ---- */
 @Composable fun FootballScreen(m: AppModel, bottom: Dp) {

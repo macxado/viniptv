@@ -50,7 +50,7 @@
       h2.textContent = x ? [x.comp.n, x.score ? F.fut.dash(x.score) : '', x.clock, (open(x) || { ch: {} }).ch.n].filter(Boolean).join('  •  ') : part(g); F.show(h2, !!h2.textContent);
       t = !x && g.d > 0 && g.t > 0; F.show(hb, !!t); if (t) { bi.style.width = g.t / g.d * 100 + '%'; left.textContent = rest(g); }
       if (shown === key) return; shown = key; F.show(cr, !!x); F.show(po, !x); pi.style.backgroundImage = 'none'; pic.classList.remove('on'); F.clear(ac); fa.cur = null;
-      add(ac, ui.btn(x ? 'Ver el partido' : 'Continuar', function () { if (top.x) { var o = open(top.x); if (o) tune(o.ch); } else carry(top.g); }), ui.btn(x ? 'Detalles' : 'Ver la ficha', function () { if (top.x) F.fut.open(top.x, draw); else F.openDetail(top.g.k, top.g.it); })); ac.firstChild.insertBefore(ui.icon('play'), ac.firstChild.firstChild);
+      add(ac, ui.btn(x ? 'Ver el partido' : 'Continuar', function () { if (top.x) { var o = open(top.x); if (o) F.watch(o.ch); } else carry(top.g); }), ui.btn(x ? 'Detalles' : 'Ver la ficha', function () { if (top.x) F.fut.open(top.x, draw); else F.openDetail(top.g.k, top.g.it); })); ac.firstChild.insertBefore(ui.icon('play'), ac.firstChild.firstChild);
       if (zone === 'hero') fa.set(fa.all()[Math.max(0, on)]);
       if (x) { amb.show(null); k = foot.kits(x.home, x.away); pi.style.backgroundImage = 'linear-gradient(to right,' + k[0] + ' 20%,' + k[1] + ')'; pic.classList.add('on'); c0.put(x.home, true); c1.put(x.away, true); return; }
       ui.setLogo(po, g.it.l, H.title(g.it.n)); F.wire.img(g.it.l || '', function (u) { if (!u) return amb.show(null); var i = new Image(); i.onload = function () { if (shown === key) amb.show(i); }; i.src = u; });

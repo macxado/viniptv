@@ -12,6 +12,12 @@
     for (i = 0; i < zap.list.length; i++) if (zap.list[i].k === k) { at = i; break; }
     zap.i = at;
   };
+  /* A toda pantalla y dentro de su grupo: al cambiar de canal salen los de al lado */
+  F.watch = function (c, a) {
+    F.pin.channel(c, function () { zap.group(F.src.groups.some(function (g) { return g.id === c.g; }) && !F.src.closed(c.g) ? c.g : '*', c.k); if (!zap.list.length) zap.group('*', c.k); pl.live(F.src.pl, c); F.app.go('play', a); });
+  };
+  /* Ordenar los canales de un grupo */
+  F.sortChans = function (g) { F.openGroup(g, function () { F.app.go('order', { gid: g.id }); }); };
   zap.name = function () { var g = F.src.liveGroups().filter(function (x) { return x.id === zap.gid; })[0]; return g ? g.n : 'Canales'; };
   /* Abre un grupo; si está bloqueado, cuando se escriba el PIN. El que se deja se vuelve a cerrar */
   F.openGroup = function (g, then) { var k = 'g/' + g.id; if (F.src.closed(g.id)) F.pin.ask(k, 'Este grupo está bloqueado.', go); else go(); function go() { F.pin.leave(k); then(); } };
@@ -206,6 +212,7 @@
     function menu(c) {
       var o = [F.favOpt(F.isFav(c), function () { F.toggleFav(c); if (zap.gid === 'fav') zap.group('fav', c.k); draw(); })];
       if (zap.gid === 'fav' && zap.list.length > 1) o.push({ ic: 'updown', n: 'Ordenar favoritos', act: function () { F.app.go('order'); } });
+      var g = zap.gid !== 'fav' && !F.src.kid() && F.src.groupOf(c); if (g && g.c > 1) o.push({ ic: 'updown', n: 'Ordenar el grupo', v: g.n, act: function () { F.sortChans(g); } });
       if (c.a) o.push({ ic: 'back', n: 'Ver programas anteriores', act: function () { F.showArchive(c); } });
       var p = sel(c); if (p) o.push({ ic: 'info', n: 'Detalles del programa', act: function () { F.showProg(c, p); } });
       if (!F.src.kid()) o.push(F.pin.option('c/' + c.k, function () { zap.group(zap.gid, c.k); draw(); }));
@@ -214,7 +221,7 @@
     }
     function gmenu(g) {
       if (/^(fav|recent|past|\*)$/.test(g.id) || F.src.kid()) return;
-      ui.choose(g.n, [F.pin.option('g/' + g.id, function () { if (F.src.closed(zap.gid)) zap.group('*'); openGroups(); }), { ic: 'hide', n: 'Ocultar este grupo', act: function () { F.grp.hide([g.id], true); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puedes mostrarlo en Ajustes'); } }, { ic: 'list', n: 'Gestionar grupos', act: function () { F.app.go('groups', { kind: 'live' }); } }, { n: 'Cancelar' }]);
+      ui.choose(g.n, (g.c > 1 ? [{ ic: 'updown', n: 'Ordenar sus canales', act: function () { F.sortChans(g); } }] : []).concat(F.pin.option('g/' + g.id, function () { if (F.src.closed(zap.gid)) zap.group('*'); openGroups(); }), { ic: 'hide', n: 'Ocultar este grupo', act: function () { F.grp.hide([g.id], true); if (zap.gid === g.id) zap.group('*'); openGroups(); ui.toast('Grupo oculto. Puedes mostrarlo en Ajustes'); } }, { ic: 'list', n: 'Gestionar grupos', act: function () { F.app.go('groups', { kind: 'live' }); } }, { n: 'Cancelar' }));
     }
 
     s.key = function (k) {

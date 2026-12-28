@@ -50,7 +50,7 @@ import es.macxado.viniptv.Option
                 val odd = if (menu && n % 2 == 1) 1 else 0
                 (listOf(g.take(odd)) + g.drop(odd).chunked(cols)).filter { it.isNotEmpty() }.forEach { row -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(gap)) { row.forEach { o -> Tile(o, aim(o).weight(1f).fillMaxHeight()) { click(o) } }; if (row.size > 1 || !menu) repeat(cols - row.size) { Spacer(Modifier.weight(1f)) } } } } }
     } }
-@Composable private fun Tile(o: Option, modifier: Modifier, click: () -> Unit) { val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc; val sh = RoundedCornerShape(if (tv) 14.dp else 20.dp)
+@Composable internal fun Tile(o: Option, modifier: Modifier, click: () -> Unit) { val tv = LocalTv.current; val src = remember { MutableInteractionSource() }; val foc by src.collectIsFocusedAsState(); val lit = tv && foc; val sh = RoundedCornerShape(if (tv) 14.dp else 20.dp)
     Lit(lit) { Column(modifier.glow(lit, sh, color.onSurface.copy(alpha = if (o.on) .14f else .07f)).then(if (o.on && !lit) Modifier.border(2.dp, color.primary, sh) else Modifier).semantics(true) { if (o.on) selected = true }
         .clickable(src, if (tv) null else LocalIndication.current, role = Role.Button, onClick = click).heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp, if (o.art == null && o.icon == null) Alignment.CenterVertically else Alignment.Top), Alignment.CenterHorizontally) {
         val art = o.art; if (art != null) art() else if (o.icon != null) Box(Modifier.height(40.dp), Alignment.Center) { Icon(o.icon, null, Modifier.size(28.dp)) }

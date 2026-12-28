@@ -88,6 +88,8 @@ data class UserData(
     val prog: Map<String, Progress> = emptyMap(), val hidden: Set<String> = emptySet(),
     /** Grupos con otro nombre y grupos fijados arriba, en orden. Mismas claves que [hidden]: la del canal tal cual; las demás, «movie/…» y «series/…». */
     val names: Map<String, String> = emptyMap(), val pins: List<String> = emptyList(),
+    /** Orden de los canales de cada grupo, el principio, como en [pins]. Y los grupos en los que se buscan primero los partidos; vacío, los de España. */
+    val order: Map<String, List<String>> = emptyMap(), val foot: Set<String> = emptySet(),
 )
 
 /** Quién ve la tele. [c] es el tono de su círculo. */
@@ -115,7 +117,7 @@ data class Settings(
     val noComps: String = "", val kick: Boolean = false, val kickMin: Int = 0,
     /** Aspecto: tema (night, glass), modo (dark, light, auto) y color ("" el del tema, "system" o #rrggbb). [seed] es el color del sistema del móvil, para las teles. */
     val theme: String = "night", val mode: String = "dark", val tint: String = "", val seed: String = "", val sysSeen: String = "", val motion: String = "auto", val blur: Boolean = true,
-    val epgSource: String = "api", val epgOffset: Int = 0, val epgDays: Int = 1, val refreshHours: Int = 24, val epgHours: Int = 12, val backup: String = "all", val h12: Boolean = false,
+    val epgSource: String = "api", val epgOffset: Int = 0, val epgDays: Int = 1, val refreshHours: Int = 24, val epgHours: Int = 12, val epgFill: Boolean = true, val backup: String = "all", val h12: Boolean = false,
     val lastCh: Map<String, String> = emptyMap(), val timeline: Boolean = false,
     /** Vistas, de cada perfil en cada aparato. Canales: guide, list, grid; vacío, la habitual del dispositivo. Videoteca: posters, small, list. */
     val vch: String = "", /* vacía: como en directo */ val vca: String = "", val vvod: String = "posters",

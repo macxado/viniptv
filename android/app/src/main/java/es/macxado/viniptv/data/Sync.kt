@@ -63,10 +63,10 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
     private var tale: Job? = null; private var due = 0L; private var rest = 0L; private var sending = false
     init {
         // 7: «Enviar errores» pasa a venir encendido. Con fecha cero, manda lo que haya en la cuenta: quien lo desactivó sigue así.
-        if (on && seat.v < V) store.update { it.copy(sendLog = true) }
+        if (on && seat.v < 7) store.update { it.copy(sendLog = true) }
         store.dirty = ::touched; bell?.dirty = ::touched; Log.heard = { scope.launch { tell() } }
         // Las versiones anteriores daban por recibido lo que no conocían: se pide otra vez, una sola.
-        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || seat.v < 5 && (ball(k) || k.startsWith("wg/"))) } + (SL to Mark(hash(JsonPrimitive(true)), 0)), p = sh.p - SL)); keepSeat(seat.copy(v = V)) } }
+        if (on && seat.v < V) { keep(sh.copy(rev = 0, m = sh.m.filterKeys { k -> !(seat.v < 2 && k.startsWith("foto/") || seat.v < 3 && (NEW3.any { k.startsWith(it) } || k.removePrefix("aj/") in EXTRA) || seat.v < 5 && (ball(k) || k.startsWith("wg/")) || seat.v < 8 && k.startsWith("d/") && k.split('/').getOrNull(3).let { it == "co" || it == "fg" }) }.let { m -> if (seat.v < 7) m + (SL to Mark(hash(JsonPrimitive(true)), 0)) else m }, p = if (seat.v < 7) sh.p - SL else sh.p)); keepSeat(seat.copy(v = V)) } }
 
     private fun now() = System.currentTimeMillis() + seat.off
     private fun keep(s: Shadow) { if (s != sh) { sh = s; store.save("sombra", Shadow.serializer(), s) } }
@@ -93,7 +93,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
             bell?.of(p.id)?.let { h -> h.hand.forEach { k -> if (k.at > stale) out(b + "av/" + k.id, buildJsonObject { put("at", k.at); put("home", k.home); put("away", k.away); put("comp", k.comp); put("slug", k.slug); put("h", k.h); put("v", k.v) }) }; h.mute.forEach { out(b + "no/" + it, one) } }
             PERF.forEach { k -> out("aj/${p.id}/$k", if (p.id == s.pid) s.aj(k) else s.perf[p.id]?.get(k)) }
             s.playlists.forEach { l -> val u = store.userOf(l.id, p.id); val b = "d/${p.id}/${l.id}/"; fun strs(v: List<String>) = if (v.isEmpty()) null else JsonArray(v.map(::JsonPrimitive))
-                u.fav.forEach { out(b + "f/" + it, one) }; out(b + "fo", strs(u.fav)); out(b + "r", strs(u.recent)); out(b + "c", s.lastCh[ukey(l.id, p.id)]?.let(::JsonPrimitive)); u.hidden.forEach { out(b + "h/" + it, one) }; u.names.forEach { (g, n) -> out(b + "g/" + g, JsonPrimitive(n)) }; out(b + "go", strs(u.pins))
+                u.fav.forEach { out(b + "f/" + it, one) }; out(b + "fo", strs(u.fav)); out(b + "r", strs(u.recent)); out(b + "c", s.lastCh[ukey(l.id, p.id)]?.let(::JsonPrimitive)); u.hidden.forEach { out(b + "h/" + it, one) }; u.names.forEach { (g, n) -> out(b + "g/" + g, JsonPrimitive(n)) }; out(b + "go", strs(u.pins)); u.order.forEach { (g, l) -> out(b + "co/" + g, strs(l)) }; out(b + "fg", strs(u.foot.sorted()))
                 u.vfav.forEach { out(b + "v/${it.kind}/${it.it.id}", thin(it.it)) }; out(b + "vo", strs(u.vfav.map { "${it.kind}/${it.it.id}" }))
                 u.prog.forEach { (i, g) -> out(b + "p/" + i, buildJsonObject { put("t", g.t); put("d", g.d); put("at", g.at); put("done", if (g.done) 1 else 0); put("k", g.kind); put("it", thin(g.it)); put("s", g.s); put("e", g.e) }) }
             }
@@ -147,6 +147,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
                         "r" -> u.copy(recent = v.strs().take(40))
                         "c" -> { s = s.copy(lastCh = if (v is JsonPrimitive) s.lastCh + (key to v.content) else s.lastCh - key); u }
                         "g" -> u.copy(names = if (v is JsonPrimitive) u.names + (id to v.content) else u.names - id); "go" -> u.copy(pins = v.strs())
+                        "co" -> u.copy(order = v.strs().let { if (it.isEmpty()) u.order - id else u.order + (id to it) }); "fg" -> u.copy(foot = v.strs().toSet())
                         "h" -> u.copy(hidden = if (v == null) u.hidden - id else u.hidden + id)
                         "v" -> { val kind = id.substringBefore('/'); val x = id.substringAfter('/'); val i = u.vfav.indexOfFirst { it.kind == kind && it.it.id == x }; val n = v?.let { Fav(kind, json.decodeFromJsonElement(VodItem.serializer(), it)) }
                             u.copy(vfav = if (n == null) u.vfav.filterIndexed { j, _ -> j != i } else if (i < 0) u.vfav + n else u.vfav.mapIndexed { j, y -> if (j == i) n else y }) }
@@ -258,7 +259,7 @@ class Sync(private val store: Store, private val src: Source, http: OkHttpClient
         val HOUSE = listOf("ua", "refreshHours", "epgHours", "backup", "epgSource", "epgOffset")
         /** De toda la casa también, pero solo se envían si tienen valor. */
         val EXTRA = listOf("tmdb", "omdb", "osub", "pin", "pinWord", "pinFor", "pinSet", "sendLog")
-        private const val V = 7; private const val SL = "aj/sendLog"; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
+        private const val V = 8; private const val SL = "aj/sendLog"; private val NEW3 = listOf("kid/", "pide/", "k/", "b/"); private val PLAIN = Settings()
         private val LISTA = listOf<Pair<String, (Playlist) -> String>>("type" to { it.type }, "name" to { it.name }, "server" to { it.server }, "user" to { it.user }, "pass" to { it.pass }, "url" to { it.url }, "epgUrl" to { it.epgUrl }, "ua" to { it.ua }, "fmt" to { it.fmt }, "alt" to { it.alt })
         private fun same(a: Playlist, b: Playlist) = a.type == b.type && (if (a.xtream) a.server == b.server && a.user == b.user && a.pass == b.pass else a.url == b.url)
         private fun hash(v: JsonElement): Long { var a = -0x340d631b7bdddcdbL; for (c in v.toString()) { a = a xor c.code.toLong(); a *= 0x100000001b3L }; return if (a == 0L) 1 else a }

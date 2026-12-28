@@ -330,6 +330,8 @@ svg { display: block; fill: currentColor; }
 @keyframes mvu { from { -webkit-transform: translateY(88px); transform: translateY(88px); } to { -webkit-transform: none; transform: none; } }
 @keyframes mvd { from { -webkit-transform: translateY(-88px); transform: translateY(-88px); } to { -webkit-transform: none; transform: none; } }
 .full .mvg > .mvu { animation: mvu .18s cubic-bezier(.16,1,.3,1); } .full .mvg > .mvd { animation: mvd .18s cubic-bezier(.16,1,.3,1); } .mvg > .gk.sel { z-index: 2; }
+/* Mover varios: el puesto de cada fila marcada */
+.gk .mkn { position: absolute; left: 22px; top: 21px; width: 44px; height: 44px; box-sizing: border-box; border: 2px solid #6b6459; border-radius: 50%; text-align: center; font-size: 24px; line-height: 40px; font-weight: 600; } .gk .mkn.on { border-color: #c8a46a; background: #c8a46a; color: #12100e; } .gk.far { opacity: .5; } .ord .mkn { left: 40px; }
 .gk.off .ck { background: transparent; border: 2px solid #6b6459; } .gk.off .ck:after { display: none; } .gk.off .n { color: #847e73; }
 .vl.foc > .gk.sel .n { color: #efe9df; } .vl.foc > .gk.sel .k, .vl.foc > .gk.sel .mvh { color: #cfc8bc; }
 .scope { position: absolute; left: 152px; top: 224px; width: 1640px; font-size: 0; } .ui .scope .btn.on { box-shadow: inset 0 0 0 3px #efe9df; } .th-glass.ui .scope .btn.on { box-shadow: inset 0 0 0 3px #fff; }

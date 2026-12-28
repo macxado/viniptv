@@ -65,13 +65,13 @@ class TvLiveTest : TvBase() {
 }
 class TvPlayerTest : TvBase() {
     @Test fun mandos() { open { watch(0, true) }; snap("40-tv-reproductor"); keys(OK); snap("41-tv-reproductor-mandos"); keys(R, R, OK); assertFalse("«Lista» abre el panel", m.sheet != null) }
-    @Test fun lista() { open { watch(3, true) }; keys(L); snap("42-tv-lista"); val c = m.zap[4]; keys(D, OK); assertEquals(c.k, m.pb.play?.channel?.k) }
-    @Test fun canalSiguiente() { open { watch(3, true) }; keys(U, U); idle(); val c = m.zap[5]; idle(6); assertEquals(c.k, m.pb.play?.channel?.k) }
+    @Test fun lista() { open { watch(3, true) }; keys(L); snap("42-tv-lista"); val c = m.zap[m.zap.indexOfFirst { it.k == m.pb.play!!.channel!!.k } + 1]; keys(D, OK); assertEquals(c.k, m.pb.play?.channel?.k) }
+    @Test fun canalSiguiente() { open { watch(3, true) }; val c = m.zap[m.zap.indexOfFirst { it.k == m.pb.play!!.channel!!.k } + 2]; keys(U, U); idle(); idle(6); assertEquals(c.k, m.pb.play?.channel?.k) }
     @Test fun error() { open { watch(0, true, PState.ERROR, "El servidor no encuentra esta emisión") }; snap("43-tv-error") }
     @Test fun pelicula() { open { val x = runBlocking { src.vodItems(MOVIE, "30") }[0]; pb.fake(Play(Mode.VOD, src.playlist!!, x.n, x.l, listOf(Attempt("u")), "", vod = VodPlay(x.id, x.n, "2024 · Drama", MOVIE, x)), PState.PAUSED, 2_520_000, 6_840_000); full = true }; keys(R, R); snap("44-tv-pelicula"); keys(D); snap("45-tv-pelicula-mandos") }
 }
 class TvLibraryTest : TvBase() {
-    @Test fun vistaLista() { open { watch(); store.update { it.copy(vch = "list") } }; val i = m.pb.play!!.channel!!.num; keys(D); snap("94-tv-lista-canales"); keys(OK); assertEquals(i + 1, m.pb.play!!.channel!!.num) }
+    @Test fun vistaLista() { open { watch(); store.update { it.copy(vch = "list") } }; val c = m.zap[m.zap.indexOfFirst { it.k == m.pb.play!!.channel!!.k } + 1]; keys(D); snap("94-tv-lista-canales"); keys(OK); assertEquals(c.k, m.pb.play!!.channel!!.k) }
     /** Cinco columnas: abajo salta cinco canales; izquierda en la primera columna abre los grupos. */
     @Test fun vistaCuadricula() { open { store.update { it.copy(vch = "grid") } }; keys(D, R, R); snap("95-tv-cuadricula"); keys(OK); assertEquals(m.zap[7].k, m.pb.play!!.channel!!.k); keys(L, L, L); snap("96-tv-cuadricula-grupos"); keys(R, D, D, D, D, D, D); snap("97-tv-cuadricula-abajo") }
     @Test fun peliculasLista() { open { store.update { it.copy(vvod = "list") }; tab = Tab.MOVIES }; keys(D, D); snap("98-tv-peliculas-lista"); keys(OK); assertTrue(m.pages.last() is Page.Info) }

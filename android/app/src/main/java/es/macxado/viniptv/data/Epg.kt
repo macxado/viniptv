@@ -32,7 +32,7 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
     var state by mutableStateOf(EpgState()); private set
     private var map = ConcurrentHashMap<String, List<Programme>>(); private var alias: Map<String, String> = emptyMap()
     private val asked = ConcurrentHashMap<String, Long>(); private var gate = Semaphore(4)
-    private var jobs = Job(); private var pending: Job? = null
+    private val spare = Spare(store, src, net); private var jobs = Job(); private var pending: Job? = null
 
     val perChannel get() = src.playlist?.let { it.xtream && store.settings.epgSource == "api" && it.epgUrl.isEmpty() } ?: false
     private val off get() = store.settings.epgOffset * 3_600_000L
@@ -45,8 +45,8 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
     } }
 
     fun reset() {
-        jobs.cancel(); jobs = Job(); map = ConcurrentHashMap(); alias = emptyMap(); asked.clear(); gate = Semaphore(4); state = EpgState(); version++
-        val p = src.playlist ?: return; if (perChannel) return
+        jobs.cancel(); jobs = Job(); map = ConcurrentHashMap(); alias = emptyMap(); asked.clear(); gate = Semaphore(4); state = EpgState(); spare.clear(); version++
+        val p = src.playlist ?: return; fill(p); if (perChannel) return
         scope.launch(jobs) {
             val key = urls().joinToString(","); val d = store.get(p.id + "-guia", Saved.serializer()); val ok = d != null && d.days == store.settings.epgDays && d.src == key
             if (ok) { map = ConcurrentHashMap(d.map); alias = d.alias; state = EpgState(t = d.t, n = d.n); changed() }
@@ -54,11 +54,13 @@ class Epg(private val store: Store, private val src: Source, private val net: Ne
         }
     }
     /** Con la app abierta. Si falla, espera media hora para volver a probar. */
-    fun auto() { val p = src.playlist ?: return; val n = System.currentTimeMillis(); if (perChannel || state.busy || n - tried < 1_800_000 || !src.old(store.settings.epgHours, state.t)) return; scope.launch(jobs) { load(p, urls().joinToString(",")) } }
+    private fun fill(p: Playlist) = scope.launch(jobs) { if (spare.load(p)) changed() }
+    fun auto() { val p = src.playlist ?: return; fill(p); val n = System.currentTimeMillis(); if (perChannel || state.busy || n - tried < 1_800_000 || !src.old(store.settings.epgHours, state.t)) return; scope.launch(jobs) { load(p, urls().joinToString(",")) } }
     private var tried = 0L
     suspend fun restart() { src.playlist?.let { store.del(it.id + "-guia") }; reset() }
 
-    fun of(ch: Channel): List<Programme> = (if (perChannel) map[ch.k] else ch.e.lowercase().takeIf { it.isNotEmpty() }?.let { map[it] } ?: alias[chanKey(ch.n)]?.let { map[it] }).orEmpty()
+    fun of(ch: Channel): List<Programme> = spare.fill(ch, own(ch))
+    private fun own(ch: Channel): List<Programme> = (if (perChannel) map[ch.k] else ch.e.lowercase().takeIf { it.isNotEmpty() }?.let { map[it] } ?: alias[chanKey(ch.n)]?.let { map[it] }).orEmpty()
     fun at(ch: Channel, ms: Long) = of(ch).firstOrNull { it.start <= ms && it.end > ms }
     fun next(ch: Channel, ms: Long) = of(ch).firstOrNull { it.start > ms }
 
@@ -130,12 +132,12 @@ private fun hourAfter(t: Long) = Calendar.getInstance().run { timeInMillis = t; 
 fun block(a: Long, b: Long) = Programme(a, b, "Emisión de las ${time(a)}")
 
 /** Lector XMLTV por flujo. Tolera ficheros mal formados, que un analizador XML estricto rechazaría. */
-class Xmltv(chans: List<Channel>, days: Int, private val off: Long, now: Long = System.currentTimeMillis()) {
+class Xmltv(chans: List<Channel>, days: Int, private val off: Long, now: Long = System.currentTimeMillis(), more: Collection<String> = emptyList(), private val key: (String) -> String = ::chanKey) {
     val map = HashMap<String, List<Programme>>(); val alias = HashMap<String, String>(); var n = 0
     private val raw = HashMap<String, ArrayList<Programme>>()
     private val want = HashMap<String, Int>(); private val names = HashMap<String, Int>()
     // Días pasados: solo de los canales con archivo, y una semana como mucho.
-    init { for (c in chans) { if (c.e.isNotEmpty()) want.merge(c.e.lowercase(), c.a, ::maxOf); names.merge(chanKey(c.n), c.a, ::maxOf) } }
+    init { for (c in chans) { if (c.e.isNotEmpty()) want.merge(c.e.lowercase(), c.a, ::maxOf); names.merge(key(c.n), c.a, ::maxOf) }; more.forEach { names[it] = 0 } }
     private val now = now; private fun lo(days: Int) = now - maxOf(3 * 3_600_000L, minOf(days, 7) * 86_400_000L); private val hi = now + days * 86_400_000L + 6 * 3_600_000L
 
     fun read(s0: InputStream): Xmltv {
@@ -167,7 +169,7 @@ class Xmltv(chans: List<Channel>, days: Int, private val off: Long, now: Long = 
     }
     private fun channel(x: String) {
         val id = unent(attr(x, "id")).lowercase()
-        NAME.findAll(x).forEach { val k = chanKey(unent(it.groupValues[1])); if (k.isNotEmpty() && k in names) { want.merge(id, names.getValue(k), ::maxOf); alias.putIfAbsent(k, id) } }
+        NAME.findAll(x).forEach { val k = key(unent(it.groupValues[1])); if (k.isNotEmpty() && k in names) { want.merge(id, names.getValue(k), ::maxOf); alias.putIfAbsent(k, id) } }
     }
     /** Ordena, completa los finales que faltan y recorta los solapes. */
     private fun close(l: List<Programme>): List<Programme> {

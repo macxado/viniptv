@@ -144,10 +144,22 @@
   /* País que lleva el nombre delante; vacío si es de aquí o no lo dice */
   function land(n) { var m = /^\s*([a-z]{2,3})\s*[:|\-]\s*/.exec(F.norm(n)), l = m ? m[1] : ''; return l === 'es' || l === 'esp' ? '' : l; }
 
+  /* Siglas de otros países, delante del nombre. Las que también son palabras (SAME) solo valen seguidas de un signo */
+  var AWAY = set('pt,ar,au,uk,gb,us,usa,ca,mx,br,fr,it,de,at,ch,nl,be,pl,tr,gr,ro,bg,hr,rs,ba,bih,si,al,mk,xk,cz,sk,hu,ua,ru,se,no,dk,fi,is,ie,il,ir,iq,sa,ksa,ae,uae,qa,kw,eg,ma,tn,dz,in,pk,bd,cn,jp,kr,th,vn,ph,id,my,sg,za,ng,gh,ke,cl,co,pe,uy,py,bo,ec,ve,cr,pa,cu,pr,gt,hn,sv,ni,afr,ara,arg,aus,ven,col,chi,per,uru,par,bol,ecu,bra,por,ger,ita,fra,eng,sco,tur,gre,rou,cro,srb,alb,pol,swe,nor,den,ned,bel,sui,aut,can,mex,lat,latam');
+  var SAME = set('de,al,si,no,me,in,is,co,be,pa,ve,ni,at,it,us,my,id,per,par,por,can,den,sui,se,eg,sa,ma,col,chi'), SIGN = /^[^a-z0-9]*([a-z]{2,5})\s*[^a-z0-9\s]/, HERE = / (es|esp|spain|espana|espanol|espanoles) /;
+  var ABOARD = / (portugal|argentina|australia|reino unido|united kingdom|england|inglaterra|estados unidos|united states|usa|canada|mexico|brasil|brazil|francia|france|italia|italy|alemania|germany|deutschland|austria|suiza|switzerland|holanda|netherlands|nederland|belgica|belgium|polonia|poland|polska|turquia|turkey|turkiye|grecia|greece|rumania|romania|bulgaria|croacia|croatia|serbia|bosnia|eslovenia|slovenia|albania|macedonia|hungria|hungary|ucrania|ukraine|rusia|russia|suecia|sweden|noruega|norway|dinamarca|denmark|finlandia|finland|irlanda|ireland|israel|iran|arabia|arabes|arabic|arab|qatar|marruecos|morocco|egipto|egypt|argelia|tunez|africa|asia|india|pakistan|china|japon|japan|corea|korea|vietnam|tailandia|thailand|indonesia|malasia|malaysia|chile|colombia|peru|uruguay|paraguay|bolivia|ecuador|venezuela|costa rica|panama|cuba|guatemala|honduras|el salvador|nicaragua|latino|latinos|latina|latam|latinoamerica|sudamerica|exyu|ex yu|balkan|nordic|scandinavia) /;
+  /* De dónde es un canal o un grupo: 1, de España; -1, de otro país; 0, no se sabe. of es lo que dice su grupo */
+  foot.origin = function (name, of, group) {
+    var w = words(name), m = SIGN.exec(F.norm(name)), sign = m ? m[1] : '', first = w.trim().split(' ')[0]; of = of || 0;
+    if (AWAY[sign] || group && AWAY[first] && !SAME[first]) return -1; if (sign === 'es' || sign === 'esp' || HERE.test(w) && (group || of >= 0)) return 1;
+    return of || (group && ABOARD.test(w) ? -1 : SPAIN.test(w) ? 1 : 0);
+  };
+  foot.place = function (name, of) { return foot.origin(name, of, false); };
+
   /* Las listas tienen miles de canales: se mira por tandas y se cede el hilo entre una y otra. stop(): ya no hace falta.
-     Lo elegido a mano va primero; luego los favoritos, los que se usan y, a igualdad, el de más calidad */
+     Lo elegido a mano va primero; luego, los grupos elegidos (my), los canales de España y los demás. Dentro de cada parte, los favoritos, los que se usan y, a igualdad, el de más calidad */
   foot.finder = function (l, chans, guide, o) {
-    o = o || {}; var now = o.now || Date.now(), picks = o.picks || {}, fav = o.fav || {}, rec = o.rec || {}, hits = {}, open = l.map(function (x) { return { x: x, a: names(x.home), b: names(x.away) }; });
+    o = o || {}; var now = o.now || Date.now(), picks = o.picks || {}, fav = o.fav || {}, rec = o.rec || {}, lands = o.lands || {}, my_ = o.my || {}, hits = {}, open = l.map(function (x) { return { x: x, a: names(x.home), b: names(x.away) }; });
     var from = Math.min.apply(null, l.map(function (x) { return x.at; })) - 100 * MIN, to = Math.max.apply(null, l.map(function (x) { return x.at; })) + 25 * MIN, seen = typeof Map === 'function' ? new Map() : null;
     function put(x, c, p) { var h = hits[x.id] || (hits[x.id] = { by: {}, l: [] }), s = h.by[c.k]; if (!s) h.l.push(h.by[c.k] = { ch: c, pr: p }); else if (!s.pr) s.pr = p; }
     /* La misma programación se repite en cada calidad del canal: se mira una sola vez */
@@ -169,7 +181,9 @@
       function group() { by = {}; chans.forEach(function (c) { var k = F.chanKey(c.n); (by[k] = by[k] || []).push(c); }); }
       /* Las demás calidades del mismo canal, si no tienen guía propia. «DAZN 1» y «PT | DAZN 1» no son el mismo */
       Object.keys(hits).forEach(function (id) { var h = hits[id]; h.l.slice().forEach(function (s) { var k = s.pr && F.chanKey(s.ch.n), g; if (!k || k.length < 3) return; if (!by) group(); (by[k] || []).forEach(function (c) { if (h.by[c.k] || land(c.n) !== land(s.ch.n) || (g = guide(c)) && g.length) return; h.l.push(h.by[c.k] = { ch: c, pr: s.pr }); }); }); });
-      function rank(c) { return (fav[c.k] ? 0 : rec[c.k] ? 100 : 200) + (SPAIN.test(words(c.n)) ? 0 : /^\s*[a-z]{2,3}\s*[:|]/.test(F.norm(c.n)) ? 20 : 10) + 4 - F.quality_(c.n); }
+      /* Un canal de otro país nunca pasa por delante de uno de aquí, aunque sea el último que se vio */
+      function part(c) { if (my_[c.g]) return 0; var p = foot.place(c.n, lands[c.g]); return p > 0 || !p && fav[c.k] ? 1000 : p ? 3000 : 2000; }
+      function rank(c) { return part(c) + (fav[c.k] ? 0 : rec[c.k] ? 100 : 200) + (SPAIN.test(words(c.n)) ? 0 : /^\s*[a-z]{2,3}\s*[:|]/.test(F.norm(c.n)) ? 20 : 10) + (SPORT.test(words(c.n)) ? 0 : 5) + 4 - F.quality_(c.n); }
       l.forEach(function (x) {
         var h = hits[x.id] || { by: {}, l: [] }, my = picks[x.id] && all[picks[x.id]], r = h.l.filter(function (s) { return !my || s.ch.k !== my.k; }).map(function (s, i) { return [rank(s.ch), i, s]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (s) { return s[2]; });
         if (my) r.unshift(h.by[my.k] || { ch: my, pr: null }); if (r.length) out[x.id] = r.slice(0, 12);
@@ -209,7 +223,7 @@
   /* Cuánto vale lo ya pedido: un minuto si algo se está jugando */
   function old(g, now, d) { var hot = g.l.some(function (x) { return x.state === 'live' || foot.soon(x, now); }); return now - g.at > (hot ? 55e3 : d < ymd(now - 34 * HOUR) ? 6 * HOUR : !g.l.length ? 2 * HOUR : 10 * MIN); }
   function part(slug, d) { var k = slug + '/' + d, g = got[k], now = Date.now(); if (g && !old(g, now, d)) return Promise.resolve(g.l); return get(E.day(slug, d)).then(function (j) { got[k] = { at: Date.now(), l: E.matches(j) }; return got[k].l; }, function (e) { if (g) return g.l; throw e; }); }
-  function set(s) { var o = {}; (s || '').split(',').forEach(function (x) { if (x) o[x] = 1; }); return o; }
+  function set(s, by) { var o = {}; (s || '').split(by || ',').forEach(function (x) { if (x) o[x] = 1; }); return o; }
   /* Partidos de un día, en la hora de la TV, y lo que haya fallado */
   function fetch(d) {
     var a = foot.lo(d), b = foot.lo(d + 1), bad = null, h = foot.hidden(), jobs = [], seen = {}; if (COMPS.every(function (c) { return h[c.slug]; })) return Promise.resolve({ l: [] });
@@ -263,10 +277,13 @@
     var m = picks(), ks, now = foot.on[x.id] || []; delete m[x.id]; if (c) m[x.id] = c.k; ks = Object.keys(m); ks.slice(0, Math.max(0, ks.length - 80)).forEach(function (k) { delete m[k]; }); write('futbol-' + F.src.pl.id, m);
     if (c) { foot.on[x.id] = [now.filter(function (s) { return s.ch.k === c.k; })[0] || { ch: c, pr: null }].concat(now.filter(function (s) { return s.ch.k !== c.k; })); bell.learn([x], foot.on); }
   };
-  /* Canales de deportes de la lista, los de España primero */
+  foot.sporty = function (g) { return SPORT.test(words(g.n + ' ' + (g.o || ''))); };
+  /* Los grupos elegidos para buscar los partidos */
+  foot.groups = function () { return set((F.store.user(F.src.pl && F.src.pl.id).foot || []).join('\n'), '\n'); };
+  /* Canales de deportes de la lista: los de los grupos elegidos, los de España y los demás */
   foot.sports = function () {
-    var g = {}, o = []; (F.src.groups || []).forEach(function (x) { g[x.id] = words(x.n); });
-    F.src.channels('*').forEach(function (c, i) { var n = words(c.n), gn = g[c.g] || '', s = SPORT.test(n); if (s || SPORT.test(gn) || OPEN.test(n)) o.push([(SPAIN.test(n) || SPAIN.test(gn) ? 0 : 2) + (FOOT.test(n) ? 0 : s ? 1 : 2), i, c]); });
+    var g = {}, o = [], from = F.src.lands(), my = foot.groups(); (F.src.groups || []).forEach(function (x) { g[x.id] = words(x.n); });
+    F.src.channels('*').forEach(function (c, i) { var n = words(c.n), gn = g[c.g] || '', s = SPORT.test(n); if (s || SPORT.test(gn) || my[c.g] || OPEN.test(n)) o.push([(my[c.g] ? 0 : 6 - 3 * foot.place(c.n, from[c.g])) + (FOOT.test(n) ? 0 : s ? 1 : 2), i, c]); });
     return o.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
   };
   /* Con la guía canal a canal hay que pedirla: solo la de los canales de deportes, y una vez por canal aunque esté en varias calidades */
@@ -276,7 +293,7 @@
   foot.find = function () {
     var l = foot.list, pl = F.src.pl, live = F.src.live, u = F.store.user(pl && pl.id), fav = {}, rec = {}; if (!l || !pl) return Promise.resolve(false); u.fav.forEach(function (k) { fav[k] = 1; }); u.recent.slice(0, 40).forEach(function (k) { rec[k] = 1; });
     function gone() { return foot.list !== l || F.src.live !== live; }
-    return foot.finder(l, F.src.channels('*'), F.epg.peek, { picks: picks(), fav: fav, rec: rec, stop: gone }).then(function (r) { if (!r || gone()) return false; foot.on = r; foot.looked = true; bell.learn(l, r); return true; });
+    return foot.finder(l, F.src.channels('*'), F.epg.peek, { picks: picks(), fav: fav, rec: rec, lands: F.src.lands(), my: foot.groups(), stop: gone }).then(function (r) { if (!r || gone()) return false; foot.on = r; foot.looked = true; bell.learn(l, r); return true; });
   };
 
   /* ---- Colores de la tarjeta ---- */

@@ -49,7 +49,7 @@ sealed interface Page {
     /** Conectar este aparato a la cuenta. */
     data object Link : Page
     /** Ocultar, ordenar y renombrar grupos. Con [who], los que puede ver ese perfil infantil; con [lock], los bloqueados con PIN. */
-    data class Groups(val kind: String, val who: String = "", val lock: Boolean = false) : Page
+    data class Groups(val kind: String, val who: String = "", val lock: Boolean = false, /** Los grupos en los que se buscan los partidos. */ val foot: Boolean = false) : Page
     /** Claves de TMDB, OMDb y OpenSubtitles. */
     data object Keys : Page
     /** Lo que hay en la lista de un actor o director. */
@@ -72,6 +72,8 @@ sealed interface Page {
     /** Fútbol: equipos que se siguen y ligas que se enseñan. */
     /** Ordenar los canales favoritos. */
     data object Favs : Page
+    /** Ordenar los canales de un grupo. */
+    data class Chans(val gid: String) : Page
     /** El buscador, en el móvil con la pantalla de inicio: allí no está en la barra. */
     data object Search : Page
     data object Teams : Page
@@ -325,6 +327,11 @@ class AppModel(val host: Host, dir: File, private val http: OkHttpClient, net: N
         if (net && (dl.hold(true) || was)) { say("Descarga en pausa durante la reproducción"); opening = scope.launch { delay(1200); opening = null; pb.start(p) } } else pb.start(p) }
     /** [big]: además, a pantalla completa. */
     fun tune(c: Channel, big: Boolean = false) = pass(c) { put(c); if (big) full = true }
+    /** A toda pantalla y dentro de su grupo: al cambiar de canal salen los de al lado. */
+    fun watch(c: Channel) { val g = c.g.takeIf { g -> src.groups.any { it.id == g } } ?: Source.ALL; if (g == Source.ALL || !src.locked(g)) { gid = g; tune(c, true) } else pass(c) { gid = if (src.closed(g)) Source.ALL else g; put(c); full = true } }
+    fun groupOf(c: Channel) = src.groups.firstOrNull { it.id == c.g }?.n.orEmpty()
+    /** Ordenar los canales de un grupo. En la TV el directo se corta: detrás de la página no se vería. */
+    fun sortChans(id: String) = pickGid(id) { if (tv) pb.stop(); full = false; pages += Page.Chans(id) }
     private fun put(c: Channel) {
         val p = src.playlist ?: return; if (pb.play?.mode == Mode.LIVE && pb.play?.channel?.k == c.k && pb.play?.via == null && pb.state != PState.ERROR && pb.state != PState.IDLE) return
         begin(Play(Mode.LIVE, p, c.n, c.l, src.liveUrls(p, c), c.ua.ifEmpty { src.ua(p) }, c.ck, c))
@@ -396,6 +403,7 @@ class AppModel(val host: Host, dir: File, private val http: OkHttpClient, net: N
     fun showChannel(c: Channel, tv: Boolean = false) { sheet = Sheet(c.n, buildList {
         add(Option(if (isFav(c)) "Quitar de favoritos" else "Añadir a favoritos", icon = if (isFav(c)) Icons.Rounded.Star else Icons.Rounded.StarBorder) { toggleFav(c) })
         if (isFav(c) && store.user.fav.size > 1) add(Option("Ordenar favoritos", icon = Icons.Rounded.SwapVert) { if (tv) pb.stop(); full = false; pages += Page.Favs })
+        if (!kid && gid != Source.FAV) src.groups.firstOrNull { it.id == c.g && it.c > 1 }?.let { g -> add(Option("Ordenar el grupo", g.n, icon = Icons.Rounded.SwapVert) { sortChans(g.id) }) }
         epg.at(c, System.currentTimeMillis())?.let { p -> add(Option("Detalles del programa", p.title, icon = Icons.Rounded.Info) { showProgramme(c, p) }) }
         if (c.a > 0) add(Option("Programas anteriores", daysText(c), icon = Icons.Rounded.History) { showArchive(c) })
         add(Option("Cambiar la vista", CH_VIEWS.first { it.first == chView(tv) }.second, icon = Icons.Rounded.GridView) { chooseChView(tv) })
@@ -551,7 +559,7 @@ class AppModel(val host: Host, dir: File, private val http: OkHttpClient, net: N
         foot.comp = ""; (-1..Football.DAYS).firstOrNull { at in foot.lo(it) until foot.lo(it + 1) }?.let { foot.day = it; wantMatch = id } }
     /** Se ha tocado el aviso de un partido o de un programa. */
     fun openKick(k: Kick) { if (!k.show) return openMatch(k.id, k.at)
-        onList(k.list) { val c = src.byKey[k.k]; if (c == null) say("Ese canal ya no está en la lista") else { calm(); pages.clear(); wantPart = null; tab = Tab.LIVE; gid = Source.ALL; tune(c, true) } } }
+        onList(k.list) { val c = src.byKey[k.k]; if (c == null) say("Ese canal ya no está en la lista") else { calm(); pages.clear(); wantPart = null; tab = Tab.LIVE; watch(c) } } }
     /** Empieza un partido o un programa y la app está a la vista. Si hay algo abierto, solo se dice. */
     fun kickoff(l0: List<Kick>) { val l = l0.filter { !it.show || pb.play?.let { p -> p.mode == Mode.LIVE && p.channel?.k == it.k } != true }.ifEmpty { return say("Empieza «${l0[0].names}»") }; val no = Option("Ahora no"); if (sheet != null || choosing || ask != null || drop != null) return say("${l[0].names}: ${Bell.text(l[0]).replaceFirstChar { it.lowercase() }}")
         sheet = if (l.size == 1) l[0].let { k -> Sheet(k.names, listOf(Option(if (k.show) "Ver ahora" else "Ver el partido", main = true) { openKick(k) }, no), Bell.text(k)) } else Sheet(if (l.none { it.show }) "Tus partidos" else "Tus avisos", l.map { k -> Option(k.names, Bell.text(k)) { openKick(k) } } + no) }

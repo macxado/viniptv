@@ -12,9 +12,8 @@
   epg.mode = mode;
 
   epg.reset = function (p) {
-    gen++; pl = p; map = {}; alias = {}; asked = {}; queue = []; wish = []; epg.state = { busy: false, t: 0, n: 0, err: '' };
-    if (mode() === 'api') return;
-    var g = gen;
+    gen++; pl = p; map = {}; alias = {}; asked = {}; queue = []; wish = []; epg.state = { busy: false, t: 0, n: 0, err: '' }; F.spare.clear(); setTimeout(function () { if (g === gen) fill(); }, 2500);
+    var g = gen; if (mode() === 'api') return;
     F.store.get(p.id + ':epg').then(function (d) {
       if (g !== gen) return;
       if (d && d.days === F.store.set().epgDays && d.src === srcKey()) { map = d.map; alias = d.alias; epg.state.t = d.t; epg.state.n = d.n; changed(); }
@@ -22,7 +21,8 @@
     });
   };
   var tried = 0;
-  epg.auto = function () { if (!pl || mode() === 'api' || epg.state.busy || Date.now() - tried < 18e5 || !F.src.old(F.store.set().epgHours, epg.state.t)) return; tried = Date.now(); epg.load(); };
+  function fill() { if (pl) F.spare.load(pl).then(function (news) { if (news) changed(); }); }
+  epg.auto = function () { fill(); if (!pl || mode() === 'api' || epg.state.busy || Date.now() - tried < 18e5 || !F.src.old(F.store.set().epgHours, epg.state.t)) return; tried = Date.now(); epg.load(); };
   function urls(b) {
     if (pl.epgUrl) return pl.epgUrl.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     if (pl.type === 'xtream') return [(b || pl.server) + '/xmltv.php?username=' + encodeURIComponent(pl.user) + '&password=' + encodeURIComponent(pl.pass)];
@@ -32,20 +32,18 @@
   function tidy(s) { return s.replace(/^[\s|\-\u2022]+|[\s|]+$/g, ''); }
   function off() { return F.store.set().epgOffset * 36e5; }
 
-  /* Programación del canal; pide los datos si aún no están. */
+  /* Programación del canal; pide los datos si aún no están. Donde no llega la de la lista sigue la de reserva (spare.js). */
   epg.of = function (ch) {
     if (!pl || !ch) return null;
-    if (mode() === 'api') {
-      if (!ch.i) return null;
+    if (mode() === 'api' && ch.i) {
       var a = asked[ch.k];
       if (!a || (a.t && Date.now() - a.t > (F.store.set().epgHours === 1 ? 1 : 2) * 36e5)) { asked[ch.k] = { t: 0 }; queue.push(ch); if (queue.length > 24) { var drop = queue.shift(); delete asked[drop.k]; } pump(); }
-      return map[ch.k] || null;
     }
-    var e = ch.e && ch.e.toLowerCase();
-    return (e && map[e]) || map[alias[F.chanKey(ch.n)]] || null;
+    return epg.peek(ch);
   };
   /* Lo que ya se sabe, sin pedir nada */
-  epg.peek = function (ch) { var e; if (!pl) return null; if (mode() === 'api') return map[ch.k] || null; e = ch.e && ch.e.toLowerCase(); return (e && map[e]) || map[alias[F.chanKey(ch.n)]] || null; };
+  epg.peek = function (ch) { return pl ? F.spare.fill(ch, own(ch)) : null; };
+  function own(ch) { var e; if (mode() === 'api') return map[ch.k] || null; e = ch.e && ch.e.toLowerCase(); return (e && map[e]) || map[alias[F.chanKey(ch.n)]] || null; }
   /* Canales que hacen falta sin estar a la vista: van detrás de los que se están mirando */
   epg.want = function (l) { wish = mode() !== 'api' ? [] : l.filter(function (c) { var a = asked[c.k]; return c.i && (!a || a.t && Date.now() - a.t > 2 * 36e5); }); pump(); };
   epg.wanting = function () { return wish.length > 0; };
@@ -90,7 +88,7 @@
   epg.search = function (q, max) {
     var out = [], now = Date.now(), chs = F.src.live || [], i, j, l;
     for (i = 0; i < chs.length && out.length < max; i++) {
-      l = mode() === 'api' ? map[chs[i].k] : (chs[i].e && map[chs[i].e.toLowerCase()]) || map[alias[F.chanKey(chs[i].n)]];
+      l = epg.peek(chs[i]);
       if (l) for (j = 0; j < l.length; j++) if (l[j][1] > now && l[j][0] < now + 864e5 && F.norm(l[j][2]).indexOf(q) >= 0) { out.push({ ch: chs[i], p: l[j] }); break; }
     }
     return out;
@@ -110,8 +108,9 @@
   }
   function attr(x, n) { var a = x.indexOf(n + '="'), q = '"'; if (a < 0) { a = x.indexOf(n + "='"); q = "'"; } if (a < 0) return ''; a += n.length + 2; return x.slice(a, x.indexOf(q, a)); }
 
-  epg.Parser = function (chans, days) {
-    var want = {}, names = {}, now = Date.now(), i, c, lo, self = this;
+  /* only: en vez de canales, las claves que interesan ({keys, key}). Sus textos se copian: un trozo de texto retiene en memoria la parte del archivo de la que sale */
+  epg.Parser = function (chans, days, only) {
+    var want = {}, names = {}, now = Date.now(), i, c, lo, self = this, key = only ? only.key : F.chanKey;
     for (i = 0; i < chans.length; i++) {
       c = chans[i];
       /* Días pasados, solo en los canales con archivo: en los demás ocuparían memoria sin servir de nada */
@@ -119,8 +118,9 @@
       if (c.e) keep(want, c.e.toLowerCase(), lo);
       keep(names, F.chanKey(c.n), lo);
     }
+    if (only) only.keys.forEach(function (k) { keep(names, k, now - 3 * 36e5); });
     function keep(o, k, t) { if (!o[k] || t < o[k]) o[k] = t; }
-    var hi = Date.now() + days * 864e5 + 6 * 36e5, o = off(), dec = new TextDecoder('utf-8'), buf = '', inf = null, first = true;
+    var hi = Date.now() + days * 864e5 + 6 * 36e5, o = only ? 0 : off(), dec = new TextDecoder('utf-8'), buf = '', inf = null, first = true;
     this.map = {}; this.alias = {}; this.n = 0; this.err = null;
 
     function scan(t) {
@@ -141,14 +141,14 @@
               var s = stamp(attr(head, 'start')) + o, f = stamp(attr(head, 'stop')) + o;
               if (s < hi && (f || s + 36e5) > want[id]) {
                 x = buf.slice(gt + 1, e);
-                (self.map[id] = self.map[id] || []).push([s, f > s ? f : 0, tidy(tag(x, 'title')) || 'Sin título', tidy(tag(x, 'desc')).slice(0, 260)]);
+                x = [s, f > s ? f : 0, tidy(tag(x, 'title')) || 'Sin título', tidy(tag(x, 'desc')).slice(0, 260)]; (self.map[id] = self.map[id] || []).push(only ? JSON.parse(JSON.stringify(x)) : x);
                 self.n++;
               }
             }
           } else {
             x = buf.slice(m.index, e); id = F.unent(attr(x, 'id')).toLowerCase();
             var re2 = /<display-name[^>]*>([\s\S]*?)<\/display-name>/g, d, k;
-            while ((d = re2.exec(x))) { k = F.chanKey(F.unent(d[1])); if (k && names[k]) { keep(want, id, names[k]); if (!self.alias[k]) self.alias[k] = id; } }
+            while ((d = re2.exec(x))) { k = key(F.unent(d[1])); if (k && names[k]) { keep(want, id, names[k]); if (!self.alias[k]) self.alias[k] = id; } }
           }
           if (Date.now() - t0 > 30) { return F.yield().then(function () { t0 = Date.now(); return run(); }); }
         }

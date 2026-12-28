@@ -42,7 +42,7 @@
   };
   bell.coming = function () { var now = Date.now(); return mine().filter(function (x) { return x.at > now; }).sort(function (a, b) { return a.at - b.at; }); };
   function watch(x) {
-    function go() { var c = F.src.byKey[x.k]; if (!c) return ui.toast('Ese canal ya no está en la lista'); F.pin.channel(c, function () { F.zap.group('*', c.k); pl.live(F.src.pl, c); F.app.go('play', { root: true }); }); }
+    function go() { var c = F.src.byKey[x.k]; if (!c) return ui.toast('Ese canal ya no está en la lista'); F.watch(c, { root: true }); }
     if (F.src.pl && F.src.pl.id === x.list) go(); else { S({ active: x.list }); F.app.start().then(function () { if (F.src.pl && F.src.pl.id === x.list) go(); }); }
   }
   function when(x) { return Date.now() - x.at > 18e4 ? 'Ha empezado a las ' + F.time(x.at) : 'Empieza ahora'; }

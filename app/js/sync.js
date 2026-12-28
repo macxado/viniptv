@@ -5,7 +5,7 @@
      lista/<lista>                   datos de acceso     wg/<lista>  {n, t, off}  su WireGuard, si está en la cuenta (wire.js)
      aj/<ajuste>                     ajustes de la casa          aj/<perfil>/<ajuste>   ajustes del perfil
      aj/<perfil>/eq/<equipo>, liga/<liga>, av/<partido>, no/<partido>   fútbol: equipos, ligas ocultas, partidos con aviso y los que no avisan
-     d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go orden de los grupos (solo el principio)
+     d/<perfil>/<lista>/f/<canal>    favorito   fo orden   r recientes   c último canal   h/<grupo> oculto   g/<grupo> nombre propio   go orden de los grupos (solo el principio)   co/<grupo> orden de sus canales, igual   fg grupos en los que se buscan primero los partidos
                        /v/<tipo>/<id> título favorito   vo orden   p/<id> progreso
      kid/<perfil> infantil           pide/<perfil> pide el PIN para entrar
      k/<perfil>/<lista>/<grupo>      lo que puede ver un perfil infantil
@@ -54,6 +54,7 @@
         put(b + 'c', s.lastCh[store.ukey(l.id, p.id)]);
         Object.keys(u.hidden).forEach(function (g) { put(b + 'h/' + g, 1); });
         Object.keys(u.names).forEach(function (g) { put(b + 'g/' + g, u.names[g]); }); if (u.pins.length) put(b + 'go', u.pins);
+        Object.keys(u.order).forEach(function (g) { put(b + 'co/' + g, u.order[g]); }); if (u.foot.length) put(b + 'fg', u.foot.slice().sort());
         u.vfav.forEach(function (f) { put(b + 'v/' + f.k + '/' + f.it.id, thin(f.it)); }); if (u.vfav.length) put(b + 'vo', u.vfav.map(function (f) { return f.k + '/' + f.it.id; }));
         Object.keys(u.prog).forEach(function (i) { var g = u.prog[i]; if (g.it) put(b + 'p/' + i, { t: Math.round(g.t), d: Math.round(g.d), at: g.at, done: g.done ? 1 : 0, k: g.k, it: thin(g.it), s: g.ep ? g.ep.s : 0, e: g.ep ? g.ep.e : 0 }); });
       });
@@ -134,6 +135,8 @@
         else if (a[3] === 'c') { if (v) s.lastCh[store.ukey(a[2], a[1])] = v; else delete s.lastCh[store.ukey(a[2], a[1])]; }
         else if (a[3] === 'g') { if (v) u.names[id] = String(v); else delete u.names[id]; }
         else if (a[3] === 'go') u.pins = Array.isArray(v) ? v : [];
+        else if (a[3] === 'co') { if (Array.isArray(v) && v.length) u.order[id] = v.map(String); else delete u.order[id]; }
+        else if (a[3] === 'fg') u.foot = Array.isArray(v) ? v.map(String) : [];
         else if (a[3] === 'h') { if (v) u.hidden[id] = 1; else delete u.hidden[id]; }
         else if (a[3] === 'v') {
           p = id.slice(id.indexOf('/') + 1); for (i = 0; i < u.vfav.length; i++) if (u.vfav[i].k === a[4] && u.vfav[i].it.id === p) break;
@@ -223,18 +226,18 @@
       'Para encontrar fallos, la app apunta en tu cuenta cómo funciona en este dispositivo: cuándo la abres, qué pantallas usas, cómo se conecta tu lista, qué contesta tu proveedor, cómo van los vídeos y qué falla. No incluye nombres de canales ni de películas, ni tu usuario ni tu contraseña. Lo puede ver quien administra VINIPTV y se borra a las 2 semanas. Se cambia en Ajustes › Acerca de.', F.noop);
   }
   F.on('sync', notice);
-  /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves, fútbol): se pide otra vez, una sola */
-  function fresh(k) { if (acc.v >= 5) return false; if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
+  /* Las versiones anteriores daban por recibido lo que no conocían (fotos, PIN, claves, fútbol, orden de los canales): se pide otra vez, una sola */
+  function fresh(k) { if (/^d\/[^\/]+\/[^\/]+\/(co\/|fg$)/.test(k)) return true; if (acc.v >= 5) return false; if (k.indexOf('wg/') === 0) return true; if (acc.v === 4) return false; if (ball(k)) return true; if (acc.v === 3) return false; return /^(kid|pide|k|b)\//.test(k) || store.EXTRA.indexOf(k.slice(3)) >= 0 && k.indexOf('aj/') === 0; }
   sy.init = function () {
     on = !!acc.token; ready = true; if (!on) return tell();
     /* 7: «Enviar errores» pasa a venir encendido. Con fecha cero, manda lo que haya en la cuenta: quien lo desactivó sigue así */
-    if (acc.v !== 7) { S({ sendLog: true }); Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); sh.m[SL] = [hash(true), 0]; delete sh.p[SL]; sh.rev = 0; acc.v = 7; keep(); keepAcc(); }
+    if (acc.v !== 8) { if (!(acc.v >= 7)) S({ sendLog: true }); Object.keys(sh.m).forEach(function (k) { if (fresh(k) || !(acc.v >= 2) && k.indexOf('foto/') === 0) delete sh.m[k]; }); if (!(acc.v >= 7)) { sh.m[SL] = [hash(true), 0]; delete sh.p[SL]; } sh.rev = 0; acc.v = 8; keep(); keepAcc(); }
     go(1500); tell();
   };
 
   /* Primer enlace: manda lo que ya haya en la cuenta y lo de esta TV se suma. */
   sy.join = function (token, mail) {
-    acc = { token: token, mail: mail, v: 7 }; if (!S().logSaid) S({ sendLog: true }); sh = { rev: 0, m: {}, p: {} };
+    acc = { token: token, mail: mail, v: 8 }; if (!S().logSaid) S({ sendLog: true }); sh = { rev: 0, m: {}, p: {} };
     return sy.call('/api/sync', { desde: 0, cambios: [], ahora: Date.now() }).then(function (r) {
       off = Math.abs(r.ahora - Date.now()) > 3000 ? r.ahora - Date.now() : 0;
       var had = {}, s = S(); r.cambios.forEach(function (x) { had[x.k] = x.v; });

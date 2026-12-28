@@ -5,7 +5,7 @@
     playlists: [], active: null,
     ua: '', uaVia: 'auto',
     fmt: 'auto', buffer: 0, okFull: false, resumeLast: true, autoNext: true, seekStep: 10, aspect: 'fit', audioLang: '', fx: 'auto', blur: true, theme: 'night', mode: 'dark', tint: '', seed: '', fps: 'auto',
-    epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, fpsHit: {}, backup: 'all', h12: false, autoUp: true, upSeen: '',
+    epgSource: 'api', epgOffset: 0, epgDays: 1, refreshHours: 24, epgHours: 12, epgFill: true, fpsHit: {}, backup: 'all', h12: false, autoUp: true, upSeen: '',
     vch: 'guide', vca: '', vvod: 'posters', listName: false, home: false, noScore: false, subSize: 0, finds: '',                                                       /* vistas: de cada perfil en cada aparato */
     football: false, teams: '', noComps: '', kick: false, kickMin: 0,
     lastCh: {},
@@ -51,19 +51,19 @@
     return store.idbDelPrefix(id + ':');
   };
 
-  /* Datos del usuario por perfil y lista: favoritos, recientes, progreso, grupos ocultos. El primer perfil conserva la clave de siempre. */
-  var U = {};
+  /* Datos del usuario por perfil y lista: favoritos, recientes, progreso, grupos ocultos, orden de los canales de cada grupo (order) y grupos en los que se buscan primero los partidos (foot). El primer perfil conserva la clave de siempre. */
+  var U = {}; store.turn = 0;          /* sube con cada cambio en estos datos */
   function forget(k) { try { localStorage.removeItem('faro.u.' + k); } catch (e) {} delete U[k]; delete S.lastCh[k]; }
   store.ukey = function (id, pid) { pid = pid || store.set().pid; return pid === 'p1' ? id : id + '@' + pid; };
   store.last = function (id) { return store.set().lastCh[store.ukey(id)]; };
   store.user = function (id, pid) {
     if (id) id = store.ukey(id, pid);
-    if (!id) return { fav: [], recent: [], vfav: [], prog: {}, hidden: {}, names: {}, pins: [], fps: {} };
-    if (!U[id]) { var u = read('u.' + id, {}); U[id] = { fav: u.fav || [], recent: u.recent || [], vfav: u.vfav || [], prog: u.prog || {}, hidden: u.hidden || {}, names: u.names || {}, pins: u.pins || [], fps: u.fps || {} }; }
+    if (!id) return { fav: [], recent: [], vfav: [], prog: {}, hidden: {}, names: {}, pins: [], order: {}, foot: [], fps: {} };
+    if (!U[id]) { var u = read('u.' + id, {}); U[id] = { fav: u.fav || [], recent: u.recent || [], vfav: u.vfav || [], prog: u.prog || {}, hidden: u.hidden || {}, names: u.names || {}, pins: u.pins || [], order: u.order || {}, foot: u.foot || [], fps: u.fps || {} }; }
     return U[id];
   };
   store.saveUser = function (id, pid) {
-    id = store.ukey(id, pid); var u = U[id]; if (!u) return;
+    id = store.ukey(id, pid); var u = U[id]; if (!u) return; store.turn++;
     var ks = Object.keys(u.prog);
     if (ks.length > 200) { ks.sort(function (a, b) { return u.prog[a].at - u.prog[b].at; }); ks.slice(0, ks.length - 200).forEach(function (k) { delete u.prog[k]; }); }
     write('u.' + id, u); F.emit('dirty');

@@ -2,6 +2,21 @@
 
 De aquí salen las notas de cada versión en GitHub y las que enseñan las apps al avisar de una actualización. Una línea que empieza por «Samsung:», «Android TV:», «Android:», «Windows:» o «TV:» solo se ve en esas apps.
 
+## 2.20.0
+
+### Nuevo
+
+- Ordena los canales de cada grupo: abre el menú de un canal y elige «Ordenar el grupo».
+- Mueve varios grupos o canales a la vez: márcalos en el orden que quieras y llévalos juntos a su sitio.
+- Fútbol: elige en qué grupos se buscan los partidos, en Ajustes › Fútbol o desde el propio partido.
+- Si a un canal de España le falta guía, la app la completa con siete días de programación. Así salen muchos más partidos con su canal. Se quita en Ajustes.
+
+### Cambios
+
+- «Todos los canales» sigue el orden de tus grupos.
+- Fútbol: los canales de España salen antes que los de otros países, y cada uno dice de qué grupo es.
+- Fútbol: el partido se abre dentro de su grupo, y al cambiar de canal salen los de al lado.
+
 ## 2.18.0
 
 ### Nuevo

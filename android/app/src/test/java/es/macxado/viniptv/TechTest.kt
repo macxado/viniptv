@@ -63,6 +63,17 @@ class TechTest {
         put(ids[3], 0); assertEquals("solo se anota lo que cambia", listOf("movie/31", ids[3]), m.store.user.pins); put(ids[0], ids.size - 1); assertEquals(ids.size, m.store.user.pins.size)
         put(ids[0], 0); put(ids[3], 3); assertEquals("en su sitio no queda nada anotado", listOf("movie/31"), m.store.user.pins); assertEquals(ids, s.groups.map { it.id })
         val g = Group("7", "Cine"); m.nameGroup("movie/7", "Mío"); assertEquals("movie/7", s.gkey(MOVIE, s.dress(MOVIE, listOf(g))[0])) }
+    /** «Todos los canales» va grupo a grupo, en el orden elegido, y cada grupo con el suyo. */
+    @Test fun ordenDeCanales() { val m = demoModel(ApplicationProvider.getApplicationContext()); val s = m.src; val raw = s.rawGroups
+        fun all() = s.channels(Source.ALL)
+        fun ks(g: String) = s.channels(g).map { it.k }
+        assertEquals("grupo a grupo", raw.map { it.id }, all().map { it.g }.distinct()); assertEquals(s.live!!.chans.size, all().size); assertEquals("cada grupo, seguido", raw.size, all().zipWithNext().count { (a, b) -> a.g != b.g } + 1)
+        assertTrue(s.sort(LIVE, listOf(raw[2], raw[0]) + raw.filterIndexed { i, _ -> i != 0 && i != 2 })); assertEquals(listOf(raw[2].id, raw[0].id, raw[1].id), all().map { it.g }.distinct().take(3))
+        val g = raw[2].id; val was = ks(g); assertTrue(was.size > 3); assertTrue(s.sortIn(g, listOf(was[2]) + (was - was[2]))); assertEquals("solo se anota el principio", listOf(was[2]), m.store.user.order[g]); assertEquals(was[2], all()[0].k); assertEquals(listOf(was[2], was[0], was[1]), ks(g).take(3))
+        assertTrue(s.sortIn(g, was)); assertTrue("en su sitio no queda nada", m.store.user.order.isEmpty()); assertEquals(was, ks(g)); m.hide(listOf(g), true); assertEquals(raw[0].id, all()[0].g) }
+    @Test fun variosALaVez() { val l = "abcdef".map { Group("$it", "$it") }
+        fun go(ids: String, to: Int) = es.macxado.viniptv.ui.gather(l, ids.map { "$it" }, to).joinToString("") { it.id }
+        assertEquals("ecabdf", go("ec", 0)); assertEquals("abdfec", go("ec", Int.MAX_VALUE)); assertEquals("abecdf".length, go("ec", 2).length); assertEquals("abecdf", go("ec", 2)); assertEquals("abcdef", go("", 3)) }
     @Test fun gruposYRecuento() { val m = demoModel(ApplicationProvider.getApplicationContext()); val s = m.src
         runBlocking {
             val raw = s.vodCats(MOVIE); val k = s.gkey(MOVIE, raw[1]); assertEquals("movie/" + raw[1].id, k)

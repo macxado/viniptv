@@ -49,6 +49,8 @@ fun norm(s: String): String {
 private val PREFIX = Regex("^\\s*[a-z]{2,3}\\s*[:|\\-]\\s*")
 private val QUALITY = Regex("\\b(full ?hd|ultra ?hd|fhd|uhd|hd|sd|4k|8k|hevc|h\\.?26[45]|hdr|raw|hq|lq|backup|1080[pi]?|720p?|[56]0 ?fps)\\b")
 private val NOKEY = Regex("[^a-z0-9\\u0400-\\u04ff\\u0600-\\u06ff+]")
+/** Sin siglas del país ni calidad. */
+fun bare(s: String) = norm(s).replace(PREFIX, "").replace(QUALITY, "")
 /** Clave para casar nombres de canal entre la lista y el XMLTV. */
 fun chanKey(s: String) = norm(s).replace(PREFIX, "").replace(QUALITY, "").replace(NOKEY, "")
 
